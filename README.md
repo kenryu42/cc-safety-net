@@ -61,6 +61,15 @@ CC Safety Net (Coding CLI Safety Net) blocks destructive commands and access to 
   <img src="https://ccsafetynet.com/go/fastaitoken/view?from=readme" alt="" width="1" height="1">
 </p>
 
+<br>
+
+<p>
+  <a href="https://ccsafetynet.com/go/ohmygpt?from=readme"><picture><source media="(prefers-color-scheme: dark)" srcset="./.github/assets/ohmygpt-logo-dark.png"><source media="(prefers-color-scheme: light)" srcset="./.github/assets/ohmygpt-logo-light.png"><img alt="OhMyGPT" src="./.github/assets/ohmygpt-logo-light.png" height="32"></picture></a>
+  <br>
+  <sub><a href="https://ccsafetynet.com/go/ohmygpt?from=readme">Since 2023 | Claude / GPT / Gemini / DeepSeek / Grok Official Relay API · Confidential Computing Attestation · Smart Routing · Zero Data Collection · Corporate Invoicing</a></sub>
+  <img src="https://ccsafetynet.com/go/ohmygpt/view?from=readme" alt="" width="1" height="1">
+</p>
+
 </details>
 
 ## How it works
