@@ -125,7 +125,13 @@ CC Safety Net supports these coding agent CLIs on Windows, macOS, and Linux.
 
 ## Quick start
 
-You need Node.js 22 or higher. Install into the coding CLIs on this machine, then check that protection is working:
+You need Node.js 22 or higher. Paste this into your coding agent and it installs CC Safety Net for itself:
+
+```text
+Read https://ccsafetynet.com/install.md and follow it to install CC Safety Net.
+```
+
+Or install into the coding CLIs on this machine yourself, then check that protection is working:
 
 ```bash
 npx -y cc-safety-net@latest install
