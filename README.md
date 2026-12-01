@@ -70,6 +70,15 @@ CC Safety Net (Coding CLI Safety Net) blocks destructive commands and access to 
   <img src="https://ccsafetynet.com/go/ohmygpt/view?from=readme" alt="" width="1" height="1">
 </p>
 
+<br>
+
+<p>
+  <a href="https://ccsafetynet.com/go/sidrune?from=readme"><picture><source media="(prefers-color-scheme: dark)" srcset="./.github/assets/sidrune-logo-dark.png"><source media="(prefers-color-scheme: light)" srcset="./.github/assets/sidrune-logo-light.png"><img alt="Sidrune AI" src="./.github/assets/sidrune-logo-light.png" height="32"></picture></a>
+  <br>
+  <sub><a href="https://ccsafetynet.com/go/sidrune?from=readme">Serving 1,000+ enterprise customers worldwide. Get production-grade Claude at 15% of list price, with up to 13.5% rebates for enterprise customers and resellers.</a></sub>
+  <img src="https://ccsafetynet.com/go/sidrune/view?from=readme" alt="" width="1" height="1">
+</p>
+
 </details>
 
 ## How it works
