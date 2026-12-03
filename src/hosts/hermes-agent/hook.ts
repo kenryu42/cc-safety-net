@@ -27,6 +27,7 @@ export async function runHermesAgentHook(): Promise<void> {
     }),
     getContext: getToolCwdHookContext('workdir', HERMES_AGENT_COMMAND_TOOLS, {
       emptyMeansSessionCwd: false,
+      nullMeansSessionCwd: true,
       allowOutsideSessionCwd: true,
     }),
     getSessionId: (input) => input.session_id,

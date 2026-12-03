@@ -71,6 +71,7 @@ export async function runGeminiCLIHook(): Promise<void> {
     }),
     getContext: getToolCwdHookContext('dir_path', GEMINI_CLI_COMMAND_TOOLS, {
       emptyMeansSessionCwd: true,
+      nullMeansSessionCwd: false,
       allowOutsideSessionCwd: true,
     }),
     getSessionId: (input) => input.session_id,

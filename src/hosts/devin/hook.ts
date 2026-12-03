@@ -64,6 +64,7 @@ export async function runDevinHook(): Promise<void> {
     },
     getContext: getToolCwdHookContext('workdir', DEVIN_COMMAND_TOOLS, {
       emptyMeansSessionCwd: false,
+      nullMeansSessionCwd: false,
       allowOutsideSessionCwd: true,
     }),
     getSessionId: (input) =>

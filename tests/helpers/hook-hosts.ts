@@ -354,6 +354,7 @@ const OUTCOMES: Readonly<Record<string, HookOutcome>> = {
   'a workdir that exists': { document: 'none', audit: 'allow' },
   'a workdir that does not exist': REQUESTED_UNUSABLE,
   'a blank workdir': MALFORMED,
+  'a null workdir': { document: 'none', audit: 'allow' },
   'a workdir in Windows namespace form': REQUESTED_UNUSABLE,
 };
 
@@ -564,7 +565,7 @@ const devinShaped = (payload: Payload) => ({
 const devinPayload = (tool: string, args: Record<string, unknown>) =>
   JSON.stringify(devinShaped({ tool, args }));
 
-const hermesPayload = (fixture: HookFixture, workdir: string) =>
+const hermesPayload = (fixture: HookFixture, workdir: string | null) =>
   JSON.stringify({
     session_id: SESSION,
     hook_event_name: 'pre_tool_call',
@@ -1306,6 +1307,7 @@ const HOST_SPECS: readonly HostSpec[] = [
         stdin: hermesPayload(fixture, 'missing-dir'),
       },
       { name: 'a blank workdir', stdin: hermesPayload(fixture, '') },
+      { name: 'a null workdir', stdin: hermesPayload(fixture, null) },
       {
         name: 'a workdir in Windows namespace form',
         stdin: hermesPayload(fixture, `\\\\?\\${fixture.project}`),
