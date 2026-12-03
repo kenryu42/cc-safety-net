@@ -1792,6 +1792,9 @@ function findSensitivePolicyPathTarget(candidates, config, configCwd, environmen
       const spacedNonPathWord = standardModeFileNameRule && /\s/.test(target) && !target.includes("$") && !/^(?:[~./]|[A-Za-z]:[\\/])/.test(target) && !candidateExistsOnDisk(target, candidate.cwd, environment, budget);
       if (spacedNonPathWord)
         continue;
+      const bareCodeWordNamingNoFile = standardModeFileNameRule && candidate.isBareCodeWord === true && !/^[~.]|[\\/]/.test(target) && !candidateExistsOnDisk(target, candidate.cwd, environment, budget);
+      if (bareCodeWordNamingNoFile)
+        continue;
       if (!ruleId.startsWith("secret.cli.") && matchesAllowedPath(target, candidate.cwd, config?.allowPaths ?? [], configCwd, environment, budget)) {
         continue;
       }
@@ -2593,7 +2596,7 @@ function extractInlineCodePathTargets(command, code, store, options, environment
     ...shellExec ? literalsExecCallsReceive.flatMap((literal) => walkShellText(literal.text, store, { ...options, commandHoldsPipe: true }, environment, cwd, budget) ?? [here(literal.text)]) : [],
     ...languageEval ? masked.literals.flatMap((literal) => extractInlineCodePathTargets(command, literal.text.replace(/\\(.)/g, (_, escaped) => escaped === "n" ? `
 ` : escaped), store, options, environment, cwd, budget)) : [],
-    ...codeRolesReadable ? [] : [masked.masked, ...masked.comments].flatMap((text) => text.match(BARE_PATH_PATTERN) ?? []).map(here),
+    ...codeRolesReadable ? [] : [masked.masked, ...masked.comments].flatMap((text) => text.match(BARE_PATH_PATTERN) ?? []).map((target) => ({ ...here(target), isBareCodeWord: true })),
     ...literalsPresumedData ? (code.match(/\$\{[^}]*\}|\$[A-Za-z_]\w*/g) ?? []).map(here) : []
   ];
 }

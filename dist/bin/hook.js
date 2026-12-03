@@ -290,7 +290,7 @@ function rmdirQuietly(dir) {
 }
 
 // src/audit/writer.ts
-var AUDIT_LOG_VERSION = "2.9.0";
+var AUDIT_LOG_VERSION = "2.9.1";
 var COMMAND_MAX_LENGTH = 1e4;
 var SEGMENT_MAX_LENGTH = 2000;
 var TOOL_NAME_MAX_LENGTH = 256;
@@ -497,6 +497,8 @@ var getToolCwdHookContext = (cwdKey, commandTools, options) => (input, toolInput
     return context;
   const requestedCwd = args[cwdKey];
   if (options?.emptyMeansSessionCwd && requestedCwd === "")
+    return context;
+  if (options?.nullMeansSessionCwd && requestedCwd === null)
     return context;
   if (typeof requestedCwd !== "string" || requestedCwd.trim() === "") {
     import_intake.outputMalformedToolCall(outputDeny, toolInput, toolName);
@@ -1364,6 +1366,7 @@ async function runDevinHook() {
     },
     getContext: getToolCwdHookContext("workdir", DEVIN_COMMAND_TOOLS, {
       emptyMeansSessionCwd: false,
+      nullMeansSessionCwd: false,
       allowOutsideSessionCwd: true
     }),
     getSessionId: (input) => typeof input.session_id === "string" && input.session_id !== "" ? input.session_id : undefined
@@ -1425,6 +1428,7 @@ async function runGeminiCLIHook() {
     }),
     getContext: getToolCwdHookContext("dir_path", GEMINI_CLI_COMMAND_TOOLS, {
       emptyMeansSessionCwd: true,
+      nullMeansSessionCwd: false,
       allowOutsideSessionCwd: true
     }),
     getSessionId: (input) => input.session_id
@@ -1538,6 +1542,7 @@ async function runHermesAgentHook() {
     }),
     getContext: getToolCwdHookContext("workdir", HERMES_AGENT_COMMAND_TOOLS, {
       emptyMeansSessionCwd: false,
+      nullMeansSessionCwd: true,
       allowOutsideSessionCwd: true
     }),
     getSessionId: (input) => input.session_id
