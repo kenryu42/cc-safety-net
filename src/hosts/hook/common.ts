@@ -84,7 +84,11 @@ export const getToolCwdHookContext =
   (
     cwdKey: string,
     commandTools: ReadonlyMap<string, CommandToolKind>,
-    options?: { emptyMeansSessionCwd: boolean; allowOutsideSessionCwd: boolean },
+    options?: {
+      emptyMeansSessionCwd: boolean;
+      nullMeansSessionCwd: boolean;
+      allowOutsideSessionCwd: boolean;
+    },
   ): HookAdapter<{ cwd?: string; tool_input?: Record<string, unknown> }>['getContext'] =>
   (input, toolInput, toolName, outputDeny, environment) => {
     const context = getStandardHookContext(input, toolInput, toolName, outputDeny, environment);
@@ -93,6 +97,7 @@ export const getToolCwdHookContext =
     if (!commandTools.has(toolName) || !args || !Object.hasOwn(args, cwdKey)) return context;
     const requestedCwd = args[cwdKey];
     if (options?.emptyMeansSessionCwd && requestedCwd === '') return context;
+    if (options?.nullMeansSessionCwd && requestedCwd === null) return context;
     if (typeof requestedCwd !== 'string' || requestedCwd.trim() === '') {
       outputMalformedToolCall(outputDeny, toolInput, toolName);
       return null;

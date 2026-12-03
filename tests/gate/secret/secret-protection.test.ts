@@ -1147,6 +1147,33 @@ bun test tests/gate/secret/secret-protection.test.ts 2>&1 | grep -E "expect\\(|p
       { name: 'php -r', command: 'php -r \'file_get_contents(".env");\'', expected: env('.env') },
       { name: 'ruby -e', command: 'ruby -e \'File.read(".env")\'', expected: env('.env') },
       {
+        name: 'a dotted method call in a perl substitution names no file in standard mode',
+        command: "perl -0pi -e 's/x/qDebug() << it.key() << it.value();/' src/log.cpp",
+        expected: { target: 'it.key', ruleId: 'secret.ext-pattern.key' },
+        relaxedInStandard: true,
+      },
+      {
+        name: 'a dotted method call in ruby code names no file in standard mode',
+        command: "ruby -e 'puts it.key'",
+        expected: { target: 'it.key', ruleId: 'secret.ext-pattern.key' },
+        relaxedInStandard: true,
+      },
+      {
+        name: 'a bare perl word naming a secret file that exists',
+        command: "perl -e '@ARGV=qw(.env); print <>'",
+        expected: env('.env'),
+      },
+      {
+        name: 'a path fragment after an interpolated variable in a perl quote operator',
+        command: "perl -e 'open(F, qq($ENV{HOME}/.ssh/id_rsa)); print <F>'",
+        expected: { target: '/.ssh/id_rsa', ruleId: 'secret.basename.id-rsa' },
+      },
+      {
+        name: 'a bare perl dotfile word naming a secret file that does not exist',
+        command: "perl -e '@ARGV=qw(.netrc); print <>'",
+        expected: { target: '.netrc', ruleId: 'secret.basename.netrc' },
+      },
+      {
         name: 'a module operand of python -m',
         command: 'python3 -m json.tool .env',
         expected: env('.env'),

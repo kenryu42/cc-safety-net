@@ -298,6 +298,7 @@ type SecretCandidate = {
   readonly certificateOutputMayFeedReader?: true;
   readonly literalRole?: 'data' | 'write';
   readonly loopVariable?: string;
+  readonly isBareCodeWord?: true;
 };
 
 type SecretProtectionPolicy = {
@@ -403,6 +404,12 @@ function findSensitivePolicyPathTarget(
         !/^(?:[~./]|[A-Za-z]:[\\/])/.test(target) &&
         !candidateExistsOnDisk(target, candidate.cwd, environment, budget);
       if (spacedNonPathWord) continue;
+      const bareCodeWordNamingNoFile =
+        standardModeFileNameRule &&
+        candidate.isBareCodeWord === true &&
+        !/^[~.]|[\\/]/.test(target) &&
+        !candidateExistsOnDisk(target, candidate.cwd, environment, budget);
+      if (bareCodeWordNamingNoFile) continue;
       if (
         !ruleId.startsWith('secret.cli.') &&
         matchesAllowedPath(
@@ -1813,7 +1820,7 @@ function extractInlineCodePathTargets(
       ? []
       : [masked.masked, ...masked.comments]
           .flatMap((text) => text.match(BARE_PATH_PATTERN) ?? [])
-          .map(here)),
+          .map((target) => ({ ...here(target), isBareCodeWord: true as const }))),
     ...(literalsPresumedData ? (code.match(/\$\{[^}]*\}|\$[A-Za-z_]\w*/g) ?? []).map(here) : []),
   ];
 }
