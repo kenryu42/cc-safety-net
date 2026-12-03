@@ -407,6 +407,7 @@ function findSensitivePolicyPathTarget(
       const bareCodeWordNamingNoFile =
         standardModeFileNameRule &&
         candidate.isBareCodeWord === true &&
+        !/^[~.]|[\\/]/.test(target) &&
         !candidateExistsOnDisk(target, candidate.cwd, environment, budget);
       if (bareCodeWordNamingNoFile) continue;
       if (

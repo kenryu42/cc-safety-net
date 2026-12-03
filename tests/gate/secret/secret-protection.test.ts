@@ -1164,6 +1164,16 @@ bun test tests/gate/secret/secret-protection.test.ts 2>&1 | grep -E "expect\\(|p
         expected: env('.env'),
       },
       {
+        name: 'a path fragment after an interpolated variable in a perl quote operator',
+        command: "perl -e 'open(F, qq($ENV{HOME}/.ssh/id_rsa)); print <F>'",
+        expected: { target: '/.ssh/id_rsa', ruleId: 'secret.basename.id-rsa' },
+      },
+      {
+        name: 'a bare perl dotfile word naming a secret file that does not exist',
+        command: "perl -e '@ARGV=qw(.netrc); print <>'",
+        expected: { target: '.netrc', ruleId: 'secret.basename.netrc' },
+      },
+      {
         name: 'a module operand of python -m',
         command: 'python3 -m json.tool .env',
         expected: env('.env'),
