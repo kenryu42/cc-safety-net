@@ -61,14 +61,11 @@ export const TOOL_INPUT_LIMITS = Object.freeze({
   maxDepth: 64,
   maxNodes: 10_000,
   maxKeys: 10_000,
-  maxStringBytes: 1024 * 1024,
-  maxAggregateStringBytes: 4 * 1024 * 1024,
 });
 
 type ToolInputTraversalState = {
   nodes: number;
   keys: number;
-  stringBytes: number;
   ancestors: Set<object>;
 };
 
@@ -116,7 +113,7 @@ export function extractPathLikeToolValues(
     input,
     pathLikeKeys,
     false,
-    { nodes: 0, keys: 0, stringBytes: 0, ancestors: new Set() },
+    { nodes: 0, keys: 0, ancestors: new Set() },
     1,
   );
 }
@@ -149,12 +146,9 @@ function normalizeToolInputKey(key: string): string {
 }
 
 export function extractPatchTargetsFromToolInput(input: unknown): string[] {
-  return extractPatchTexts(
-    input,
-    true,
-    { nodes: 0, keys: 0, stringBytes: 0, ancestors: new Set() },
-    1,
-  ).flatMap(extractPatchTargetsFromText);
+  return extractPatchTexts(input, true, { nodes: 0, keys: 0, ancestors: new Set() }, 1).flatMap(
+    extractPatchTargetsFromText,
+  );
 }
 
 function extractPatchTexts(
@@ -183,15 +177,6 @@ function enterToolInputValue(input: unknown, state: ToolInputTraversalState, dep
   if (
     (input !== null && typeof input === 'object' && depth > TOOL_INPUT_LIMITS.maxDepth) ||
     state.nodes > TOOL_INPUT_LIMITS.maxNodes
-  ) {
-    throwToolInputLimit();
-  }
-  if (typeof input !== 'string') return;
-  const bytes = Buffer.byteLength(input);
-  state.stringBytes += bytes;
-  if (
-    bytes > TOOL_INPUT_LIMITS.maxStringBytes ||
-    state.stringBytes > TOOL_INPUT_LIMITS.maxAggregateStringBytes
   ) {
     throwToolInputLimit();
   }
