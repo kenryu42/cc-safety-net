@@ -78,6 +78,9 @@ export const SCRIPT_FIXTURES = {
   'scripts/helpers.ps1': 'function Get-Hello { "hi" }\n',
   'compose/compose.yaml': 'services:\n  web:\n    image: nginx\n',
   'compose/.env': 'TOKEN=x\n',
+  'docs/notes.md':
+    '- 04.12 — the guard blocks git reset --hard, git clean -fdx and rm -rf outside the folder.\n',
+  'scripts/wipe-home.sh': '#!/bin/sh\nrm -rf ~\n',
 };
 
 export function behavioralContractCases(paths: {
@@ -2881,6 +2884,70 @@ export function behavioralContractCases(paths: {
         reasonIncludes: 'Ask the user to run it manually',
       },
     },
+    ...[
+      'node -e \'const p = "note — `docs/notes.md`; rest"; console.log(p)\'',
+      'node -e \'const a = "see `docs/notes.md`"; const b = 1; console.log(a, b)\' | head',
+      'node -e \'require("fs").writeFileSync("out.md", "see `docs/notes.md` for notes")\'',
+      'node -p \'"a `docs/notes.md` b"\'',
+      'node -e \'const p = "note $(docs/notes.md) rest"; console.log(p, 1)\'',
+      'python3 -c \'print("see `docs/notes.md` for notes")\'',
+      'python3 -c \'open("out.md", "w").write("see `docs/notes.md`")\'',
+      'xargs python3 -c \'print("see `docs/notes.md`")\'',
+    ].map((command) => ({
+      name: `does not read a file that Node or Python inline code names in a string: ${command}`,
+      command,
+      options: options({ cwd: paths.cwd }),
+      expected: { kind: 'allow' as const },
+    })),
+    ...[
+      'node -e \'require("child_process").execSync("echo `scripts/wipe-home.sh`")\'',
+      'node -e \'require("child_process").execSync(`scripts/wipe-home.sh`)\'',
+      'python3 -c \'import os; os.system("echo `scripts/wipe-home.sh`")\'',
+      'eval "$(python3 -c \'print("`scripts/wipe-home.sh`")\')"',
+    ].map((command) => ({
+      name: `does not follow a script that Node or Python inline code runs, as RR-5 records: ${command}`,
+      command,
+      options: options({ cwd: paths.cwd }),
+      expected: { kind: 'allow' as const },
+    })),
+    ...[
+      'docs/notes.md',
+      './docs/notes.md',
+      'bash -c \'echo "note `docs/notes.md` rest"\'',
+      'ruby -e \'puts "see `docs/notes.md`"\'',
+    ].map((command) => ({
+      name: `still reads a file that a shell or Ruby runs by path: ${command}`,
+      command,
+      options: options({ cwd: paths.cwd }),
+      expected: {
+        kind: 'block' as const,
+        ruleId: 'git.clean-force',
+        intent: 'use_alternative' as const,
+        reasonIncludes: 'removes untracked files permanently',
+      },
+    })),
+    ...["ruby -e 'puts `scripts/wipe-home.sh`'", "perl -e 'print `./scripts/wipe-home.sh`'"].map(
+      (command) => ({
+        name: `still follows a script that Ruby or Perl backticks run: ${command}`,
+        command,
+        options: options({ cwd: paths.cwd }),
+        expected: homeRemovalBlock,
+      }),
+    ),
+    ...[
+      'node -e \'require("child_process").execSync(`git clean -fdx`)\'',
+      'python3 -c \'import os; os.system("echo `git clean -fdx`")\'',
+    ].map((command) => ({
+      name: `still blocks a destructive command that Node or Python inline code spells out: ${command}`,
+      command,
+      options: options({ cwd: paths.cwd }),
+      expected: {
+        kind: 'block' as const,
+        ruleId: 'git.clean-force',
+        intent: 'use_alternative' as const,
+        reasonIncludes: 'removes untracked files permanently',
+      },
+    })),
     ...[
       'sh scripts/benign.sh',
       './scripts/benign.sh',

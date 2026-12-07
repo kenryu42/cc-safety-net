@@ -42,6 +42,7 @@ import {
   extractInterpreterCodeArg,
   extractInterpreterExecutableSources,
   isInterpreterDisplayOnly,
+  isNodeOrPythonInterpreter,
   isInterpreterSyntaxCheck,
   REASON_INTERPRETER_BLOCKED,
   REASON_INTERPRETER_DANGEROUS,
@@ -624,6 +625,7 @@ export function analyzeSegment(
       const innerReason = options.analyzeNested(codeArg, {
         effectiveCwd: nestedEffectiveCwd,
         envAssignments,
+        skipScriptFileReads: isNodeOrPythonInterpreter(normalizedHead),
       });
       if (innerReason && !isInterpreterShellParseNoise(innerReason, codeArg)) return innerReason;
 
@@ -941,7 +943,11 @@ function analyzeStreamInterpreterChild(
   if (isInterpreterDisplayOnly(normalizedHead, codeArg)) {
     return childDynamicSourceResult(child, options.policy);
   }
-  const nested = options.analyzeNested(codeArg, { effectiveCwd, envAssignments });
+  const nested = options.analyzeNested(codeArg, {
+    effectiveCwd,
+    envAssignments,
+    skipScriptFileReads: isNodeOrPythonInterpreter(normalizedHead),
+  });
   if (nested && !isInterpreterShellParseNoise(nested, codeArg)) return nested;
   if (containsDangerousCode(codeArg, undefined, !options.strict)) {
     const dangerous = filterDestructiveCommandMatch(
@@ -1115,6 +1121,7 @@ function analyzeScriptFile(
   runsByPath: boolean,
   shell: CommandView['dialect'] | undefined,
 ): AnalyzeBlockResult | null {
+  if (options.skipScriptFileReads) return null;
   const writtenPaths = [...(options.writtenPaths ?? [])];
   if (writtenPaths.some((written) => path === written || path.startsWith(`${written}${sep}`))) {
     return null;
