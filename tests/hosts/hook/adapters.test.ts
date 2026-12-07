@@ -139,6 +139,17 @@ test('a session directory that no longer exists is named as the working director
   expect(ported.audit[0]?.entry).toMatchObject({ decision: 'deny', cwd: fixture.missing });
 });
 
+test('an oversized payload is answered with advice to split the call, not to ask the user', async () => {
+  const host = HOOK_HOSTS[0] as HookHost;
+  const ported = await runSide(host, rowNamed(host, 'a payload past the input byte limit'));
+  const message = JSON.parse(ported.stdout[0] as string).hookSpecificOutput
+    .permissionDecisionReason as string;
+
+  expect(message).toContain('Split it into smaller calls.');
+  expect(message).toContain('Do not retry the blocked form.');
+  expect(message).not.toContain('ask the user for explicit permission');
+});
+
 test('the audit records the requested directory a call was refused for', async () => {
   const host = HOOK_HOSTS.find((candidate) => candidate.id === 'kimi-code') as HookHost;
   const ported = await runSide(host, rowNamed(host, 'a tool cwd that does not exist'));

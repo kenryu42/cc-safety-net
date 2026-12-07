@@ -129,12 +129,14 @@ async function readHookInput<T>(outputDeny: HookDenyOutput): Promise<T | undefin
   try {
     inputText = (await readBoundedHookInput(process.stdin)).trim();
   } catch (error) {
-    outputDeny({
-      reason:
-        error instanceof HookInputTooLargeError
-          ? `CC Safety Net cannot check this tool call because its input is larger than ${HOOK_INPUT_MAX_BYTES / (1024 * 1024)} MiB. Split it into smaller calls.`
-          : 'Failed to parse hook input JSON.',
-    });
+    outputDeny(
+      error instanceof HookInputTooLargeError
+        ? {
+            reason: `CC Safety Net cannot check this tool call because its input is larger than ${HOOK_INPUT_MAX_BYTES / (1024 * 1024)} MiB. Split it into smaller calls.`,
+            intent: 'use_alternative',
+          }
+        : { reason: 'Failed to parse hook input JSON.' },
+    );
     return undefined;
   }
 
