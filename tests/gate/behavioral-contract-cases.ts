@@ -2905,7 +2905,7 @@ export function behavioralContractCases(paths: {
       'python3 -c \'import os; os.system("echo `scripts/wipe-home.sh`")\'',
       'eval "$(python3 -c \'print("`scripts/wipe-home.sh`")\')"',
     ].map((command) => ({
-      name: `does not follow a script that Node or Python inline code runs, as RR-5 records: ${command}`,
+      name: `does not follow a script that Node or Python inline code runs, as RR-16 records: ${command}`,
       command,
       options: options({ cwd: paths.cwd }),
       expected: { kind: 'allow' as const },

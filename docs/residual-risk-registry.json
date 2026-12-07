@@ -203,6 +203,18 @@
         "date": "2026-08-29",
         "sources": ["REVIEW.md threat model", "SECURITY.md policy-file protection non-goals"]
       }
+    },
+    {
+      "id": "RR-16",
+      "title": "Scripts Run From Node and Python Inline Code",
+      "boundary": "scripts-run-from-node-and-python-inline-code",
+      "affected_modes": ["standard", "strict", "paranoid"],
+      "strict_fixture": null,
+      "adjudication": {
+        "kind": "design",
+        "date": "2026-12-07",
+        "sources": ["Maintainer decision on issue #403, recorded in PR #410"]
+      }
     }
   ]
 }
