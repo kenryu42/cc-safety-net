@@ -496,12 +496,19 @@ export function isInterpreterSyntaxCheck(tokens: readonly string[]): boolean {
   );
 }
 
+const PLAIN_STRING_LITERAL = String.raw`(?:"(?:\\.|[^"\\\r\n])*"|'(?:\\.|[^'\\\r\n])*')`;
+const NODE_PRINTS_ONE_STRING = new RegExp(
+  String.raw`^\s*(?:(?:const|let|var)\s+(?<bound>[A-Za-z_$][\w$]*)\s*=\s*${PLAIN_STRING_LITERAL}\s*;\s*)?console\.(?:log|info|warn|error)\(\s*(?:${PLAIN_STRING_LITERAL}|\k<bound>)\s*\)\s*;?\s*$`,
+);
+const PYTHON_PRINTS_ONE_STRING = new RegExp(
+  String.raw`^\s*print\(\s*${PLAIN_STRING_LITERAL}\s*\)\s*$`,
+);
+
 export function isInterpreterDisplayOnly(command: string, code: string): boolean {
+  const interpreter = normalizeInterpreter(command);
   return (
-    normalizeInterpreter(command) === 'node' &&
-    /^\s*console\.(?:log|info|warn|error)\(\s*(?:"(?:\\.|[^"\\\r\n])*"|'(?:\\.|[^'\\\r\n])*')\s*\)\s*;?\s*$/.test(
-      code,
-    )
+    (interpreter === 'node' && NODE_PRINTS_ONE_STRING.test(code)) ||
+    (interpreter === 'python' && PYTHON_PRINTS_ONE_STRING.test(code))
   );
 }
 
@@ -607,14 +614,8 @@ export function firstArgumentHasName(masked: string, start: number): boolean {
   return false;
 }
 
-const INTERPRETER_EXEC_CALL =
-  /%x|\b(?:system|exec|spawn|popen|subprocess|child_process|open3|eval|fork|qx)/i;
-const INTERPRETER_EXEC_SINK = new RegExp(`\`|${INTERPRETER_EXEC_CALL.source}`, 'i');
-
-export function interpreterCodeRunsNoCommand(command: string, code: string): boolean {
-  const interpreter = normalizeInterpreter(command);
-  return (interpreter === 'node' || interpreter === 'python') && !INTERPRETER_EXEC_CALL.test(code);
-}
+const INTERPRETER_EXEC_SINK =
+  /`|%x|\b(?:system|exec|spawn|popen|subprocess|child_process|open3|eval|fork|qx)/i;
 
 function stripStringLiterals(code: string): string {
   const parts: string[] = [];

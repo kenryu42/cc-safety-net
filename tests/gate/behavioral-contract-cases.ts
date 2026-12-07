@@ -2890,11 +2890,9 @@ export function behavioralContractCases(paths: {
     ...[
       'node -e \'const p = "note — `docs/notes.md`; rest"; console.log(p)\'',
       'python3 -c \'print("see `docs/notes.md` for notes")\'',
-      'node -p \'"a `docs/notes.md` b"\'',
-      "node -e 'const s = `docs/notes.md`; console.log(s)'",
       'node -e \'const p = "note $(docs/notes.md) rest"; console.log(p)\'',
     ].map((command) => ({
-      name: `allows interpreter code that names a prose file on disk inside a language string: ${command}`,
+      name: `allows interpreter code that only prints a string naming a prose file on disk: ${command}`,
       command,
       options: options({ cwd: paths.cwd }),
       expected: { kind: 'allow' as const },
@@ -2917,6 +2915,8 @@ export function behavioralContractCases(paths: {
       "perl -e 'print `./scripts/wipe-home.sh`'",
       'node -e \'require("child_process").execSync("echo `scripts/wipe-home.sh`")\'',
       'python3 -c \'import os; os.system("echo `scripts/wipe-home.sh`")\'',
+      'python3 -c \'import os; os.posix_spawn("/bin/sh", ["sh", "-c", "echo `scripts/wipe-home.sh`"], os.environ)\'',
+      'node -e \'const cp = require("child_" + "process"); cp["ex" + "ecSync"]("echo `scripts/wipe-home.sh`")\'',
     ].map((command) => ({
       name: `blocks interpreter code that runs a home-removing script on disk: ${command}`,
       command,

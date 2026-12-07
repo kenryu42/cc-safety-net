@@ -40,7 +40,6 @@ export type InternalOptions = AnalyzeInput &
     functionDefinitions?: ReadonlyMap<string, CommandProgram>;
     wrapperNormalizationBudget?: { iterations: number };
     shellAssignments?: ReadonlyMap<string, string>;
-    commandFreeInterpreterCode?: boolean;
 
     child?: ChildProvenance;
   };

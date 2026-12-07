@@ -1,5 +1,5 @@
-import"../chunks/index-9weaeaxb.js";import{_t}from"../chunks/index-s898ad9m.js";import{se}from"../chunks/index-znx5ctps.js";import"../chunks/index-3fwr52v2.js";import"../chunks/index-c7xvx2j8.js";var o="cc-safety-net",r="Operate CC Safety Net: explain blocks, rules, integrations, diagnostics",s="Help me with CC Safety Net.";function t(e){e.registerCommand(o,{description:r,handler:async(n,i)=>{e.sendUserMessage(a(n),i.isIdle()?void 0:{deliverAs:"followUp"})}})}function a(e){return`${se.slice(se.indexOf("# CC Safety Net")).trimEnd()}
+import"../chunks/index-wp3s6d67.js";import{Tt}from"../chunks/index-3f8h0q45.js";import{se}from"../chunks/index-znx5ctps.js";import"../chunks/index-fnq6epav.js";import"../chunks/index-1dwx51dt.js";var o="cc-safety-net",r="Operate CC Safety Net: explain blocks, rules, integrations, diagnostics",s="Help me with CC Safety Net.";function t(e){e.registerCommand(o,{description:r,handler:async(n,i)=>{e.sendUserMessage(a(n),i.isIdle()?void 0:{deliverAs:"followUp"})}})}function a(e){return`${se.slice(se.indexOf("# CC Safety Net")).trimEnd()}
 
 ## User request
 
-${e.trim()||s}`}function m(e){_t(e),t(e)}export{m as default};
+${e.trim()||s}`}function m(e){Tt(e),t(e)}export{m as default};
