@@ -622,9 +622,12 @@ export function analyzeSegment(
         innerCommand: codeArg,
         depth: depth + 1,
       });
-      const innerReason = interpreterCodeOnlyPrintsAString(normalizedHead, codeArg)
-        ? null
-        : options.analyzeNested(codeArg, { effectiveCwd: nestedEffectiveCwd, envAssignments });
+      const innerReason =
+        depth === 0 &&
+        options.soleCommandWithoutRedirection &&
+        interpreterCodeOnlyPrintsAString(normalizedHead, codeArg)
+          ? null
+          : options.analyzeNested(codeArg, { effectiveCwd: nestedEffectiveCwd, envAssignments });
       if (innerReason && !isInterpreterShellParseNoise(innerReason, codeArg)) return innerReason;
 
       if (containsDangerousCode(codeArg, undefined, !options.strict)) {
@@ -941,9 +944,7 @@ function analyzeStreamInterpreterChild(
   if (isInterpreterDisplayOnly(normalizedHead, codeArg)) {
     return childDynamicSourceResult(child, options.policy);
   }
-  const nested = interpreterCodeOnlyPrintsAString(normalizedHead, codeArg)
-    ? null
-    : options.analyzeNested(codeArg, { effectiveCwd, envAssignments });
+  const nested = options.analyzeNested(codeArg, { effectiveCwd, envAssignments });
   if (nested && !isInterpreterShellParseNoise(nested, codeArg)) return nested;
   if (containsDangerousCode(codeArg, undefined, !options.strict)) {
     const dangerous = filterDestructiveCommandMatch(

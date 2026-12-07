@@ -29,6 +29,7 @@ export type InternalOptions = AnalyzeInput &
       overrides?: AnalyzeNestedOverrides,
     ) => Omit<AnalyzeResult, 'segment'> | null;
     commandView?: CommandView;
+    soleCommandWithoutRedirection?: boolean;
     budget: Budget;
     hasPipelineInput?: boolean;
     literalShellInput?: string;

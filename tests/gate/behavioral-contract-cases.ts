@@ -2944,6 +2944,9 @@ export function behavioralContractCases(paths: {
       'python3 -c \'import os; os.system("echo `scripts/wipe-home.sh`")\'',
       'python3 -c \'import os; os.posix_spawn("/bin/sh", ["sh", "-c", "echo `scripts/wipe-home.sh`"], os.environ)\'',
       'node -e \'const cp = require("child_" + "process"); cp["ex" + "ecSync"]("echo `scripts/wipe-home.sh`")\'',
+      'eval "$(python3 -c \'print("`scripts/wipe-home.sh`")\')"',
+      'python3 -c \'print("`scripts/wipe-home.sh`")\' | sh',
+      'python3 -c \'print("`scripts/wipe-home.sh`")\' > run.sh && sh run.sh',
     ].map((command) => ({
       name: `blocks interpreter code that runs a home-removing script on disk: ${command}`,
       command,

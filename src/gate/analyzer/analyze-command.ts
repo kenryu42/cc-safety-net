@@ -901,6 +901,10 @@ function analyzeCommandView(
   const result = analyzeSegment(commandView.words, depth, {
     ...options,
     commandView,
+    soleCommandWithoutRedirection:
+      options.rootProgram?.nodes.length === 1 &&
+      options.rootProgram.nodes[0] === commandView &&
+      commandView.redirections.length === 0,
     cwd: originalCwd,
     effectiveCwd: state.effectiveCwd,
     envAssignments: segmentEnvAssignments,
