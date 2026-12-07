@@ -1120,7 +1120,6 @@ function analyzeScriptFile(
   runsByPath: boolean,
   shell: CommandView['dialect'] | undefined,
 ): AnalyzeBlockResult | null {
-  if (options.interpreterCode) return null;
   const writtenPaths = [...(options.writtenPaths ?? [])];
   if (writtenPaths.some((written) => path === written || path.startsWith(`${written}${sep}`))) {
     return null;
@@ -1146,6 +1145,7 @@ function analyzeScriptFile(
         envAssignments,
         scriptBudget,
         withoutUncertainCapabilities,
+        catastrophicOnly: options.interpreterCode,
         untraced: true,
         shell,
       });

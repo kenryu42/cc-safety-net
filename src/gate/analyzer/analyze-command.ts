@@ -919,9 +919,15 @@ function analyzeCommandView(
         overrides && Object.hasOwn(overrides, 'effectiveCwd')
           ? overrides.effectiveCwd
           : state.effectiveCwd;
+      const nestedContext = overrides?.withoutUncertainCapabilities
+        ? withoutUncertainCapabilities(options)
+        : options;
       const nestedResult = analyzeCommandInternal(nestedCommand, depth + 1, {
         ...options,
-        ...(overrides?.withoutUncertainCapabilities ? withoutUncertainCapabilities(options) : {}),
+        ...nestedContext,
+        policy: overrides?.catastrophicOnly
+          ? { ...nestedContext.policy, destructiveCommandProtectionEnabled: false, rules: [] }
+          : nestedContext.policy,
         budget: overrides?.scriptBudget ?? options.budget,
         effectiveCwd: nestedEffectiveCwd,
         envAssignments: overrides?.envAssignments ?? segmentEnvAssignments,
