@@ -78,6 +78,8 @@ export const SCRIPT_FIXTURES = {
   'scripts/helpers.ps1': 'function Get-Hello { "hi" }\n',
   'compose/compose.yaml': 'services:\n  web:\n    image: nginx\n',
   'compose/.env': 'TOKEN=x\n',
+  'docs/notes.md':
+    '- 04.12 — the guard blocks git reset --hard, git clean -fdx and rm -rf outside the folder.\n',
 };
 
 export function behavioralContractCases(paths: {
@@ -2881,6 +2883,31 @@ export function behavioralContractCases(paths: {
         reasonIncludes: 'Ask the user to run it manually',
       },
     },
+    ...[
+      'node -e \'const p = "note — `docs/notes.md`; rest"; console.log(p)\'',
+      'python3 -c \'print("see `docs/notes.md` for notes")\'',
+      'node -p \'"a `docs/notes.md` b"\'',
+      "node -e 'const s = `docs/notes.md`; console.log(s)'",
+      'node -e \'const p = "note $(docs/notes.md) rest"; console.log(p)\'',
+    ].map((command) => ({
+      name: `allows interpreter code that names a prose file on disk inside a language string: ${command}`,
+      command,
+      options: options({ cwd: paths.cwd }),
+      expected: { kind: 'allow' as const },
+    })),
+    ...['docs/notes.md', './docs/notes.md', 'bash -c \'echo "note `docs/notes.md` rest"\''].map(
+      (command) => ({
+        name: `blocks a shell run of a file on disk that holds a concrete match: ${command}`,
+        command,
+        options: options({ cwd: paths.cwd }),
+        expected: {
+          kind: 'block' as const,
+          ruleId: 'git.clean-force',
+          intent: 'use_alternative' as const,
+          reasonIncludes: 'removes untracked files permanently',
+        },
+      }),
+    ),
     ...[
       'sh scripts/benign.sh',
       './scripts/benign.sh',
