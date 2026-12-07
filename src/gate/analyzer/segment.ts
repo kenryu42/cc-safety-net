@@ -41,6 +41,7 @@ import {
   containsDangerousCode,
   extractInterpreterCodeArg,
   extractInterpreterExecutableSources,
+  interpreterCodeOnlyPrintsAString,
   isInterpreterDisplayOnly,
   isInterpreterSyntaxCheck,
   REASON_INTERPRETER_BLOCKED,
@@ -621,10 +622,9 @@ export function analyzeSegment(
         innerCommand: codeArg,
         depth: depth + 1,
       });
-      const innerReason = options.analyzeNested(codeArg, {
-        effectiveCwd: nestedEffectiveCwd,
-        envAssignments,
-      });
+      const innerReason = interpreterCodeOnlyPrintsAString(normalizedHead, codeArg)
+        ? null
+        : options.analyzeNested(codeArg, { effectiveCwd: nestedEffectiveCwd, envAssignments });
       if (innerReason && !isInterpreterShellParseNoise(innerReason, codeArg)) return innerReason;
 
       if (containsDangerousCode(codeArg, undefined, !options.strict)) {
@@ -941,7 +941,9 @@ function analyzeStreamInterpreterChild(
   if (isInterpreterDisplayOnly(normalizedHead, codeArg)) {
     return childDynamicSourceResult(child, options.policy);
   }
-  const nested = options.analyzeNested(codeArg, { effectiveCwd, envAssignments });
+  const nested = interpreterCodeOnlyPrintsAString(normalizedHead, codeArg)
+    ? null
+    : options.analyzeNested(codeArg, { effectiveCwd, envAssignments });
   if (nested && !isInterpreterShellParseNoise(nested, codeArg)) return nested;
   if (containsDangerousCode(codeArg, undefined, !options.strict)) {
     const dangerous = filterDestructiveCommandMatch(

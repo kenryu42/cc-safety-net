@@ -496,18 +496,27 @@ export function isInterpreterSyntaxCheck(tokens: readonly string[]): boolean {
   );
 }
 
+export function isInterpreterDisplayOnly(command: string, code: string): boolean {
+  return (
+    normalizeInterpreter(command) === 'node' &&
+    /^\s*console\.(?:log|info|warn|error)\(\s*(?:"(?:\\.|[^"\\\r\n])*"|'(?:\\.|[^'\\\r\n])*')\s*\)\s*;?\s*$/.test(
+      code,
+    )
+  );
+}
+
 const PLAIN_STRING_LITERAL = String.raw`(?:"(?:\\.|[^"\\\r\n])*"|'(?:\\.|[^'\\\r\n])*')`;
-const NODE_PRINTS_ONE_STRING = new RegExp(
-  String.raw`^\s*(?:(?:const|let|var)\s+(?<bound>[A-Za-z_$][\w$]*)\s*=\s*${PLAIN_STRING_LITERAL}\s*;\s*)?console\.(?:log|info|warn|error)\(\s*(?:${PLAIN_STRING_LITERAL}|\k<bound>)\s*\)\s*;?\s*$`,
+const NODE_BINDS_AND_PRINTS_ONE_STRING = new RegExp(
+  String.raw`^\s*(?:const|let|var)\s+(?<bound>[A-Za-z_$][\w$]*)\s*=\s*${PLAIN_STRING_LITERAL}\s*;\s*console\.(?:log|info|warn|error)\(\s*\k<bound>\s*\)\s*;?\s*$`,
 );
 const PYTHON_PRINTS_ONE_STRING = new RegExp(
   String.raw`^\s*print\(\s*${PLAIN_STRING_LITERAL}\s*\)\s*$`,
 );
 
-export function isInterpreterDisplayOnly(command: string, code: string): boolean {
+export function interpreterCodeOnlyPrintsAString(command: string, code: string): boolean {
   const interpreter = normalizeInterpreter(command);
   return (
-    (interpreter === 'node' && NODE_PRINTS_ONE_STRING.test(code)) ||
+    (interpreter === 'node' && NODE_BINDS_AND_PRINTS_ONE_STRING.test(code)) ||
     (interpreter === 'python' && PYTHON_PRINTS_ONE_STRING.test(code))
   );
 }

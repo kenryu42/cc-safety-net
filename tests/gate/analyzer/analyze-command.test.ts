@@ -147,6 +147,17 @@ describe('analyzeCommand', () => {
       );
     expect(fastest(256) / fastest(32)).toBeLessThan(24);
   });
+  test('a node print call padded with spaces is checked without a blow-up', () => {
+    const fastest = (spaces: number) =>
+      Math.min(
+        ...[0, 1].map(() => {
+          const started = performance.now();
+          decision(`node -e 'console.log(${' '.repeat(spaces)}x)'`, standard);
+          return performance.now() - started;
+        }),
+      );
+    expect(fastest(64_000) / fastest(8_000)).toBeLessThan(24);
+  });
   test('parallel command lists are analyzed one command at a time', () => {
     expect(decision(`parallel ::: ${Array(1025).fill('true').join(' ')}`, standard)).toBeNull();
     expect(decision('parallel ::: true true', standard)).toBeNull();

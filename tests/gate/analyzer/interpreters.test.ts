@@ -6,6 +6,7 @@ import {
   extractInterpreterCodeArg,
   extractInterpreterExecutableSources,
   getInterpreterExecutableSourceSelectors,
+  interpreterCodeOnlyPrintsAString,
   isInterpreterDisplayOnly,
   parseInterpreterArgv,
   REASON_INTERPRETER_BLOCKED,
@@ -210,7 +211,7 @@ describe('interpreter argv scanning', () => {
     }
   });
 
-  test('a node or python one-liner that only prints one string is display-only', () => {
+  test('a node one-liner that only prints a literal is display-only', () => {
     const rows: readonly {
       readonly command: string;
       readonly code: string;
@@ -226,20 +227,37 @@ describe('interpreter argv scanning', () => {
       { command: 'node', code: '', display: false },
       { command: 'nodejs', code: 'console.log("hello")', display: false },
       { command: 'python3', code: 'console.log("hello")', display: false },
-      { command: 'node', code: 'const p = "note"; console.log(p)', display: true },
-      { command: 'node', code: 'const p = "note"; console.log(q)', display: false },
-      { command: 'node', code: 'const p = load("x"); console.log(p)', display: false },
-      { command: 'node', code: 'const p = "a" + b; console.log(p)', display: false },
-      { command: 'node', code: 'const p = `a${b}`; console.log(p)', display: false },
-      { command: 'python3', code: 'print("hello")', display: true },
-      { command: 'python3', code: 'print(f"{x}")', display: false },
-      { command: 'python3', code: 'print("a"); run()', display: false },
-      { command: 'ruby', code: 'print("hello")', display: false },
     ];
     for (const row of rows) {
       expect(isInterpreterDisplayOnly(row.command, row.code), `${row.command} ${row.code}`).toBe(
         row.display,
       );
+    }
+  });
+
+  test('only a one-string print in node or python skips the shell re-parse', () => {
+    const rows: readonly {
+      readonly command: string;
+      readonly code: string;
+      readonly printsOnly: boolean;
+    }[] = [
+      { command: 'node', code: 'const p = "note"; console.log(p)', printsOnly: true },
+      { command: 'node', code: "let p = 'note'; console.error(p);", printsOnly: true },
+      { command: 'node', code: 'const p = "note"; console.log(q)', printsOnly: false },
+      { command: 'node', code: 'const p = load("x"); console.log(p)', printsOnly: false },
+      { command: 'node', code: 'const p = "a" + b; console.log(p)', printsOnly: false },
+      { command: 'node', code: 'const p = `a${b}`; console.log(p)', printsOnly: false },
+      { command: 'node', code: 'const p = "a"; console.log(p); run()', printsOnly: false },
+      { command: 'python3', code: 'print("hello")', printsOnly: true },
+      { command: 'python3', code: 'print(f"{x}")', printsOnly: false },
+      { command: 'python3', code: 'print("a"); run()', printsOnly: false },
+      { command: 'ruby', code: 'print("hello")', printsOnly: false },
+    ];
+    for (const row of rows) {
+      expect(
+        interpreterCodeOnlyPrintsAString(row.command, row.code),
+        `${row.command} ${row.code}`,
+      ).toBe(row.printsOnly);
     }
   });
 });

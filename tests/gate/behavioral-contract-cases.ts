@@ -1379,6 +1379,33 @@ export function behavioralContractCases(paths: {
       },
     },
     ...[
+      { command: 'python3 -c \'print("hello")\'', interpreter: 'python3', flag: '-c' },
+      { command: 'node -e \'const p = "hello"; console.log(p)\'', interpreter: 'node', flag: '-e' },
+    ].map((row) => ({
+      name: `applies a custom rule to inline code that only prints a string: ${row.command}`,
+      command: row.command,
+      options: options({
+        cwd: paths.cwd,
+        policy: {
+          rules: [
+            {
+              name: 'block-inline-code',
+              command: row.interpreter,
+              block_args: [row.flag],
+              reason: 'Write a script file.',
+              intent: 'use_alternative' as const,
+            },
+          ],
+        },
+      }),
+      expected: {
+        kind: 'block' as const,
+        ruleId: 'custom.block-inline-code',
+        intent: 'use_alternative' as const,
+        reasonIncludes: '[block-inline-code] Write a script file.',
+      },
+    })),
+    ...[
       { command: "bash -c 'rm -r ./tmpdir'", segment: 'bash -c rm -r ./tmpdir' },
       { command: "eval 'rm -r ./tmpdir'", segment: 'eval rm -r ./tmpdir' },
     ].map((row) => ({
