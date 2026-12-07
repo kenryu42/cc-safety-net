@@ -930,7 +930,7 @@ function analyzeCommandView(
         functionDefinitions: overrides?.functionDefinitions,
         worktreeMode: overrides?.worktreeMode ?? options.worktreeMode,
         shell: overrides?.shell ?? options.shell,
-        skipScriptFileReads: overrides?.skipScriptFileReads ?? options.skipScriptFileReads,
+        skipScriptFileReads: options.skipScriptFileReads || overrides?.skipScriptFileReads,
         trace:
           options.trace && !overrides?.untraced
             ? withTraceSegment(options.trace, options.trace.currentSegmentIndex, true)

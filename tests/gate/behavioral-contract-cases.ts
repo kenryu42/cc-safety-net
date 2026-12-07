@@ -2904,6 +2904,8 @@ export function behavioralContractCases(paths: {
       'node -e \'require("child_process").execSync(`scripts/wipe-home.sh`)\'',
       'python3 -c \'import os; os.system("echo `scripts/wipe-home.sh`")\'',
       'eval "$(python3 -c \'print("`scripts/wipe-home.sh`")\')"',
+      "node -e 'x=1; ruby -e '\\''puts `scripts/wipe-home.sh`'\\'''",
+      "node -e 'const p = `ruby -e ./docs/notes.md`; console.log(p, 1)'",
     ].map((command) => ({
       name: `does not follow a script that Node or Python inline code runs, as RR-16 records: ${command}`,
       command,

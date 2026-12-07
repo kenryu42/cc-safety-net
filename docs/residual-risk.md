@@ -341,7 +341,8 @@ evaluates (``eval "$(python3 -c 'print("`x.sh`")')"``). These are an accepted ex
 catastrophic-regression rule in "What Is Never Residual Risk": the same script run without
 backticks (`execSync("./x.sh")`, `subprocess.run(["./x.sh"])`, `node run.js`) was never followed,
 so the lost denials depended on quote style, and no check of the code's text can tell a string that
-is printed from one that is run. Ruby and Perl inline code, where backticks run commands, still
-follows the script, and so does a `ruby -e` or `perl -e` command nested inside Node or Python code.
+is printed from one that is run. Top-level Ruby and Perl inline code, where backticks run commands,
+still follows the script, but nothing nested inside Node or Python code does, including a `ruby -e`
+or `perl -e` command.
 
 Adjudicated 2026-12-07. Source: maintainer decision on issue #403, recorded in PR #410.
