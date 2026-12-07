@@ -11,6 +11,8 @@ import { ENV_FLAGS, envTruthy, shouldRecordAllowedCommands } from '@/core/policy
 import { getCommandFromToolInput, ToolInputLimitError } from '@/core/tool-input';
 import {
   cwdProblem,
+  HOOK_INPUT_MAX_BYTES,
+  HookInputTooLargeError,
   outputCwdDenial,
   outputFailedClosed,
   outputMalformedToolCall,
@@ -126,8 +128,13 @@ async function readHookInput<T>(outputDeny: HookDenyOutput): Promise<T | undefin
   let inputText: string;
   try {
     inputText = (await readBoundedHookInput(process.stdin)).trim();
-  } catch {
-    outputDeny({ reason: 'Failed to parse hook input JSON.' });
+  } catch (error) {
+    outputDeny({
+      reason:
+        error instanceof HookInputTooLargeError
+          ? `CC Safety Net cannot check this tool call because its input is larger than ${HOOK_INPUT_MAX_BYTES / (1024 * 1024)} MiB. Split it into smaller calls.`
+          : 'Failed to parse hook input JSON.',
+    });
     return undefined;
   }
 

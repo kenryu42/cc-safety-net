@@ -43,7 +43,8 @@ const INPUT_DIAGNOSTICS: Record<string, string> = {
   'a payload that is not JSON': 'Failed to parse hook input JSON.',
   'an empty payload': 'Missing hook input JSON.',
   'a payload that is an array': 'failed closed',
-  'a payload past the input byte limit': 'Failed to parse hook input JSON.',
+  'a payload past the input byte limit':
+    'CC Safety Net cannot check this tool call because its input is larger than 8 MiB. Split it into smaller calls.',
   'a payload without a tool name': 'Rule: tool-call.malformed',
   'a payload with a blank tool name': 'Rule: tool-call.malformed',
   'a read tool over a private key': 'Tool: Read',

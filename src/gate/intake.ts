@@ -82,8 +82,15 @@ export function isSameOrInsidePath(path: string, root: string): boolean {
   return rel === '' || (rel !== '..' && !rel.startsWith(`..${sep}`) && !isAbsolute(rel));
 }
 
-/** @internal */
 export const HOOK_INPUT_MAX_BYTES = 8 * 1024 * 1024;
+
+export class HookInputTooLargeError extends Error {
+  override readonly name = 'HookInputTooLargeError';
+
+  constructor() {
+    super('hook input byte limit exceeded');
+  }
+}
 
 export async function readBoundedHookInput(
   input: (AsyncIterable<Buffer | Uint8Array | string> | Iterable<Buffer | Uint8Array | string>) & {
@@ -101,7 +108,7 @@ export async function readBoundedHookInput(
     bytes += buffer.byteLength;
     if (bytes > HOOK_INPUT_MAX_BYTES) {
       stopHookInput(input);
-      throw new Error('hook input byte limit exceeded');
+      throw new HookInputTooLargeError();
     }
     chunks.push(buffer);
   }
