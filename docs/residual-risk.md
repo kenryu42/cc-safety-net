@@ -332,7 +332,8 @@ non-goals.
 Analyzing inline Node or Python code (`node -e`, `python3 -c`) does not read the script files that
 code names. Backticks and `$( )` are not command substitution in those languages, and reading the
 file a string names blocked harmless code on prose that mentions a destructive command (#403). The
-code itself is still analyzed, so a destructive command it spells out blocks. A script it runs is
+code itself is still analyzed by the same rules as before, so a destructive command it spells out
+keeps the verdict it had. A script it runs is
 not followed, including the forms `main` followed before this entry: a path in backticks or `$( )`
 inside a string handed to a shell (``execSync("echo `x.sh`")``, ``os.system("echo `x.sh`")``), a
 path in a JavaScript template literal (``execSync(`x.sh`)``), and printed text a shell then
