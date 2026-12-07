@@ -170,9 +170,11 @@ command may have written keeps the outer command's verdict. Analysis stops at th
 result, so an early uncertain line hides later content. When a strict or paranoid run is uncertain,
 the script is analyzed again with standard's uncertainty rules, so a line only those modes find
 uncertain does not hide a later concrete match. Interpreter files such as
-`python tool.py` are not read. A file that an interpreter's inline `-c` or `-e` code runs by path
-is read only for the catastrophic rules (recursive deletion of root or home, Git metadata); any
-other match in it does not block. A file can also change between the check and the run. This is
+`python tool.py` are not read. A path that Node or Python inline code (`-e`, `-c`, `-p`) names
+inside backticks or `$( )` is not read when the code spells no command-running call (`exec`,
+`system`, `spawn`, `popen`, `subprocess`, `child_process`, `eval`, `fork`) anywhere: neither
+language runs backticks, so the text is data. Code that reaches such a call through a name it
+never spells is residual. A file can also change between the check and the run. This is
 inherent residual risk for a static pre-execution text gate in every mode; the mitigation is
 OS-level enforcement or a sandbox.
 

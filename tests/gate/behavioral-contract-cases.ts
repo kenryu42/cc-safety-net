@@ -81,7 +81,9 @@ export const SCRIPT_FIXTURES = {
   'docs/notes.md':
     '- 04.12 — the guard blocks git reset --hard, git clean -fdx and rm -rf outside the folder.\n',
   'scripts/wipe-home.sh': '#!/bin/sh\nrm -rf ~\n',
-  'scripts/clean-then-wipe-home.sh': 'git clean -fdx\nrm -rf ~\n',
+  'scripts/clean-dynamic-wipe-home.sh': 'git clean -fdx\nbash "$TOOL"\nrm -rf ~\n',
+  'scripts/python-wipe-root.sh':
+    "#!/bin/sh\npython3 - <<'PY'\nimport shutil\nshutil.rmtree('/')\nPY\n",
 };
 
 export function behavioralContractCases(paths: {
@@ -2912,13 +2914,32 @@ export function behavioralContractCases(paths: {
     ),
     ...[
       "ruby -e 'puts `scripts/wipe-home.sh`'",
-      "perl -e 'print `./scripts/clean-then-wipe-home.sh`'",
+      "perl -e 'print `./scripts/wipe-home.sh`'",
+      'node -e \'require("child_process").execSync("echo `scripts/wipe-home.sh`")\'',
+      'python3 -c \'import os; os.system("echo `scripts/wipe-home.sh`")\'',
     ].map((command) => ({
       name: `blocks interpreter code that runs a home-removing script on disk: ${command}`,
       command,
       options: options({ cwd: paths.cwd }),
       expected: homeRemovalBlock,
     })),
+    {
+      name: 'blocks ruby backticks running a script whose home removal sits behind an unresolved line',
+      command: "ruby -e 'puts `scripts/clean-dynamic-wipe-home.sh`'",
+      options: options({ cwd: paths.cwd }),
+      expected: {
+        kind: 'block',
+        ruleId: 'git.clean-force',
+        intent: 'use_alternative',
+        reasonIncludes: 'removes untracked files permanently',
+      },
+    },
+    {
+      name: 'blocks ruby backticks running a script that removes root through nested interpreter code',
+      command: "ruby -e 'puts `scripts/python-wipe-root.sh`'",
+      options: options({ cwd: paths.cwd }),
+      expected: interpreterDangerBlock,
+    },
     ...[
       'sh scripts/benign.sh',
       './scripts/benign.sh',

@@ -70,6 +70,5 @@ export interface AnalyzeNestedOverrides {
   scriptBudget?: Budget;
   withoutUncertainCapabilities?: boolean;
   untraced?: boolean;
-  interpreterCode?: boolean;
-  catastrophicOnly?: boolean;
+  commandFreeInterpreterCode?: boolean;
 }

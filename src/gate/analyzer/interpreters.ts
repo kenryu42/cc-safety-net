@@ -607,8 +607,14 @@ export function firstArgumentHasName(masked: string, start: number): boolean {
   return false;
 }
 
-const INTERPRETER_EXEC_SINK =
-  /`|%x|\b(?:system|exec|spawn|popen|subprocess|child_process|open3|eval|fork|qx)/i;
+const INTERPRETER_EXEC_CALL =
+  /%x|\b(?:system|exec|spawn|popen|subprocess|child_process|open3|eval|fork|qx)/i;
+const INTERPRETER_EXEC_SINK = new RegExp(`\`|${INTERPRETER_EXEC_CALL.source}`, 'i');
+
+export function interpreterCodeRunsNoCommand(command: string, code: string): boolean {
+  const interpreter = normalizeInterpreter(command);
+  return (interpreter === 'node' || interpreter === 'python') && !INTERPRETER_EXEC_CALL.test(code);
+}
 
 function stripStringLiterals(code: string): string {
   const parts: string[] = [];

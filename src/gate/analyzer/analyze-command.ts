@@ -83,7 +83,7 @@ export type InternalOptions = AnalyzeInput &
     scriptReads?: { budget?: Budget };
     functionDefinitions?: ReadonlyMap<string, CommandProgram>;
     rootProgram?: CommandProgram;
-    interpreterCode?: boolean;
+    commandFreeInterpreterCode?: boolean;
   };
 
 const REASON_UNQUOTED_HEREDOC =
@@ -919,15 +919,9 @@ function analyzeCommandView(
         overrides && Object.hasOwn(overrides, 'effectiveCwd')
           ? overrides.effectiveCwd
           : state.effectiveCwd;
-      const nestedContext = overrides?.withoutUncertainCapabilities
-        ? withoutUncertainCapabilities(options)
-        : options;
       const nestedResult = analyzeCommandInternal(nestedCommand, depth + 1, {
         ...options,
-        ...nestedContext,
-        policy: overrides?.catastrophicOnly
-          ? { ...nestedContext.policy, destructiveCommandProtectionEnabled: false, rules: [] }
-          : nestedContext.policy,
+        ...(overrides?.withoutUncertainCapabilities ? withoutUncertainCapabilities(options) : {}),
         budget: overrides?.scriptBudget ?? options.budget,
         effectiveCwd: nestedEffectiveCwd,
         envAssignments: overrides?.envAssignments ?? segmentEnvAssignments,
@@ -936,7 +930,8 @@ function analyzeCommandView(
         functionDefinitions: overrides?.functionDefinitions,
         worktreeMode: overrides?.worktreeMode ?? options.worktreeMode,
         shell: overrides?.shell ?? options.shell,
-        interpreterCode: overrides?.interpreterCode ?? options.interpreterCode,
+        commandFreeInterpreterCode:
+          overrides?.commandFreeInterpreterCode ?? options.commandFreeInterpreterCode,
         trace:
           options.trace && !overrides?.untraced
             ? withTraceSegment(options.trace, options.trace.currentSegmentIndex, true)

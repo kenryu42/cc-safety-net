@@ -41,6 +41,7 @@ import {
   containsDangerousCode,
   extractInterpreterCodeArg,
   extractInterpreterExecutableSources,
+  interpreterCodeRunsNoCommand,
   isInterpreterDisplayOnly,
   isInterpreterSyntaxCheck,
   REASON_INTERPRETER_BLOCKED,
@@ -624,7 +625,7 @@ export function analyzeSegment(
       const innerReason = options.analyzeNested(codeArg, {
         effectiveCwd: nestedEffectiveCwd,
         envAssignments,
-        interpreterCode: true,
+        commandFreeInterpreterCode: interpreterCodeRunsNoCommand(normalizedHead, codeArg),
       });
       if (innerReason && !isInterpreterShellParseNoise(innerReason, codeArg)) return innerReason;
 
@@ -945,7 +946,7 @@ function analyzeStreamInterpreterChild(
   const nested = options.analyzeNested(codeArg, {
     effectiveCwd,
     envAssignments,
-    interpreterCode: true,
+    commandFreeInterpreterCode: interpreterCodeRunsNoCommand(normalizedHead, codeArg),
   });
   if (nested && !isInterpreterShellParseNoise(nested, codeArg)) return nested;
   if (containsDangerousCode(codeArg, undefined, !options.strict)) {
@@ -1120,6 +1121,7 @@ function analyzeScriptFile(
   runsByPath: boolean,
   shell: CommandView['dialect'] | undefined,
 ): AnalyzeBlockResult | null {
+  if (options.commandFreeInterpreterCode) return null;
   const writtenPaths = [...(options.writtenPaths ?? [])];
   if (writtenPaths.some((written) => path === written || path.startsWith(`${written}${sep}`))) {
     return null;
@@ -1145,7 +1147,6 @@ function analyzeScriptFile(
         envAssignments,
         scriptBudget,
         withoutUncertainCapabilities,
-        catastrophicOnly: options.interpreterCode,
         untraced: true,
         shell,
       });
