@@ -16,6 +16,7 @@ import { analysisWordText, textCommandWords } from './command-words';
 import {
   classifyRecursiveDeleteTarget,
   createRecursiveDeleteTargetContext,
+  deleteTargetClassificationOptions,
   deleteTargetWordFacts,
   hasOnlyScopedDeleteTargets,
   type ScopedDeleteTargetOptions,
@@ -157,10 +158,11 @@ function findCatastrophicDeleteMatch(
   for (const target of targets) {
     const facts = deleteTargetWordFacts(target);
     for (const expandedTarget of facts.expandedTargets ?? [analysisWordText(target)]) {
-      const classification = classifyRecursiveDeleteTarget(expandedTarget, targetContext, {
-        targetIsLiteral: facts.expandedTargets !== undefined || facts.targetIsLiteral,
-        tmpdirWordSplittingProtected: facts.tmpdirWordSplittingProtected,
-      });
+      const classification = classifyRecursiveDeleteTarget(
+        expandedTarget,
+        targetContext,
+        deleteTargetClassificationOptions(facts, expandedTarget),
+      );
 
       if (classification.kind === 'root_or_home_target') {
         return destructiveCommandMatch(

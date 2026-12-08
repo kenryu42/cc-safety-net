@@ -7,6 +7,7 @@ import { analysisWordText } from './command-words';
 import {
   classifyRecursiveDeleteTarget,
   createRecursiveDeleteTargetContext,
+  deleteTargetClassificationOptions,
   deleteTargetWordFacts,
   hasOnlyScopedDeleteTargets,
   type ScopedDeleteTargetOptions,
@@ -121,10 +122,8 @@ export function analyzeRsyncMatch(
     const facts = deleteTargetWordFacts(destination);
     return (facts.expandedTargets ?? [analysisWordText(destination)]).map(
       (target) =>
-        classifyRecursiveDeleteTarget(target, ctx, {
-          targetIsLiteral: facts.expandedTargets !== undefined || facts.targetIsLiteral,
-          tmpdirWordSplittingProtected: facts.tmpdirWordSplittingProtected,
-        }).kind,
+        classifyRecursiveDeleteTarget(target, ctx, deleteTargetClassificationOptions(facts, target))
+          .kind,
     );
   });
   if (kinds.includes('root_or_home_target')) {

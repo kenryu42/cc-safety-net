@@ -150,6 +150,18 @@ export function behavioralContractCases(paths: {
     intent: 'scope_down',
     reasonIncludes: 'rsync --delete permanently removes',
   };
+  const homeSubpathRemovalBlock: BehavioralContractCase['expected'] = {
+    kind: 'block',
+    ruleId: 'rm.recursive-force-outside-cwd',
+    intent: 'scope_down',
+    reasonIncludes: 'outside cwd is blocked',
+  };
+  const findDeleteBlock: BehavioralContractCase['expected'] = {
+    kind: 'block',
+    ruleId: 'find.delete',
+    intent: 'scope_down',
+    reasonIncludes: 'Use -print first',
+  };
   const everydayCommands = [
     'git status',
     'git add -A',
@@ -1116,6 +1128,47 @@ export function behavioralContractCases(paths: {
       ],
       { cwd: paths.cwd },
     ),
+    ...atStandardAndStrict(
+      [
+        [
+          'blocks recursive removal of a home path quoted after the tilde',
+          'rm -rf ~/Documents/"old notes"',
+          homeSubpathRemovalBlock,
+        ],
+        [
+          'blocks recursive removal of a home path escaped after the tilde',
+          'rm -rf ~/Documents/old\\ notes',
+          homeSubpathRemovalBlock,
+        ],
+        [
+          'blocks recursive removal of a brace-expanded home path',
+          'rm -rf ~/.cache/{pip,npm}',
+          homeSubpathRemovalBlock,
+        ],
+        [
+          'blocks find delete of a home path quoted after the tilde',
+          'find ~/Documents/"old notes" -delete',
+          findDeleteBlock,
+        ],
+        [
+          'blocks rsync delete onto a home path quoted after the tilde',
+          'rsync -a --delete src/ ~/"Backup dir"/',
+          rsyncDeleteBlock,
+        ],
+        [
+          'allows recursive removal of a workspace directory literally named with a quoted tilde',
+          "rm -rf '~'/sub",
+          { kind: 'allow' },
+        ],
+      ],
+      { cwd: paths.cwd },
+    ),
+    {
+      name: 'blocks recursive removal of a quoted home path with a bracket under paranoid rm only',
+      command: 'rm -rf ~/Documents/"Report [final]"',
+      options: options({ cwd: paths.cwd, paranoidRm: true }),
+      expected: homeSubpathRemovalBlock,
+    },
     {
       name: 'blocks rsync delete between workspace directories under paranoid rm',
       command: 'rsync -a --delete ./build/ ./out/',
