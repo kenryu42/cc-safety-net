@@ -37,45 +37,27 @@ CC Safety Net (Coding CLI Safety Net) blocks destructive commands and access to 
 <summary>Our sponsors</summary>
 <br>
 <p>
-  <a href="https://ccsafetynet.com/go/crazyrouter?from=readme"><picture><source media="(prefers-color-scheme: dark)" srcset="./.github/assets/crazyrouter-logo-dark.png"><source media="(prefers-color-scheme: light)" srcset="./.github/assets/crazyrouter-logo-light.png"><img alt="Crazyrouter" src="./.github/assets/crazyrouter-logo-light.png" height="32"></picture></a>
-  <br>
-  <sub><a href="https://ccsafetynet.com/go/crazyrouter?from=readme">One API for 300+ AI models, OpenAI&#8209;compatible.</a></sub>
+  <a href="https://ccsafetynet.com/go/crazyrouter?from=readme"><img alt="Crazyrouter: One API key. 300+ AI models. OpenAI-compatible." src="./.github/assets/crazyrouter-banner.png" width="720"></a>
   <img src="https://ccsafetynet.com/go/crazyrouter/view?from=readme" alt="" width="1" height="1">
 </p>
 
-<br>
-
 <p>
-  <a href="https://ccsafetynet.com/go/deepsider?from=readme"><picture><source media="(prefers-color-scheme: dark)" srcset="./.github/assets/deepsider-logo-dark.png"><source media="(prefers-color-scheme: light)" srcset="./.github/assets/deepsider-logo-light.png"><img alt="DeepSider API" src="./.github/assets/deepsider-logo-light.png" height="32"></picture></a>
-  <br>
-  <sub><a href="https://ccsafetynet.com/go/deepsider?from=readme">GPT, Claude, Gemini and DeepSeek through one API key, via official channels, up to 71% off</a></sub>
+  <a href="https://ccsafetynet.com/go/deepsider?from=readme"><img alt="DeepSider API: Official-channel APIs with one key, up to 71% off." src="./.github/assets/deepsider-banner.png" width="720"></a>
   <img src="https://ccsafetynet.com/go/deepsider/view?from=readme" alt="" width="1" height="1">
 </p>
 
-<br>
-
 <p>
-  <a href="https://ccsafetynet.com/go/fastaitoken?from=readme"><picture><source media="(prefers-color-scheme: dark)" srcset="./.github/assets/fastaitoken-logo-dark.png"><source media="(prefers-color-scheme: light)" srcset="./.github/assets/fastaitoken-logo-light.png"><img alt="FastAIToken" src="./.github/assets/fastaitoken-logo-light.png" height="32"></picture></a>
-  <br>
-  <sub><a href="https://ccsafetynet.com/go/fastaitoken?from=readme">One-stop access to Claude, GPT and DeepSeek, from 6% of list price, with company invoicing and payment.</a></sub>
+  <a href="https://ccsafetynet.com/go/fastaitoken?from=readme"><img alt="FastAIToken: One API, access every AI model, from 6% of list price." src="./.github/assets/fastaitoken-banner.png" width="720"></a>
   <img src="https://ccsafetynet.com/go/fastaitoken/view?from=readme" alt="" width="1" height="1">
 </p>
 
-<br>
-
 <p>
-  <a href="https://ccsafetynet.com/go/ohmygpt?from=readme"><picture><source media="(prefers-color-scheme: dark)" srcset="./.github/assets/ohmygpt-logo-dark.png"><source media="(prefers-color-scheme: light)" srcset="./.github/assets/ohmygpt-logo-light.png"><img alt="OhMyGPT" src="./.github/assets/ohmygpt-logo-light.png" height="32"></picture></a>
-  <br>
-  <sub><a href="https://ccsafetynet.com/go/ohmygpt?from=readme">Since 2023 | Claude / GPT / Gemini / DeepSeek / Grok Official Relay API · Confidential Computing Attestation · Smart Routing · Zero Data Collection · Corporate Invoicing</a></sub>
+  <a href="https://ccsafetynet.com/go/ohmygpt?from=readme"><img alt="OhMyGPT: Official relay API since 2023. Zero data collection." src="./.github/assets/ohmygpt-banner.png" width="720"></a>
   <img src="https://ccsafetynet.com/go/ohmygpt/view?from=readme" alt="" width="1" height="1">
 </p>
 
-<br>
-
 <p>
-  <a href="https://ccsafetynet.com/go/sidrune?from=readme"><picture><source media="(prefers-color-scheme: dark)" srcset="./.github/assets/sidrune-logo-dark.png"><source media="(prefers-color-scheme: light)" srcset="./.github/assets/sidrune-logo-light.png"><img alt="Sidrune AI" src="./.github/assets/sidrune-logo-light.png" height="32"></picture></a>
-  <br>
-  <sub><a href="https://ccsafetynet.com/go/sidrune?from=readme">Serving 1,000+ enterprise customers worldwide. Get production-grade Claude at 15% of list price, with up to 13.5% rebates for enterprise customers and resellers.</a></sub>
+  <a href="https://ccsafetynet.com/go/sidrune?from=readme"><img alt="Sidrune AI: Production-grade Claude at 15% of list price." src="./.github/assets/sidrune-banner.png" width="720"></a>
   <img src="https://ccsafetynet.com/go/sidrune/view?from=readme" alt="" width="1" height="1">
 </p>
 
