@@ -168,7 +168,7 @@ export interface DeleteTargetWordFacts {
 
   readonly unsafeBraceExpansion: boolean;
   readonly targetIsLiteral: boolean;
-  readonly rawStartsWithTilde: boolean;
+  readonly tildeExpands: boolean;
   readonly tmpdirWordSplittingProtected: boolean;
 }
 
@@ -177,7 +177,7 @@ export function deleteTargetClassificationOptions(
 ): RecursiveDeleteTargetClassificationOptions {
   return {
     targetIsLiteral: facts.expandedTargets !== undefined || facts.targetIsLiteral,
-    tildeExpands: facts.rawStartsWithTilde,
+    tildeExpands: facts.tildeExpands,
     tmpdirWordSplittingProtected: facts.tmpdirWordSplittingProtected,
   };
 }
@@ -196,7 +196,7 @@ export function deleteTargetWordFacts(word: CommandWord): DeleteTargetWordFacts 
       expansion === undefined &&
       word.provenance === 'literal' &&
       (word.quoted || word.raw !== word.text),
-    rawStartsWithTilde: word.raw.startsWith('~'),
+    tildeExpands: /^~(?:\/|$)/.test(word.raw),
     tmpdirWordSplittingProtected: isTmpdirExpansionWordSplittingProtected(word),
   };
 }

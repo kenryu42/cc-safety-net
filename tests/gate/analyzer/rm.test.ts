@@ -357,6 +357,8 @@ describe('rm rule set', () => {
       { source: 'rm -rf ~/scratch/"a b"', id: null },
       { source: 'rm -rf ~/scratch/{a,b}', id: null },
       { source: `rm -rf '~'/scratch/{a,b}`, id: 'rm.recursive-force-paranoid' },
+      { source: 'rm -rf ~""/scratch/a', id: 'rm.recursive-force-paranoid' },
+      { source: 'rm -rf ~\\/scratch/a', id: 'rm.recursive-force-paranoid' },
     ]) {
       const words = rmWords(row.source)[0];
       if (!words) throw new Error(`missing command: ${row.source}`);
