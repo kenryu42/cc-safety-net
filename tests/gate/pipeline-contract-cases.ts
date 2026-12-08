@@ -374,15 +374,27 @@ export function pipelineContractCases(paths: {
       cwd: 'workspace',
       expected: secretBlock('secret.basename.env'),
     },
-    ...['cat src/*.ts', 'cat *.md', 'grep -r TODO src/*', 'cat *.env.example', 'echo *.key'].map(
-      (command) => ({
-        name: `allows a wildcard that names no protected file at strict safety: ${command}`,
-        ...bash(command),
-        cwd: 'workspace' as const,
-        level: 'strict' as const,
-        expected: { kind: 'allow' as const },
-      }),
-    ),
+    {
+      name: 'denies reading SSH private keys named by a trailing wildcard',
+      ...bash('cat id_rsa*'),
+      cwd: 'workspace',
+      expected: secretBlock('secret.basename.id-rsa'),
+    },
+    ...[
+      'cat src/*.ts',
+      'cat *.md',
+      'grep -r TODO src/*',
+      'cat *.env.example',
+      'echo *.key',
+      'cat .env*.example',
+      'cat id_rsa*.pub',
+    ].map((command) => ({
+      name: `allows a wildcard that names no protected file at strict safety: ${command}`,
+      ...bash(command),
+      cwd: 'workspace' as const,
+      level: 'strict' as const,
+      expected: { kind: 'allow' as const },
+    })),
     {
       name: 'allows listing the SSH directory through a wildcard at standard safety',
       ...bash('ls ~/.ssh/*'),
@@ -584,6 +596,12 @@ export function pipelineContractCases(paths: {
         intent: 'hard_stop',
         reasonIncludes: 'Git',
       },
+    },
+    {
+      name: 'denies moving Git metadata named by a wildcard',
+      ...bash('mv .git/* /tmp/x'),
+      cwd: 'repo',
+      expected: gitMetadataBlock,
     },
     {
       name: 'denies a shell redirection into a Git hook',

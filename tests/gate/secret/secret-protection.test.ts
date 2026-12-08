@@ -2360,6 +2360,12 @@ bun test tests/gate/secret/secret-protection.test.ts 2>&1 | grep -E "expect\\(|p
         command: 'cd ~/.aws && cat credentials',
         expected: aws('~/.aws'),
       },
+      {
+        name: 'a wildcard cd operand leaves the tracked directory unchanged',
+        command: 'cd src* && cat private/notes.txt',
+        expected: { target: 'private/notes.txt', ruleId: 'secret.deny-path' },
+        config: { denyPaths: [join(repo, 'private')] },
+      },
     ]);
   });
 

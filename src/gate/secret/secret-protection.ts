@@ -2727,7 +2727,7 @@ function isSensitivePath(
   if (codingCliRuleId) return codingCliRuleId;
 
   if (PUBLIC_KEY_BASENAMES.has(comparableName)) return null;
-  const nameBeforeWildcard = /^([^*?]+)[*?]/.exec(comparableName)?.[1];
+  const nameBeforeWildcard = /^([^*?]+)[*?]+$/.exec(comparableName)?.[1];
   for (const rule of SECRET_BASENAME_RULES) {
     if (
       (comparableName === rule.basename || nameBeforeWildcard === rule.basename) &&

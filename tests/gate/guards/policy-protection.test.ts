@@ -110,6 +110,10 @@ describe('policy config protection through the shell', () => {
       { command: `truncate -s 0 ${tildePolicy}`, blocked: true },
       { command: `P=${sh(safetyHome)}; rm -rf "$P"`, blocked: true },
       { command: `cd ${sh(home)} && rm -rf .cc-safety-net`, blocked: true },
+      {
+        command: `cd ${sh(home)} && cd src* && echo x > .cc-safety-net/policy.json`,
+        blocked: true,
+      },
       { command: 'cd /nowhere-at-all && cp /dev/null .cc-safety-net/policy.json', blocked: false },
       { command: `( rm -rf ${sh(safetyHome)} )`, blocked: true },
       { command: `(cd ${sh(join(root, 'other'))}) && rm -rf .cc-safety-net`, blocked: true },

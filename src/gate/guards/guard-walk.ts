@@ -337,7 +337,7 @@ function applyShellState(
     : state.variables;
   const stripped = stripWrappers([...segment], environment);
   const target = getBasename(stripped[0] ?? '').toLowerCase() === 'cd' ? stripped[1] : undefined;
-  if (!target) return { ...state, variables };
+  if (!target || /[*?]/.test(target)) return { ...state, variables };
   if (target === '-') {
     if (state.previous === null) return { ...state, variables };
     return { cwd: state.previous, variables, previous: state.cwd };
