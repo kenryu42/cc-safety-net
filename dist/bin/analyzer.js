@@ -126,6 +126,7 @@ __export(exports_analyzer, {
   isInterpreterSyntaxCheck: () => isInterpreterSyntaxCheck,
   isJsLineTerminator: () => isJsLineTerminator,
   isLiteralExecutionSourceWord: () => isLiteralExecutionSourceWord,
+  isNodeOrPythonInterpreter: () => isNodeOrPythonInterpreter,
   isPersistentHeredocFilePath: () => isPersistentHeredocFilePath,
   isPipeSemicolonStop: () => isPipeSemicolonStop,
   isRawStop: () => isRawStop,
@@ -3320,6 +3321,9 @@ function isInterpreterSyntaxCheck(tokens) {
 }
 function isInterpreterDisplayOnly(command, code) {
   return normalizeInterpreter(command) === "node" && /^\s*console\.(?:log|info|warn|error)\(\s*(?:"(?:\\.|[^"\\\r\n])*"|'(?:\\.|[^'\\\r\n])*')\s*\)\s*;?\s*$/.test(code);
+}
+function isNodeOrPythonInterpreter(command) {
+  return ["node", "python"].includes(normalizeInterpreter(command));
 }
 function normalizeInterpreter(command) {
   const interpreter = import_tokens6.getBasename(command).toLowerCase();

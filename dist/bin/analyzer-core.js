@@ -2056,7 +2056,8 @@ function analyzeSegment(commandWords, depth, options) {
       });
       const innerReason = options.analyzeNested(codeArg, {
         effectiveCwd: nestedEffectiveCwd,
-        envAssignments
+        envAssignments,
+        skipScriptFileReads: import_interpreters.isNodeOrPythonInterpreter(normalizedHead)
       });
       if (innerReason && !isInterpreterShellParseNoise(innerReason, codeArg))
         return innerReason;
@@ -2256,7 +2257,11 @@ function analyzeStreamInterpreterChild(normalizedHead, codeArg, effectiveCwd, en
   if (import_interpreters.isInterpreterDisplayOnly(normalizedHead, codeArg)) {
     return childDynamicSourceResult(child, options.policy);
   }
-  const nested = options.analyzeNested(codeArg, { effectiveCwd, envAssignments });
+  const nested = options.analyzeNested(codeArg, {
+    effectiveCwd,
+    envAssignments,
+    skipScriptFileReads: import_interpreters.isNodeOrPythonInterpreter(normalizedHead)
+  });
   if (nested && !isInterpreterShellParseNoise(nested, codeArg))
     return nested;
   if (import_interpreters.containsDangerousCode(codeArg, undefined, !options.strict)) {
@@ -2336,6 +2341,8 @@ function analyzeTrackedHeredocScript(source, effectiveCwd, envAssignments, optio
 }
 var UNCERTAIN_RULE_ID_RE = /^(?:analysis|raw-text)\.|^(?!custom\.).*dynamic|^interpreter\.one-liner-paranoid$/;
 function analyzeScriptFile(source, path, effectiveCwd, envAssignments, options, trace, runsByPath, shell) {
+  if (options.skipScriptFileReads)
+    return null;
   const writtenPaths = [...options.writtenPaths ?? []];
   if (writtenPaths.some((written) => path === written || path.startsWith(`${written}${import_node_path4.sep}`))) {
     return null;
@@ -3085,6 +3092,7 @@ function analyzeCommandView(commandView, depth, inheritedOptions, originalCwd, s
         functionDefinitions: overrides?.functionDefinitions,
         worktreeMode: overrides?.worktreeMode ?? options.worktreeMode,
         shell: overrides?.shell ?? options.shell,
+        skipScriptFileReads: options.skipScriptFileReads || overrides?.skipScriptFileReads,
         trace: options.trace && !overrides?.untraced ? withTraceSegment(options.trace, options.trace.currentSegmentIndex, true) : undefined
       });
       return nestedResult ? {

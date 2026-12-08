@@ -290,7 +290,7 @@ function rmdirQuietly(dir) {
 }
 
 // src/audit/writer.ts
-var AUDIT_LOG_VERSION = "2.9.1";
+var AUDIT_LOG_VERSION = "2.9.2";
 var COMMAND_MAX_LENGTH = 1e4;
 var SEGMENT_MAX_LENGTH = 2000;
 var TOOL_NAME_MAX_LENGTH = 256;
@@ -526,8 +526,11 @@ async function readHookInput(outputDeny) {
   let inputText;
   try {
     inputText = (await import_intake.readBoundedHookInput(process.stdin)).trim();
-  } catch {
-    outputDeny({ reason: "Failed to parse hook input JSON." });
+  } catch (error) {
+    outputDeny(error instanceof import_intake.HookInputTooLargeError ? {
+      reason: `CC Safety Net cannot check this tool call because its input is larger than ${import_intake.HOOK_INPUT_MAX_BYTES / (1024 * 1024)} MiB. Split it into smaller calls.`,
+      intent: "use_alternative"
+    } : { reason: "Failed to parse hook input JSON." });
     return;
   }
   if (!inputText) {

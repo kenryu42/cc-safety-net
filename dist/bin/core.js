@@ -2302,9 +2302,7 @@ class ToolInputLimitError extends Error {
 var TOOL_INPUT_LIMITS = Object.freeze({
   maxDepth: 64,
   maxNodes: 1e4,
-  maxKeys: 1e4,
-  maxStringBytes: 1024 * 1024,
-  maxAggregateStringBytes: 4 * 1024 * 1024
+  maxKeys: 1e4
 });
 function normalizeToolName(toolName) {
   return toolName.replace(/[-_\s]/g, "").toLowerCase();
@@ -2340,7 +2338,7 @@ function getCommandFromToolInput(input) {
   return typeof command === "string" && command !== "" ? command : undefined;
 }
 function extractPathLikeToolValues(input, pathLikeKeys) {
-  return extractPathLikeToolValuesAt(input, pathLikeKeys, false, { nodes: 0, keys: 0, stringBytes: 0, ancestors: new Set }, 1);
+  return extractPathLikeToolValuesAt(input, pathLikeKeys, false, { nodes: 0, keys: 0, ancestors: new Set }, 1);
 }
 function extractPathLikeToolValuesAt(input, pathLikeKeys, underPathLikeKey, state, depth) {
   const snapshot = snapshotToolInputObject(input, state, depth);
@@ -2356,7 +2354,7 @@ function normalizeToolInputKey(key) {
   return key.replace(/-/g, "_").toLowerCase();
 }
 function extractPatchTargetsFromToolInput(input) {
-  return extractPatchTexts(input, true, { nodes: 0, keys: 0, stringBytes: 0, ancestors: new Set }, 1).flatMap(extractPatchTargetsFromText);
+  return extractPatchTexts(input, true, { nodes: 0, keys: 0, ancestors: new Set }, 1).flatMap(extractPatchTargetsFromText);
 }
 function extractPatchTexts(input, allowString, state, depth) {
   const snapshot = snapshotToolInputObject(input, state, depth);
@@ -2371,13 +2369,6 @@ function extractPatchTexts(input, allowString, state, depth) {
 function enterToolInputValue(input, state, depth) {
   state.nodes++;
   if (input !== null && typeof input === "object" && depth > TOOL_INPUT_LIMITS.maxDepth || state.nodes > TOOL_INPUT_LIMITS.maxNodes) {
-    throwToolInputLimit();
-  }
-  if (typeof input !== "string")
-    return;
-  const bytes = Buffer.byteLength(input);
-  state.stringBytes += bytes;
-  if (bytes > TOOL_INPUT_LIMITS.maxStringBytes || state.stringBytes > TOOL_INPUT_LIMITS.maxAggregateStringBytes) {
     throwToolInputLimit();
   }
 }

@@ -42,6 +42,7 @@ __export(exports_gate, {
   ADOPT_AS_OPERAND: () => ADOPT_AS_OPERAND,
   GuardEvaluationError: () => GuardEvaluationError,
   HOOK_INPUT_MAX_BYTES: () => HOOK_INPUT_MAX_BYTES,
+  HookInputTooLargeError: () => HookInputTooLargeError,
   REASON_GIT_METADATA_PROTECTION: () => REASON_GIT_METADATA_PROTECTION,
   REASON_POLICY_APPLY_PROTECTION: () => REASON_POLICY_APPLY_PROTECTION,
   REASON_POLICY_CONFIG_PROTECTION: () => REASON_POLICY_CONFIG_PROTECTION,
@@ -1445,6 +1446,13 @@ function isSameOrInsidePath(path, root) {
   return rel === "" || rel !== ".." && !rel.startsWith(`..${import_node_path3.sep}`) && !import_node_path3.isAbsolute(rel);
 }
 var HOOK_INPUT_MAX_BYTES = 8 * 1024 * 1024;
+
+class HookInputTooLargeError extends Error {
+  name = "HookInputTooLargeError";
+  constructor() {
+    super("hook input byte limit exceeded");
+  }
+}
 async function readBoundedHookInput(input) {
   const chunks = [];
   let bytes = 0;
@@ -1453,7 +1461,7 @@ async function readBoundedHookInput(input) {
     bytes += buffer.byteLength;
     if (bytes > HOOK_INPUT_MAX_BYTES) {
       stopHookInput(input);
-      throw new Error("hook input byte limit exceeded");
+      throw new HookInputTooLargeError;
     }
     chunks.push(buffer);
   }

@@ -1,8 +1,8 @@
 <h1>
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/kenryu42/cc-safety-net/v2.9.1/.github/assets/cc-safety-net-header-logo-dark.svg">
-    <source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/kenryu42/cc-safety-net/v2.9.1/.github/assets/cc-safety-net-header-logo-light.svg">
-    <img alt="CC Safety Net" src="https://raw.githubusercontent.com/kenryu42/cc-safety-net/v2.9.1/.github/assets/cc-safety-net-header-logo-light.svg">
+    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/kenryu42/cc-safety-net/v2.9.2/.github/assets/cc-safety-net-header-logo-dark.svg">
+    <source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/kenryu42/cc-safety-net/v2.9.2/.github/assets/cc-safety-net-header-logo-light.svg">
+    <img alt="CC Safety Net" src="https://raw.githubusercontent.com/kenryu42/cc-safety-net/v2.9.2/.github/assets/cc-safety-net-header-logo-light.svg">
   </picture>
 </h1>
 
@@ -37,7 +37,7 @@ CC Safety Net (Coding CLI Safety Net) blocks destructive commands and access to 
 <summary>Our sponsors</summary>
 <br>
 <p>
-  <a href="https://ccsafetynet.com/go/crazyrouter?from=readme"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/kenryu42/cc-safety-net/v2.9.1/.github/assets/crazyrouter-logo-dark.png"><source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/kenryu42/cc-safety-net/v2.9.1/.github/assets/crazyrouter-logo-light.png"><img alt="Crazyrouter" src="https://raw.githubusercontent.com/kenryu42/cc-safety-net/v2.9.1/.github/assets/crazyrouter-logo-light.png" height="32"></picture></a>
+  <a href="https://ccsafetynet.com/go/crazyrouter?from=readme"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/kenryu42/cc-safety-net/v2.9.2/.github/assets/crazyrouter-logo-dark.png"><source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/kenryu42/cc-safety-net/v2.9.2/.github/assets/crazyrouter-logo-light.png"><img alt="Crazyrouter" src="https://raw.githubusercontent.com/kenryu42/cc-safety-net/v2.9.2/.github/assets/crazyrouter-logo-light.png" height="32"></picture></a>
   <br>
   <sub><a href="https://ccsafetynet.com/go/crazyrouter?from=readme">One API for 300+ AI models, OpenAI&#8209;compatible.</a></sub>
   <img src="https://ccsafetynet.com/go/crazyrouter/view?from=readme" alt="" width="1" height="1">
@@ -46,7 +46,7 @@ CC Safety Net (Coding CLI Safety Net) blocks destructive commands and access to 
 <br>
 
 <p>
-  <a href="https://ccsafetynet.com/go/deepsider?from=readme"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/kenryu42/cc-safety-net/v2.9.1/.github/assets/deepsider-logo-dark.png"><source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/kenryu42/cc-safety-net/v2.9.1/.github/assets/deepsider-logo-light.png"><img alt="DeepSider API" src="https://raw.githubusercontent.com/kenryu42/cc-safety-net/v2.9.1/.github/assets/deepsider-logo-light.png" height="32"></picture></a>
+  <a href="https://ccsafetynet.com/go/deepsider?from=readme"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/kenryu42/cc-safety-net/v2.9.2/.github/assets/deepsider-logo-dark.png"><source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/kenryu42/cc-safety-net/v2.9.2/.github/assets/deepsider-logo-light.png"><img alt="DeepSider API" src="https://raw.githubusercontent.com/kenryu42/cc-safety-net/v2.9.2/.github/assets/deepsider-logo-light.png" height="32"></picture></a>
   <br>
   <sub><a href="https://ccsafetynet.com/go/deepsider?from=readme">GPT, Claude, Gemini and DeepSeek through one API key, via official channels, up to 71% off</a></sub>
   <img src="https://ccsafetynet.com/go/deepsider/view?from=readme" alt="" width="1" height="1">
@@ -55,7 +55,7 @@ CC Safety Net (Coding CLI Safety Net) blocks destructive commands and access to 
 <br>
 
 <p>
-  <a href="https://ccsafetynet.com/go/fastaitoken?from=readme"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/kenryu42/cc-safety-net/v2.9.1/.github/assets/fastaitoken-logo-dark.png"><source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/kenryu42/cc-safety-net/v2.9.1/.github/assets/fastaitoken-logo-light.png"><img alt="FastAIToken" src="https://raw.githubusercontent.com/kenryu42/cc-safety-net/v2.9.1/.github/assets/fastaitoken-logo-light.png" height="32"></picture></a>
+  <a href="https://ccsafetynet.com/go/fastaitoken?from=readme"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/kenryu42/cc-safety-net/v2.9.2/.github/assets/fastaitoken-logo-dark.png"><source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/kenryu42/cc-safety-net/v2.9.2/.github/assets/fastaitoken-logo-light.png"><img alt="FastAIToken" src="https://raw.githubusercontent.com/kenryu42/cc-safety-net/v2.9.2/.github/assets/fastaitoken-logo-light.png" height="32"></picture></a>
   <br>
   <sub><a href="https://ccsafetynet.com/go/fastaitoken?from=readme">One-stop access to Claude, GPT and DeepSeek, from 6% of list price, with company invoicing and payment.</a></sub>
   <img src="https://ccsafetynet.com/go/fastaitoken/view?from=readme" alt="" width="1" height="1">
@@ -64,7 +64,7 @@ CC Safety Net (Coding CLI Safety Net) blocks destructive commands and access to 
 <br>
 
 <p>
-  <a href="https://ccsafetynet.com/go/ohmygpt?from=readme"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/kenryu42/cc-safety-net/v2.9.1/.github/assets/ohmygpt-logo-dark.png"><source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/kenryu42/cc-safety-net/v2.9.1/.github/assets/ohmygpt-logo-light.png"><img alt="OhMyGPT" src="https://raw.githubusercontent.com/kenryu42/cc-safety-net/v2.9.1/.github/assets/ohmygpt-logo-light.png" height="32"></picture></a>
+  <a href="https://ccsafetynet.com/go/ohmygpt?from=readme"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/kenryu42/cc-safety-net/v2.9.2/.github/assets/ohmygpt-logo-dark.png"><source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/kenryu42/cc-safety-net/v2.9.2/.github/assets/ohmygpt-logo-light.png"><img alt="OhMyGPT" src="https://raw.githubusercontent.com/kenryu42/cc-safety-net/v2.9.2/.github/assets/ohmygpt-logo-light.png" height="32"></picture></a>
   <br>
   <sub><a href="https://ccsafetynet.com/go/ohmygpt?from=readme">Since 2023 | Claude / GPT / Gemini / DeepSeek / Grok Official Relay API · Confidential Computing Attestation · Smart Routing · Zero Data Collection · Corporate Invoicing</a></sub>
   <img src="https://ccsafetynet.com/go/ohmygpt/view?from=readme" alt="" width="1" height="1">
@@ -73,7 +73,7 @@ CC Safety Net (Coding CLI Safety Net) blocks destructive commands and access to 
 <br>
 
 <p>
-  <a href="https://ccsafetynet.com/go/sidrune?from=readme"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/kenryu42/cc-safety-net/v2.9.1/.github/assets/sidrune-logo-dark.png"><source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/kenryu42/cc-safety-net/v2.9.1/.github/assets/sidrune-logo-light.png"><img alt="Sidrune AI" src="https://raw.githubusercontent.com/kenryu42/cc-safety-net/v2.9.1/.github/assets/sidrune-logo-light.png" height="32"></picture></a>
+  <a href="https://ccsafetynet.com/go/sidrune?from=readme"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/kenryu42/cc-safety-net/v2.9.2/.github/assets/sidrune-logo-dark.png"><source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/kenryu42/cc-safety-net/v2.9.2/.github/assets/sidrune-logo-light.png"><img alt="Sidrune AI" src="https://raw.githubusercontent.com/kenryu42/cc-safety-net/v2.9.2/.github/assets/sidrune-logo-light.png" height="32"></picture></a>
   <br>
   <sub><a href="https://ccsafetynet.com/go/sidrune?from=readme">Serving 1,000+ enterprise customers worldwide. Get production-grade Claude at 15% of list price, with up to 13.5% rebates for enterprise customers and resellers.</a></sub>
   <img src="https://ccsafetynet.com/go/sidrune/view?from=readme" alt="" width="1" height="1">
@@ -85,9 +85,9 @@ CC Safety Net (Coding CLI Safety Net) blocks destructive commands and access to 
 
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/kenryu42/cc-safety-net/v2.9.1/.github/assets/how-it-works-dark.svg">
-    <source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/kenryu42/cc-safety-net/v2.9.1/.github/assets/how-it-works-light.svg">
-    <img alt="An AI coding agent tries to run a command or open a file. CC Safety Net checks what it would actually do before it runs. Safe calls such as git status run normally; dangerous ones such as git reset --hard never run, and the agent is told why." src="https://raw.githubusercontent.com/kenryu42/cc-safety-net/v2.9.1/.github/assets/how-it-works-light.svg" width="720">
+    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/kenryu42/cc-safety-net/v2.9.2/.github/assets/how-it-works-dark.svg">
+    <source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/kenryu42/cc-safety-net/v2.9.2/.github/assets/how-it-works-light.svg">
+    <img alt="An AI coding agent tries to run a command or open a file. CC Safety Net checks what it would actually do before it runs. Safe calls such as git status run normally; dangerous ones such as git reset --hard never run, and the agent is told why." src="https://raw.githubusercontent.com/kenryu42/cc-safety-net/v2.9.2/.github/assets/how-it-works-light.svg" width="720">
   </picture>
 </p>
 
@@ -97,28 +97,28 @@ CC Safety Net supports these coding agent CLIs on Windows, macOS, and Linux.
 
 <table align="center">
   <tr>
-    <td align="center"><a href="https://ccsafetynet.com/docs/installation/amp-code"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/kenryu42/cc-safety-net/v2.9.1/.github/assets/amp-dark.svg"><img alt="Amp Code" src="https://raw.githubusercontent.com/kenryu42/cc-safety-net/v2.9.1/.github/assets/amp-light.svg" height="32"></picture><br>Amp Code</a></td>
-    <td align="center"><a href="https://ccsafetynet.com/docs/installation/antigravity-cli"><img alt="Antigravity CLI" src="https://raw.githubusercontent.com/kenryu42/cc-safety-net/v2.9.1/.github/assets/antigravity-cli.png" height="32"><br>Antigravity CLI</a></td>
-    <td align="center"><a href="https://ccsafetynet.com/docs/installation/claude-code"><img alt="Claude Code" src="https://raw.githubusercontent.com/kenryu42/cc-safety-net/v2.9.1/.github/assets/claude-code.svg" height="32"><br>Claude Code</a></td>
-    <td align="center"><a href="https://ccsafetynet.com/docs/installation/codex"><img alt="Codex" src="https://raw.githubusercontent.com/kenryu42/cc-safety-net/v2.9.1/.github/assets/codex.svg" height="32"><br>Codex</a></td>
+    <td align="center"><a href="https://ccsafetynet.com/docs/installation/amp-code"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/kenryu42/cc-safety-net/v2.9.2/.github/assets/amp-dark.svg"><img alt="Amp Code" src="https://raw.githubusercontent.com/kenryu42/cc-safety-net/v2.9.2/.github/assets/amp-light.svg" height="32"></picture><br>Amp Code</a></td>
+    <td align="center"><a href="https://ccsafetynet.com/docs/installation/antigravity-cli"><img alt="Antigravity CLI" src="https://raw.githubusercontent.com/kenryu42/cc-safety-net/v2.9.2/.github/assets/antigravity-cli.png" height="32"><br>Antigravity CLI</a></td>
+    <td align="center"><a href="https://ccsafetynet.com/docs/installation/claude-code"><img alt="Claude Code" src="https://raw.githubusercontent.com/kenryu42/cc-safety-net/v2.9.2/.github/assets/claude-code.svg" height="32"><br>Claude Code</a></td>
+    <td align="center"><a href="https://ccsafetynet.com/docs/installation/codex"><img alt="Codex" src="https://raw.githubusercontent.com/kenryu42/cc-safety-net/v2.9.2/.github/assets/codex.svg" height="32"><br>Codex</a></td>
   </tr>
   <tr>
-    <td align="center"><a href="https://ccsafetynet.com/docs/installation/cursor"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/kenryu42/cc-safety-net/v2.9.1/.github/assets/cursor-dark.svg"><img alt="Cursor" src="https://raw.githubusercontent.com/kenryu42/cc-safety-net/v2.9.1/.github/assets/cursor-light.svg" height="32"></picture><br>Cursor</a></td>
-    <td align="center"><a href="https://ccsafetynet.com/docs/installation/deepseek-harness"><img alt="DeepSeek Harness" src="https://raw.githubusercontent.com/kenryu42/cc-safety-net/v2.9.1/.github/assets/deepseek.svg" height="32"><br>DeepSeek Harness</a></td>
-    <td align="center"><a href="https://ccsafetynet.com/docs/installation/devin-cli"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/kenryu42/cc-safety-net/v2.9.1/.github/assets/devin-dark.svg"><img alt="Devin CLI" src="https://raw.githubusercontent.com/kenryu42/cc-safety-net/v2.9.1/.github/assets/devin-light.svg" height="32"></picture><br>Devin CLI</a></td>
-    <td align="center"><a href="https://ccsafetynet.com/docs/installation/factory-droid"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/kenryu42/cc-safety-net/v2.9.1/.github/assets/droid-dark.svg"><img alt="Factory Droid" src="https://raw.githubusercontent.com/kenryu42/cc-safety-net/v2.9.1/.github/assets/droid-light.svg" height="32"></picture><br>Factory Droid</a></td>
+    <td align="center"><a href="https://ccsafetynet.com/docs/installation/cursor"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/kenryu42/cc-safety-net/v2.9.2/.github/assets/cursor-dark.svg"><img alt="Cursor" src="https://raw.githubusercontent.com/kenryu42/cc-safety-net/v2.9.2/.github/assets/cursor-light.svg" height="32"></picture><br>Cursor</a></td>
+    <td align="center"><a href="https://ccsafetynet.com/docs/installation/deepseek-harness"><img alt="DeepSeek Harness" src="https://raw.githubusercontent.com/kenryu42/cc-safety-net/v2.9.2/.github/assets/deepseek.svg" height="32"><br>DeepSeek Harness</a></td>
+    <td align="center"><a href="https://ccsafetynet.com/docs/installation/devin-cli"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/kenryu42/cc-safety-net/v2.9.2/.github/assets/devin-dark.svg"><img alt="Devin CLI" src="https://raw.githubusercontent.com/kenryu42/cc-safety-net/v2.9.2/.github/assets/devin-light.svg" height="32"></picture><br>Devin CLI</a></td>
+    <td align="center"><a href="https://ccsafetynet.com/docs/installation/factory-droid"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/kenryu42/cc-safety-net/v2.9.2/.github/assets/droid-dark.svg"><img alt="Factory Droid" src="https://raw.githubusercontent.com/kenryu42/cc-safety-net/v2.9.2/.github/assets/droid-light.svg" height="32"></picture><br>Factory Droid</a></td>
   </tr>
   <tr>
-    <td align="center"><a href="https://ccsafetynet.com/docs/installation/gemini-cli"><img alt="Gemini CLI" src="https://raw.githubusercontent.com/kenryu42/cc-safety-net/v2.9.1/.github/assets/gemini-cli.svg" height="32"><br>Gemini CLI</a></td>
-    <td align="center"><a href="https://ccsafetynet.com/docs/installation/github-copilot-cli"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/kenryu42/cc-safety-net/v2.9.1/.github/assets/copilot-cli-dark.svg"><img alt="GitHub Copilot CLI" src="https://raw.githubusercontent.com/kenryu42/cc-safety-net/v2.9.1/.github/assets/copilot-cli-light.svg" height="32"></picture><br>GitHub Copilot CLI</a></td>
-    <td align="center"><a href="https://ccsafetynet.com/docs/installation/grok-build"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/kenryu42/cc-safety-net/v2.9.1/.github/assets/grok-build-dark.svg"><img alt="Grok Build" src="https://raw.githubusercontent.com/kenryu42/cc-safety-net/v2.9.1/.github/assets/grok-build-light.svg" height="32"></picture><br>Grok Build</a></td>
-    <td align="center"><a href="https://ccsafetynet.com/docs/installation/hermes-agent"><img alt="Hermes Agent" src="https://raw.githubusercontent.com/kenryu42/cc-safety-net/v2.9.1/.github/assets/hermes.png" height="32"><br>Hermes Agent</a></td>
+    <td align="center"><a href="https://ccsafetynet.com/docs/installation/gemini-cli"><img alt="Gemini CLI" src="https://raw.githubusercontent.com/kenryu42/cc-safety-net/v2.9.2/.github/assets/gemini-cli.svg" height="32"><br>Gemini CLI</a></td>
+    <td align="center"><a href="https://ccsafetynet.com/docs/installation/github-copilot-cli"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/kenryu42/cc-safety-net/v2.9.2/.github/assets/copilot-cli-dark.svg"><img alt="GitHub Copilot CLI" src="https://raw.githubusercontent.com/kenryu42/cc-safety-net/v2.9.2/.github/assets/copilot-cli-light.svg" height="32"></picture><br>GitHub Copilot CLI</a></td>
+    <td align="center"><a href="https://ccsafetynet.com/docs/installation/grok-build"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/kenryu42/cc-safety-net/v2.9.2/.github/assets/grok-build-dark.svg"><img alt="Grok Build" src="https://raw.githubusercontent.com/kenryu42/cc-safety-net/v2.9.2/.github/assets/grok-build-light.svg" height="32"></picture><br>Grok Build</a></td>
+    <td align="center"><a href="https://ccsafetynet.com/docs/installation/hermes-agent"><img alt="Hermes Agent" src="https://raw.githubusercontent.com/kenryu42/cc-safety-net/v2.9.2/.github/assets/hermes.png" height="32"><br>Hermes Agent</a></td>
   </tr>
   <tr>
-    <td align="center"><a href="https://ccsafetynet.com/docs/installation/kimi-code"><img alt="Kimi Code" src="https://raw.githubusercontent.com/kenryu42/cc-safety-net/v2.9.1/.github/assets/kimi-cli.png" height="32"><br>Kimi Code</a></td>
-    <td align="center"><a href="https://ccsafetynet.com/docs/installation/openclaw"><img alt="OpenClaw" src="https://raw.githubusercontent.com/kenryu42/cc-safety-net/v2.9.1/.github/assets/openclaw.png" height="32"><br>OpenClaw</a></td>
-    <td align="center"><a href="https://ccsafetynet.com/docs/installation/opencode"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/kenryu42/cc-safety-net/v2.9.1/.github/assets/opencode-dark.svg"><img alt="OpenCode" src="https://raw.githubusercontent.com/kenryu42/cc-safety-net/v2.9.1/.github/assets/opencode-light.svg" height="32"></picture><br>OpenCode</a></td>
-    <td align="center"><a href="https://ccsafetynet.com/docs/installation/pi"><img alt="Pi" src="https://raw.githubusercontent.com/kenryu42/cc-safety-net/v2.9.1/.github/assets/pi.svg" height="32"><br>Pi</a></td>
+    <td align="center"><a href="https://ccsafetynet.com/docs/installation/kimi-code"><img alt="Kimi Code" src="https://raw.githubusercontent.com/kenryu42/cc-safety-net/v2.9.2/.github/assets/kimi-cli.png" height="32"><br>Kimi Code</a></td>
+    <td align="center"><a href="https://ccsafetynet.com/docs/installation/openclaw"><img alt="OpenClaw" src="https://raw.githubusercontent.com/kenryu42/cc-safety-net/v2.9.2/.github/assets/openclaw.png" height="32"><br>OpenClaw</a></td>
+    <td align="center"><a href="https://ccsafetynet.com/docs/installation/opencode"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/kenryu42/cc-safety-net/v2.9.2/.github/assets/opencode-dark.svg"><img alt="OpenCode" src="https://raw.githubusercontent.com/kenryu42/cc-safety-net/v2.9.2/.github/assets/opencode-light.svg" height="32"></picture><br>OpenCode</a></td>
+    <td align="center"><a href="https://ccsafetynet.com/docs/installation/pi"><img alt="Pi" src="https://raw.githubusercontent.com/kenryu42/cc-safety-net/v2.9.2/.github/assets/pi.svg" height="32"><br>Pi</a></td>
   </tr>
 </table>
 
@@ -151,7 +151,7 @@ Update with `npx -y cc-safety-net@latest update` and uninstall with `npx -y cc-s
 
 ## Development
 
-See [CONTRIBUTING.md](https://github.com/kenryu42/cc-safety-net/blob/v2.9.1/CONTRIBUTING.md) to report a bug or request a feature.
+See [CONTRIBUTING.md](https://github.com/kenryu42/cc-safety-net/blob/v2.9.2/CONTRIBUTING.md) to report a bug or request a feature.
 
 ## License
 
