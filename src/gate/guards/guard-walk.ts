@@ -471,7 +471,7 @@ function readView(view: CommandView, context: ReadContext): GuardEvent[] {
   return [
     ...view.words.map((word) => ({
       start: word.span.start,
-      events: readWord(word, view, context, false),
+      events: readWord(word, view, context),
     })),
     ...view.redirections.map((redirection) => ({
       start: redirection.span.start,
@@ -488,7 +488,7 @@ function readRedirection(
   context: ReadContext,
 ): GuardEvent[] {
   const operator = redirection.operator === '<<-' ? '<<' : redirection.operator;
-  const targetEvents = redirection.target ? readWord(redirection.target, view, context, true) : [];
+  const targetEvents = redirection.target ? readWord(redirection.target, view, context) : [];
   const first = targetEvents[0];
   const target = first?.kind === 'word' ? first.text : undefined;
   return [
@@ -591,28 +591,15 @@ function readText(text: string, context: ReadContext): GuardEvent[] {
   return events;
 }
 
-function readWord(
-  word: CommandWord,
-  view: CommandView,
-  context: ReadContext,
-  keepGlobText: boolean,
-): GuardEvent[] {
+function readWord(word: CommandWord, view: CommandView, context: ReadContext): GuardEvent[] {
   const hereString = context.powershell ? readPowerShellHereStringHeader(word.raw, 0) : null;
   if (hereString && word.provenance === 'literal') return [wordEvent(word.text)];
   const events: GuardEvent[] = [];
   const state: QuoteState = { single: false, double: hereString !== null };
   let pending = '';
-  let glob = false;
   const flush = () => {
-    const event =
-      glob && !keepGlobText
-        ? operatorEvent('glob')
-        : pending !== '' || (word.quoted && events.length === 0)
-          ? wordEvent(pending)
-          : undefined;
-    if (event) events.push(event);
+    if (pending !== '' || (word.quoted && events.length === 0)) events.push(wordEvent(pending));
     pending = '';
-    glob = false;
   };
 
   for (const part of hereString
@@ -626,7 +613,6 @@ function readWord(
           continue;
         }
         pending += run.text;
-        glob ||= run.glob;
       }
       continue;
     }
@@ -714,17 +700,15 @@ function scanWordText(
   state: QuoteState,
   flags: ReadFlags,
   powershell: boolean,
-): ({ text: string; glob: boolean } | string)[] {
-  const runs: ({ text: string; glob: boolean } | string)[] = [];
+): ({ text: string } | string)[] {
+  const runs: ({ text: string } | string)[] = [];
   let text = '';
-  let glob = false;
   let index = 0;
   while (index < raw.length) {
     const char = raw[index] ?? '';
     if (!state.single && !state.double && (char === '(' || char === ')')) {
-      runs.push({ text, glob }, char);
+      runs.push({ text }, char);
       text = '';
-      glob = false;
       index++;
       continue;
     }
@@ -744,38 +728,25 @@ function scanWordText(
       index++;
       continue;
     }
-    if (state.double) {
-      if (char === '"') {
-        state.double = false;
-        index++;
-        continue;
-      }
-      if (!powershell && char === '\\') {
-        const escaped = raw[index + 1] ?? '';
-        text += ['"', '\\', '$'].includes(escaped) ? escaped : `\\${escaped}`;
-        index += 2;
-        continue;
-      }
-      if (char === '$') {
-        const expansion = readExpansion(raw, index, state, flags, powershell);
-        text += expansion.text;
-        index = expansion.next;
-        continue;
-      }
-      text += char;
+    if (state.double && char === '"') {
+      state.double = false;
       index++;
       continue;
     }
-    if (char === "'" || char === '"') {
+    if (state.double && !powershell && char === '\\') {
+      const escaped = raw[index + 1] ?? '';
+      text += ['"', '\\', '$'].includes(escaped) ? escaped : `\\${escaped}`;
+      index += 2;
+      continue;
+    }
+    if (!state.double && (char === "'" || char === '"')) {
       state.single = char === "'";
       state.double = char === '"';
       index++;
       continue;
     }
-    if (!powershell && char === '\\') {
-      const escaped = raw[index + 1] ?? '';
-      glob ||= escaped === '*' || escaped === '?';
-      text += escaped;
+    if (!state.double && !powershell && char === '\\') {
+      text += raw[index + 1] ?? '';
       index += 2;
       continue;
     }
@@ -785,11 +756,10 @@ function scanWordText(
       index = expansion.next;
       continue;
     }
-    glob ||= char === '*' || char === '?';
     text += char;
     index++;
   }
-  return [...runs, { text, glob }];
+  return [...runs, { text }];
 }
 
 function readExpansion(

@@ -2412,6 +2412,12 @@ bun test tests/gate/secret/secret-protection.test.ts 2>&1 | grep -E "expect\\(|p
         config: { denyPaths: [join(repo, 'private', 'notes.txt')] },
       })),
       {
+        name: 'a wildcard under a denied directory is a candidate path',
+        command: 'cat private/*.txt',
+        expected: { target: 'private/*.txt', ruleId: 'secret.deny-path' },
+        config: { denyPaths: [join(repo, 'private')] },
+      },
+      {
         name: 'a command operand resolves in the env -C directory',
         command: 'env -C .. tee private/notes.txt',
         expected: null,

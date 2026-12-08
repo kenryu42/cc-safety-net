@@ -113,7 +113,7 @@ describe('gate/guards/guard-walk', () => {
     }
   });
 
-  test('a group, a substitution and a glob shape the segment around their words', () => {
+  test('a group and a substitution shape the segment around their words, and a glob stays a word', () => {
     expect(segments('{ rm -rf /project/cache; }')).toStrictEqual([
       `segment [] cwd=${workspace} pipe=null boundary={`,
       `segment ["rm","-rf","/project/cache"] cwd=${workspace} pipe=null boundary=;`,
@@ -124,7 +124,7 @@ describe('gate/guards/guard-walk', () => {
       `segment ["cat","\${}","pwd"] cwd=${workspace} pipe=null boundary=null`,
       `segment ["cat","\${}","/.env"] cwd=${workspace} pipe=null boundary=null`,
     ]);
-    expect(words('rm *.env')).toStrictEqual(['rm']);
+    expect(words('rm *.env')).toStrictEqual(['rm', '*.env']);
     expect(words('$FOO/.env')).toStrictEqual(['${FOO}/.env']);
     expect(words("python -c open('.env')")).toContain('.env');
   });
