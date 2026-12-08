@@ -174,12 +174,10 @@ export interface DeleteTargetWordFacts {
 
 export function deleteTargetClassificationOptions(
   facts: DeleteTargetWordFacts,
-  target: string,
 ): RecursiveDeleteTargetClassificationOptions {
   return {
     targetIsLiteral: facts.expandedTargets !== undefined || facts.targetIsLiteral,
-    tildeExpands:
-      facts.expandedTargets === undefined ? facts.rawStartsWithTilde : target.startsWith('~'),
+    tildeExpands: facts.rawStartsWithTilde,
     tmpdirWordSplittingProtected: facts.tmpdirWordSplittingProtected,
   };
 }
@@ -861,7 +859,7 @@ export function hasOnlyScopedDeleteTargets(
     return (facts.expandedTargets ?? [analysisWordText(target)]).every((expandedTarget) => {
       const trackedCwd = /^\.\/*$/.test(expandedTarget) ? cwdOutsideWorkspace : undefined;
       const startingPoint = trackedCwd ?? expandedTarget;
-      const classificationOptions = deleteTargetClassificationOptions(facts, startingPoint);
+      const classificationOptions = deleteTargetClassificationOptions(facts);
       if (
         !destructiveCommandRuleIsEnabled(
           context.policy,

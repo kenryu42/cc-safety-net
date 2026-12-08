@@ -161,7 +161,7 @@ function findCatastrophicDeleteMatch(
       const classification = classifyRecursiveDeleteTarget(
         expandedTarget,
         targetContext,
-        deleteTargetClassificationOptions(facts, expandedTarget),
+        deleteTargetClassificationOptions(facts),
       );
 
       if (classification.kind === 'root_or_home_target') {

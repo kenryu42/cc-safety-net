@@ -348,6 +348,36 @@ describe('rm rule set', () => {
     }
   });
 
+  test('a home allow path covers quoted and brace spellings only when the tilde expands', () => {
+    const environment = createTestEnvironment({
+      home,
+      entries: new Map([[join(home, 'scratch'), 'directory']]),
+    });
+    for (const row of [
+      { source: 'rm -rf ~/scratch/"a b"', id: null },
+      { source: 'rm -rf ~/scratch/{a,b}', id: null },
+      { source: `rm -rf '~'/scratch/{a,b}`, id: 'rm.recursive-force-paranoid' },
+    ]) {
+      const words = rmWords(row.source)[0];
+      if (!words) throw new Error(`missing command: ${row.source}`);
+      expect(
+        analyzeRmMatch(words, {
+          cwd: workspace,
+          originalCwd: workspace,
+          paranoid: true,
+          environment,
+          protectedGitMetadata: null,
+          policy: {
+            destructiveCommandProtectionEnabled: true,
+            effectiveDestructiveCommandRules: {},
+            destructiveCommandAllowPaths: ['~/scratch'],
+          },
+        })?.id ?? null,
+        row.source,
+      ).toBe(row.id);
+    }
+  });
+
   test('a brace expansion that overflows the limit is treated as outside the anchored cwd', () => {
     const paired = pairedEnvironments({ HOME: home }, home);
     const words = rmWords('rm -rf {a,b}{c,d}{e,f}{g,h}{i,j}{k,l}{m,n}')[0];

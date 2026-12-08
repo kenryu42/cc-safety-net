@@ -122,8 +122,7 @@ export function analyzeRsyncMatch(
     const facts = deleteTargetWordFacts(destination);
     return (facts.expandedTargets ?? [analysisWordText(destination)]).map(
       (target) =>
-        classifyRecursiveDeleteTarget(target, ctx, deleteTargetClassificationOptions(facts, target))
-          .kind,
+        classifyRecursiveDeleteTarget(target, ctx, deleteTargetClassificationOptions(facts)).kind,
     );
   });
   if (kinds.includes('root_or_home_target')) {

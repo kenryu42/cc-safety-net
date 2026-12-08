@@ -83,7 +83,7 @@ export function analyzeRmMatch(
 
     for (const expandedTarget of facts.expandedTargets ?? [target.text]) {
       const nativeTarget = normalizeMsysDrivePath(expandedTarget);
-      const classificationOptions = deleteTargetClassificationOptions(facts, nativeTarget);
+      const classificationOptions = deleteTargetClassificationOptions(facts);
       if (
         !recursive &&
         ctx.resolvedCwd &&
