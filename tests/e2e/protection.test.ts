@@ -512,6 +512,60 @@ describe('built CLI protection contract', () => {
     },
   );
 
+  const bodyPastOneMebibyte = 'x'.repeat(1024 * 1024 + 1);
+
+  test.each([
+    ['Write', 'Write', { file_path: 'src/large.txt', content: bodyPastOneMebibyte }],
+    [
+      'apply_patch',
+      'apply_patch',
+      {
+        command: [
+          '*** Begin Patch',
+          '*** Add File: src/large.txt',
+          `+${bodyPastOneMebibyte}`,
+          '*** End Patch',
+        ].join('\n'),
+      },
+    ],
+  ] as const)(
+    'Coding CLI allows a %s of an ordinary file with a body past 1 MiB',
+    async (_name, toolName, toolInput) => {
+      await withSecretWorkspace(async ({ cwd, home }) => {
+        const sessionId = `claude-large-${toolName}`;
+        await expectAllowedAction(
+          cwd,
+          home,
+          sessionId,
+          (action) => runCodingCliTool(toolName, toolInput, cwd, home, sessionId, action),
+          false,
+        );
+      });
+    },
+  );
+
+  test('Coding CLI denies a Write to .env with a body past 1 MiB by the .env rule', async () => {
+    await withSecretWorkspace(async ({ cwd, home }) => {
+      const sessionId = 'claude-large-env-write';
+      const result = await runCodingCliTool(
+        'Write',
+        { file_path: '.env', content: bodyPastOneMebibyte },
+        cwd,
+        home,
+        sessionId,
+        () => writeFileSync(join(cwd, '.env'), 'overwritten'),
+      );
+      expect(result.allowed).toBe(false);
+      expect(result.reason).toContain('secret.basename.env');
+      expect(readFileSync(join(cwd, '.env'), 'utf8')).toBe('SECRET=protected');
+      expectSingleAudit(home, sessionId, {
+        agent: 'claude-code',
+        command: '.env',
+        ruleId: 'secret.basename.env',
+      });
+    });
+  });
+
   test.each([
     ['relative path', 'relative', '../.env'],
     ['symlink', 'symlink', 'public.txt'],

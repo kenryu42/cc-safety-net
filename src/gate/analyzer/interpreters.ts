@@ -505,6 +505,10 @@ export function isInterpreterDisplayOnly(command: string, code: string): boolean
   );
 }
 
+export function isNodeOrPythonInterpreter(command: string): boolean {
+  return ['node', 'python'].includes(normalizeInterpreter(command));
+}
+
 function normalizeInterpreter(command: string): string {
   const interpreter = getBasename(command).toLowerCase();
   return PYTHON_INTERPRETER_PATTERN.test(interpreter) ? 'python' : interpreter;

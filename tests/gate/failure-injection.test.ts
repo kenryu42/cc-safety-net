@@ -74,10 +74,13 @@ describe('a filesystem that throws instead of answering', () => {
 });
 
 describe('input past the intake caps', () => {
-  test('a tool input string past the traversal cap fails closed with the command withheld', () => {
+  test('a tool input nested past the traversal cap fails closed with the command withheld', () => {
     const call = toolCall(
       'Bash',
-      { command: 'git status', transcript: 'x'.repeat(1024 * 1024 + 1) },
+      {
+        command: 'git status',
+        options: Array.from({ length: 65 }).reduce<unknown>((inner) => ({ inner }), 'x'),
+      },
       { kind: 'command', shell: 'posix' },
       tree.workspace,
     );
@@ -95,11 +98,6 @@ describe('a host that truncated the tool input', () => {
 
   for (const [name, toolInput, command] of [
     ['a truncated command', { command: 'rm -rf /var/l' }, 'rm -rf /var/l'],
-    [
-      'a payload past the traversal cap',
-      { command: 'x'.repeat(1024 * 1024 + 1) },
-      'x'.repeat(1024 * 1024 + 1),
-    ],
     ['no payload at all', undefined, undefined],
   ] as const) {
     test(name, () => {

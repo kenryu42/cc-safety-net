@@ -110,7 +110,14 @@ test.each([
   ['shell', { command: 'git reset --hard' }, 'git.reset-hard'],
   ['shell', { command: 'git status', workdir: 'missing' }, 'Working directory: missing'],
   ['shell', { command: 'git status', workdir: '~other' }, 'Working directory: ~other'],
-  ['shell', { command: 'x'.repeat(1_048_577) }, 'limit exceeded'],
+  [
+    'shell',
+    {
+      command: 'git status',
+      options: Array.from({ length: 65 }).reduce<unknown>((inner) => ({ inner }), 'x'),
+    },
+    'limit exceeded',
+  ],
   ['read', { path: '~/.ssh/id_rsa' }, 'secret.home.ssh'],
   ['write', { path: '~/.cc-safety-net/policy.json', content: '{}' }, 'protected policy'],
   [

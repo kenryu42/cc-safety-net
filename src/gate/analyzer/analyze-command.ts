@@ -83,6 +83,7 @@ export type InternalOptions = AnalyzeInput &
     scriptReads?: { budget?: Budget };
     functionDefinitions?: ReadonlyMap<string, CommandProgram>;
     rootProgram?: CommandProgram;
+    skipScriptFileReads?: boolean;
   };
 
 const REASON_UNQUOTED_HEREDOC =
@@ -929,6 +930,7 @@ function analyzeCommandView(
         functionDefinitions: overrides?.functionDefinitions,
         worktreeMode: overrides?.worktreeMode ?? options.worktreeMode,
         shell: overrides?.shell ?? options.shell,
+        skipScriptFileReads: options.skipScriptFileReads || overrides?.skipScriptFileReads,
         trace:
           options.trace && !overrides?.untraced
             ? withTraceSegment(options.trace, options.trace.currentSegmentIndex, true)

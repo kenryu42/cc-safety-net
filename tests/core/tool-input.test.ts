@@ -142,8 +142,6 @@ describe('core/tool-input', () => {
       maxDepth: 64,
       maxNodes: 10_000,
       maxKeys: 10_000,
-      maxStringBytes: 1024 * 1024,
-      maxAggregateStringBytes: 4 * 1024 * 1024,
     });
     const error = new next.ToolInputLimitError();
     expect(error.name).toBe('ToolInputLimitError');
@@ -398,10 +396,6 @@ describe('core/tool-input', () => {
     const accessor = Object.defineProperty({}, 'command', { enumerable: true, get: () => 'x' });
     const inherited = Object.create({ command: 'inherited' });
     const proxy = new Proxy({ command: 'proxied', file_path: 'p' }, {});
-    const oversizedString = 'z'.repeat(next.TOOL_INPUT_LIMITS.maxStringBytes + 1);
-    const aggregate = Array.from({ length: 5 }, () =>
-      'z'.repeat(next.TOOL_INPUT_LIMITS.maxStringBytes),
-    );
     const manyNodes = Array.from({ length: next.TOOL_INPUT_LIMITS.maxNodes + 1 }, () => 1);
     const manyKeys = Object.fromEntries(
       Array.from({ length: next.TOOL_INPUT_LIMITS.maxKeys + 1 }, (_, index) => [`k${index}`, 1]),
@@ -419,9 +413,6 @@ describe('core/tool-input', () => {
       { input: proxy, throwsIn: everything },
       { input: new Map([['command', 'x']]), throwsIn: everything },
       { input: Object.create(Array.prototype), throwsIn: everything },
-      { input: { file_path: oversizedString }, throwsIn: traversals },
-      { input: { patch: oversizedString }, throwsIn: traversals },
-      { input: { files: aggregate }, throwsIn: traversals },
       { input: manyNodes, throwsIn: traversals },
       { input: manyKeys, throwsIn: traversals },
       { input: tooDeep, throwsIn: traversals },

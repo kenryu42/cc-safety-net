@@ -43,7 +43,8 @@ const INPUT_DIAGNOSTICS: Record<string, string> = {
   'a payload that is not JSON': 'Failed to parse hook input JSON.',
   'an empty payload': 'Missing hook input JSON.',
   'a payload that is an array': 'failed closed',
-  'a payload past the input byte limit': 'Failed to parse hook input JSON.',
+  'a payload past the input byte limit':
+    'CC Safety Net cannot check this tool call because its input is larger than 8 MiB. Split it into smaller calls.',
   'a payload without a tool name': 'Rule: tool-call.malformed',
   'a payload with a blank tool name': 'Rule: tool-call.malformed',
   'a read tool over a private key': 'Tool: Read',
@@ -136,6 +137,17 @@ test('a session directory that no longer exists is named as the working director
   expect(message).toContain(`Working directory: ${fixture.missing}`);
   expect(message).not.toContain('Segment:');
   expect(ported.audit[0]?.entry).toMatchObject({ decision: 'deny', cwd: fixture.missing });
+});
+
+test('an oversized payload is answered with advice to split the call, not to ask the user', async () => {
+  const host = HOOK_HOSTS[0] as HookHost;
+  const ported = await runSide(host, rowNamed(host, 'a payload past the input byte limit'));
+  const message = JSON.parse(ported.stdout[0] as string).hookSpecificOutput
+    .permissionDecisionReason as string;
+
+  expect(message).toContain('Split it into smaller calls.');
+  expect(message).toContain('Do not retry the blocked form.');
+  expect(message).not.toContain('ask the user for explicit permission');
 });
 
 test('the audit records the requested directory a call was refused for', async () => {

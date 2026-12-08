@@ -326,3 +326,23 @@ single-user localhost session tool does not justify.
 
 Adjudicated 2026-08-29. Sources: `REVIEW.md` threat model; `SECURITY.md` policy-file protection
 non-goals.
+
+### RR-16: Scripts Run From Node and Python Inline Code
+
+Analyzing inline Node or Python code (`node -e`, `python3 -c`) does not read the script files that
+code names. Backticks and `$( )` are not command substitution in those languages, and reading the
+file a string names blocked harmless code on prose that mentions a destructive command (#403). The
+code itself is still analyzed by the same rules as before, so a destructive command it spells out
+keeps the verdict it had. A script it runs is
+not followed, including the forms `main` followed before this entry: a path in backticks or `$( )`
+inside a string handed to a shell (``execSync("echo `x.sh`")``, ``os.system("echo `x.sh`")``), a
+path in a JavaScript template literal (``execSync(`x.sh`)``), and printed text a shell then
+evaluates (``eval "$(python3 -c 'print("`x.sh`")')"``). These are an accepted exception to the
+catastrophic-regression rule in "What Is Never Residual Risk": the same script run without
+backticks (`execSync("./x.sh")`, `subprocess.run(["./x.sh"])`, `node run.js`) was never followed,
+so the lost denials depended on quote style, and no check of the code's text can tell a string that
+is printed from one that is run. Top-level Ruby and Perl inline code, where backticks run commands,
+still follows the script, but nothing nested inside Node or Python code does, including a `ruby -e`
+or `perl -e` command.
+
+Adjudicated 2026-12-07. Source: maintainer decision on issue #403, recorded in PR #410.

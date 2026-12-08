@@ -64,7 +64,7 @@ command an agent plausibly writes, name the ordinary task that produces it.
 
 ## Out of scope
 
-- Families in `docs/residual-risk.md` and `docs/residual-risk-registry.json` (RR-1 to RR-15) in standard mode, and
+- Families in `docs/residual-risk.md` and `docs/residual-risk-registry.json` (RR-1 to RR-16) in standard mode, and
   the limits in `docs/secret-protection-known-limitations.md`.
 - Host gaps documented in `SECURITY.md`: Codex `write_stdin`, the missing Codex `workdir` and OpenClaw execution
   directory, hosts that fail open by design (Grok Build, Factory Droid, Devin CLI), and DeepSeek Harness optional
