@@ -348,14 +348,15 @@ describe('rm rule set', () => {
     }
   });
 
-  test('a home allow path covers quoted and brace spellings only when the tilde expands', () => {
+  test('a home allow path exempts only the plain spelling under paranoid', () => {
     const environment = createTestEnvironment({
       home,
       entries: new Map([[join(home, 'scratch'), 'directory']]),
     });
     for (const row of [
-      { source: 'rm -rf ~/scratch/"a b"', id: null },
-      { source: 'rm -rf ~/scratch/{a,b}', id: null },
+      { source: 'rm -rf ~/scratch/ab', id: null },
+      { source: 'rm -rf ~/scratch/"a b"', id: 'rm.recursive-force-paranoid' },
+      { source: 'rm -rf ~/scratch/{a,b}', id: 'rm.recursive-force-paranoid' },
       { source: `rm -rf '~'/scratch/{a,b}`, id: 'rm.recursive-force-paranoid' },
       { source: 'rm -rf ~""/scratch/a', id: 'rm.recursive-force-paranoid' },
       { source: 'rm -rf ~\\/scratch/a', id: 'rm.recursive-force-paranoid' },

@@ -264,7 +264,8 @@ export function classifyRecursiveDeleteTarget(
   options: RecursiveDeleteTargetClassificationOptions = {},
 ): RecursiveDeleteTargetClassification {
   const targetIsLiteral = options.targetIsLiteral ?? false;
-  const tildeIsLiteral = targetIsLiteral && !options.tildeExpands;
+  const tildeIsLiteral =
+    targetIsLiteral && !(options.tildeExpands && !isAllowedPathTarget(target, ctx, false));
   if (
     !targetIsLiteral &&
     ctx.tmpdirWordSplittingUnsafe &&
