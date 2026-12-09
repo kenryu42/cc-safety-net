@@ -68,7 +68,7 @@ export type GuardToken =
   | { readonly kind: 'redirection'; readonly target: string | undefined };
 
 type GuardEvent =
-  | { readonly kind: 'word'; readonly text: string }
+  | { readonly kind: 'word'; readonly text: string; readonly glob: boolean }
   | { readonly kind: 'operator'; readonly operator: string; readonly boundary: boolean }
   | {
       readonly kind: 'redirection';
@@ -199,11 +199,13 @@ export function walkGuardSyntax(
   let state: ProtectedPathShellState = { cwd, variables: new Map(), previous: null };
   let segment: string[] = [];
   let shellWords = new Set<number>();
+  let globWords = new Set<number>();
   let pipeProducer: string[] | null = null;
   const frames: {
     readonly state: ProtectedPathShellState;
     readonly segment: string[];
     readonly shellWords: Set<number>;
+    readonly globWords: Set<number>;
     readonly pipeProducer: string[] | null;
   }[] = [];
   const events = guardEvents(syntax);
@@ -224,6 +226,7 @@ export function walkGuardSyntax(
           state,
           segment: [...segment],
           shellWords: new Set(shellWords),
+          globWords: new Set(globWords),
           pipeProducer,
         });
         continue;
@@ -235,6 +238,7 @@ export function walkGuardSyntax(
       state = frame.state;
       segment = frame.segment;
       shellWords = frame.shellWords;
+      globWords = frame.globWords;
       pipeProducer = frame.pipeProducer;
       continue;
     }
@@ -249,10 +253,16 @@ export function walkGuardSyntax(
         pipeAhead,
       );
       if (target) return target;
-      state = applyShellState(segment, state, environment, budget);
+      state = applyShellState(
+        segment.filter((_, wordIndex) => !globWords.has(wordIndex)),
+        state,
+        environment,
+        budget,
+      );
       pipeProducer = segment.length > 0 && PIPE_OPERATORS.has(event.operator) ? segment : null;
       segment = [];
       shellWords = new Set();
+      globWords = new Set();
       continue;
     }
     if (event.kind === 'redirection') {
@@ -277,6 +287,7 @@ export function walkGuardSyntax(
       if (outcome) return outcome;
       continue;
     }
+    if (event.glob) globWords.add(segment.length);
     segment.push(mapWord(event.text));
   }
   return visitor.segment(segment, state, pipeProducer, null, shellWords, shellHeredocBehindPipe);
@@ -337,7 +348,7 @@ function applyShellState(
     : state.variables;
   const stripped = stripWrappers([...segment], environment);
   const target = getBasename(stripped[0] ?? '').toLowerCase() === 'cd' ? stripped[1] : undefined;
-  if (!target || /[*?]/.test(target)) return { ...state, variables };
+  if (!target) return { ...state, variables };
   if (target === '-') {
     if (state.previous === null) return { ...state, variables };
     return { cwd: state.previous, variables, previous: state.cwd };
@@ -597,9 +608,13 @@ function readWord(word: CommandWord, view: CommandView, context: ReadContext): G
   const events: GuardEvent[] = [];
   const state: QuoteState = { single: false, double: hereString !== null };
   let pending = '';
+  let glob = false;
   const flush = () => {
-    if (pending !== '' || (word.quoted && events.length === 0)) events.push(wordEvent(pending));
+    if (pending !== '' || (word.quoted && events.length === 0)) {
+      events.push(wordEvent(pending, glob));
+    }
     pending = '';
+    glob = false;
   };
 
   for (const part of hereString
@@ -613,6 +628,7 @@ function readWord(word: CommandWord, view: CommandView, context: ReadContext): G
           continue;
         }
         pending += run.text;
+        glob ||= run.glob;
       }
       continue;
     }
@@ -700,15 +716,17 @@ function scanWordText(
   state: QuoteState,
   flags: ReadFlags,
   powershell: boolean,
-): ({ text: string } | string)[] {
-  const runs: ({ text: string } | string)[] = [];
+): ({ text: string; glob: boolean } | string)[] {
+  const runs: ({ text: string; glob: boolean } | string)[] = [];
   let text = '';
+  let glob = false;
   let index = 0;
   while (index < raw.length) {
     const char = raw[index] ?? '';
     if (!state.single && !state.double && (char === '(' || char === ')')) {
-      runs.push({ text }, char);
+      runs.push({ text, glob }, char);
       text = '';
+      glob = false;
       index++;
       continue;
     }
@@ -746,7 +764,9 @@ function scanWordText(
       continue;
     }
     if (!state.double && !powershell && char === '\\') {
-      text += raw[index + 1] ?? '';
+      const escaped = raw[index + 1] ?? '';
+      glob ||= escaped === '*' || escaped === '?';
+      text += escaped;
       index += 2;
       continue;
     }
@@ -756,10 +776,11 @@ function scanWordText(
       index = expansion.next;
       continue;
     }
+    glob ||= !state.double && (char === '*' || char === '?');
     text += char;
     index++;
   }
-  return [...runs, { text }];
+  return [...runs, { text, glob }];
 }
 
 function readExpansion(
@@ -838,8 +859,8 @@ function boundaryOperatorEvent(operator: string): GuardEvent {
   return Object.freeze({ kind: 'operator' as const, operator, boundary: true });
 }
 
-function wordEvent(text: string): GuardEvent {
-  return Object.freeze({ kind: 'word' as const, text });
+function wordEvent(text: string, glob = false): GuardEvent {
+  return Object.freeze({ kind: 'word' as const, text, glob });
 }
 
 function getRedirectionRole(operator: string) {

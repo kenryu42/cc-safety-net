@@ -2366,6 +2366,12 @@ bun test tests/gate/secret/secret-protection.test.ts 2>&1 | grep -E "expect\\(|p
         expected: { target: 'private/notes.txt', ruleId: 'secret.deny-path' },
         config: { denyPaths: [join(repo, 'private')] },
       },
+      {
+        name: 'a quoted wildcard cd operand is a literal directory name',
+        command: "cd 'sub?' && cat ../private/notes.txt",
+        expected: { target: '../private/notes.txt', ruleId: 'secret.deny-path' },
+        config: { denyPaths: [join(repo, 'private')] },
+      },
     ]);
   });
 
