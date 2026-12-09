@@ -136,7 +136,7 @@ describe('policy config protection through the shell', () => {
         command: `/opt/reviewer --prompt 'Only ${sh(userPolicy)} is protected by policy.'`,
         blocked: false,
       },
-      { command: `rm "${sh(safetyHome)}/polic?.json"`, blocked: false },
+      { command: `rm "${sh(safetyHome)}/polic?.json"`, blocked: true },
       { command: `cp /tmp/policy.json ${sh(safetyHome)}`, blocked: false },
       { command: 'rm -rf / ${', blocked: false },
       { command: `cat <<'EOF'\nit is about ${sh(userPolicy)}\nEOF`, blocked: false },

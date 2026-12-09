@@ -300,7 +300,7 @@ function isPolicyFile(
   budget: Budget,
 ): boolean {
   const resolved = normalizeProtectedFileCandidate(
-    target,
+    target.replace(/[^/\\]*[*?[][^/\\]*$/, POLICY_FILE),
     cwd,
     environment,
     budget,
