@@ -299,8 +299,11 @@ function isPolicyFile(
   environment: EnvironmentContext,
   budget: Budget,
 ): boolean {
+  const basenameStart = Math.max(target.lastIndexOf('/'), target.lastIndexOf('\\')) + 1;
   const resolved = normalizeProtectedFileCandidate(
-    target.replace(/[^/\\]*[*?[][^/\\]*$/, POLICY_FILE),
+    /[*?[]/.test(target.slice(basenameStart))
+      ? `${target.slice(0, basenameStart)}${POLICY_FILE}`
+      : target,
     cwd,
     environment,
     budget,

@@ -130,6 +130,18 @@ describe('policy config protection through the shell', () => {
     expectBlocked(rows);
   });
 
+  test('a word of eight times the length costs under 24 times the time', () => {
+    const fastest = (length: number) =>
+      Math.min(
+        ...[0, 1].map(() => {
+          const started = performance.now();
+          expectBlocked([{ command: `echo ${'a'.repeat(length)}`, blocked: false }]);
+          return performance.now() - started;
+        }),
+      );
+    expect(fastest(40_000) / fastest(5_000)).toBeLessThan(24);
+  });
+
   test('a command that only mentions the policy path, or cannot be read, writes nothing', () => {
     const rows: readonly { readonly command: string; readonly blocked: boolean }[] = [
       {
