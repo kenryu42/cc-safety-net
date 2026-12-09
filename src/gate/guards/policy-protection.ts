@@ -300,16 +300,21 @@ function isPolicyFile(
   budget: Budget,
 ): boolean {
   const basenameStart = Math.max(target.lastIndexOf('/'), target.lastIndexOf('\\')) + 1;
-  const resolved = normalizeProtectedFileCandidate(
-    /[*?[]/.test(target.slice(basenameStart))
-      ? `${target.slice(0, basenameStart)}${POLICY_FILE}`
-      : target,
-    cwd,
-    environment,
-    budget,
-    (name) => comparePath(name) === POLICY_FILE,
-  );
-  return resolved !== null && identity.files.has(comparePath(resolved));
+  return [
+    target,
+    ...(/[*?[]/.test(target.slice(basenameStart))
+      ? [`${target.slice(0, basenameStart)}${POLICY_FILE}`]
+      : []),
+  ].some((candidate) => {
+    const resolved = normalizeProtectedFileCandidate(
+      candidate,
+      cwd,
+      environment,
+      budget,
+      (name) => comparePath(name) === POLICY_FILE,
+    );
+    return resolved !== null && identity.files.has(comparePath(resolved));
+  });
 }
 
 function isPolicyDirectoryOrAncestor(

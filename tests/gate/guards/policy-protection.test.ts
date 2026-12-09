@@ -32,6 +32,7 @@ beforeAll(() => {
     'work/.cc-safety-net/policy.json': '{}',
     'work/src': null,
     'work/alias': { symlink: join(home, '.cc-safety-net') },
+    'work/policy[old].json': { symlink: userPolicy },
     other: null,
   });
   process.env.CC_SAFETY_NET_HOME = safetyHome;
@@ -91,6 +92,7 @@ describe('policy config protection through the shell', () => {
       { command: `find ${sh(safetyHome)} -delete`, blocked: true },
       { command: `P=${sh(userPolicy)}; cp /dev/null "$P"`, blocked: true },
       { command: `truncate -s 0 ${sh(join(workspace, 'alias', 'policy.json'))}`, blocked: true },
+      { command: `rm "${sh(join(workspace, 'policy[old].json'))}"`, blocked: true },
       { command: `sed s/a/b/ ${sh(userPolicy)}`, blocked: false },
       { command: `jq . ${sh(userPolicy)}`, blocked: false },
       { command: `echo {} >> ${sh(userPolicy)}`, blocked: true },
@@ -200,6 +202,12 @@ describe('policy config protection through tool inputs', () => {
         input: { path: join(workspace, 'alias', 'policy.json') },
         route: { kind: 'path' },
         target: join(workspace, 'alias', 'policy.json'),
+      },
+      {
+        toolName: 'Edit',
+        input: { file_path: join(workspace, 'policy[old].json') },
+        route: { kind: 'path' },
+        target: join(workspace, 'policy[old].json'),
       },
       {
         toolName: 'Read',
