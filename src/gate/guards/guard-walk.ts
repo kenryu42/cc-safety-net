@@ -970,9 +970,8 @@ function consumerWrapperEnd(
   if (word === undefined) return start;
   if (/^[A-Za-z_][A-Za-z0-9_]*=/.test(word)) return start + 1;
   if (word === 'uv' && words[start + 1] === 'run') return start + 2;
-  const wrapper = getBasename(word);
-  if (HEREDOC_CONSUMER_WRAPPERS.has(wrapper)) return wrapperOptionsEnd(wrapper, words, start + 1);
-  if (!transparentWrappers.includes(wrapper)) return start;
+  if (HEREDOC_CONSUMER_WRAPPERS.has(word)) return wrapperOptionsEnd(word, words, start + 1);
+  if (!transparentWrappers.includes(getBasename(word))) return start;
   let child = start + 1;
   while (EXEC_WRAPPER_OPTION_OR_NUMBER.test(words[child] ?? '')) child++;
   return child;

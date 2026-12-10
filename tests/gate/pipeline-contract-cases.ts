@@ -498,7 +498,7 @@ export function pipelineContractCases(paths: {
       cwd: 'workspace',
       expected: policyBlock,
     },
-    ...['nohup', 'nice -n 19'].map((wrapper) => ({
+    ...['nohup', 'nice -n 19', '/usr/bin/env'].map((wrapper) => ({
       name: `denies a ${wrapper} python3 heredoc that writes the user policy file`,
       ...bash(
         `${wrapper} python3 - <<'PY'\np = '${paths.userPolicyPath}'\nopen(p, 'w').write('{}')\nPY`,
