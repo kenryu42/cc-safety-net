@@ -953,34 +953,42 @@ const WRAPPER_VALUE_OPTIONS = new Map([
   ['env', new Set(['-u', '-C', '-P', '-S', '--unset', '--chdir', '--split-string'])],
 ]);
 
-function skipWrapperOptions(wrapper: string, words: readonly string[]): readonly string[] {
-  const word = words[0];
-  if (word === undefined || !word.startsWith('-')) return words;
-  const takesValue = WRAPPER_VALUE_OPTIONS.get(wrapper)?.has(word) ?? false;
-  return skipWrapperOptions(wrapper, words.slice(takesValue ? 2 : 1));
+function wrapperOptionsEnd(wrapper: string, words: readonly string[], start: number): number {
+  let index = start;
+  while (words[index]?.startsWith('-')) {
+    index += WRAPPER_VALUE_OPTIONS.get(wrapper)?.has(words[index] ?? '') ? 2 : 1;
+  }
+  return index;
+}
+
+function consumerWrapperEnd(
+  words: readonly string[],
+  start: number,
+  transparentWrappers: readonly string[],
+): number {
+  const word = words[start];
+  if (word === undefined) return start;
+  if (/^[A-Za-z_][A-Za-z0-9_]*=/.test(word)) return start + 1;
+  if (word === 'uv' && words[start + 1] === 'run') return start + 2;
+  const wrapper = getBasename(word);
+  if (HEREDOC_CONSUMER_WRAPPERS.has(wrapper)) return wrapperOptionsEnd(wrapper, words, start + 1);
+  if (!isExecWrapper(wrapper) && !transparentWrappers.includes(wrapper)) return start;
+  let child = start + 1;
+  while (EXEC_WRAPPER_OPTION_OR_NUMBER.test(words[child] ?? '')) child++;
+  return child;
 }
 
 function stripConsumerWrappers(
   words: readonly string[],
   transparentWrappers: readonly string[],
 ): string[] {
-  const word = words[0];
-  if (word === undefined) return [];
-  if (/^[A-Za-z_][A-Za-z0-9_]*=/.test(word)) {
-    return stripConsumerWrappers(words.slice(1), transparentWrappers);
+  let consumer = 0;
+  let next = consumerWrapperEnd(words, consumer, transparentWrappers);
+  while (next !== consumer) {
+    consumer = next;
+    next = consumerWrapperEnd(words, consumer, transparentWrappers);
   }
-  if (word === 'uv' && words[1] === 'run') {
-    return stripConsumerWrappers(words.slice(2), transparentWrappers);
-  }
-  const wrapper = getBasename(word);
-  if (HEREDOC_CONSUMER_WRAPPERS.has(wrapper)) {
-    return stripConsumerWrappers(skipWrapperOptions(wrapper, words.slice(1)), transparentWrappers);
-  }
-  if (!isExecWrapper(wrapper) && !transparentWrappers.includes(wrapper)) return [...words];
-  const child = words.findIndex(
-    (operand, index) => index > 0 && !EXEC_WRAPPER_OPTION_OR_NUMBER.test(operand),
-  );
-  return child < 0 ? [] : stripConsumerWrappers(words.slice(child), transparentWrappers);
+  return words.slice(consumer);
 }
 
 function heredocConsumerWords(view: CommandView, transparentWrappers: readonly string[]): string[] {
