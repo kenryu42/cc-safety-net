@@ -85,6 +85,8 @@ export function matchesGitLongOption(token: string, option: string): boolean {
   return optionName.length > 2 && option.startsWith(optionName);
 }
 
+const ONE_LETTER_LONG_OPTION = /^--[^=](?:=|$)/;
+
 export const GIT_RULE_SUBCOMMANDS = new Set([
   'branch',
   'checkout',
@@ -439,7 +441,10 @@ function resetHasRef(tokens: readonly string[]): boolean {
 
 function analyzeGitClean(tokens: readonly string[]): DestructiveCommandRuleMatch | null {
   for (const token of tokens) {
-    if (token === '-n' || matchesGitLongOption(token, '--dry-run')) {
+    if (
+      token === '-n' ||
+      (!ONE_LETTER_LONG_OPTION.test(token) && matchesGitLongOption(token, '--dry-run'))
+    ) {
       return null;
     }
   }

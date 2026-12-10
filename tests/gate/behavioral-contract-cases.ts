@@ -1614,10 +1614,22 @@ export function behavioralContractCases(paths: {
       },
     },
     {
-      name: 'allows a forced clean whose dry run is a one-letter abbreviation',
-      command: 'git clean --f --d',
+      name: 'allows a forced clean whose dry run is abbreviated to two letters',
+      command: 'git clean --f --dr',
       options: options({ cwd: paths.cwd }),
       expected: { kind: 'allow' },
+    },
+    {
+      name: 'blocks a forced clean whose exclude pattern is a one-letter long option',
+      command: 'git clean -f -e --d',
+      options: options({ cwd: paths.cwd }),
+      expected: {
+        kind: 'block',
+        ruleId: 'git.clean-force',
+        intent: 'use_alternative',
+        reasonIncludes: 'removes untracked files permanently',
+        segment: 'git clean -f -e --d',
+      },
     },
     {
       name: 'blocks a hard reset spelled as a one-letter long-option abbreviation',
