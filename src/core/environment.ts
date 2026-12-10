@@ -111,6 +111,17 @@ export function createProcessEnvironment(): Environment {
   });
 }
 
+export function withMemoizedRealpath(environment: Environment): Environment {
+  const resolved = new Map<string, string | null>();
+  return {
+    ...environment,
+    paths: {
+      ...environment.paths,
+      realpath: (path) => memoized(resolved, path, () => environment.paths.realpath(path)),
+    },
+  };
+}
+
 function readDarwinUserTempDir(): string | null {
   if (process.platform !== 'darwin') return null;
   const result = spawnSync('/usr/bin/getconf', ['DARWIN_USER_TEMP_DIR'], {

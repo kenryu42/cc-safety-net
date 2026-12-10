@@ -2,7 +2,7 @@ import type { AuditFailureStage } from '@/core/audit';
 import { type AnalysisErrorCode, AnalysisLimit, createBudget } from '@/core/budget';
 import type { Decision } from '@/core/decision';
 import { createCwdDenial, createMalformedToolCallDenial } from '@/core/denial';
-import type { PathResolver } from '@/core/environment';
+import { type PathResolver, withMemoizedRealpath } from '@/core/environment';
 import type { ProtectedGitMetadata } from '@/core/git/metadata';
 import { getCCSafetyNetEnvModes } from '@/core/policy/env';
 import { loadPolicySnapshot, type PolicySnapshotOptions } from '@/core/policy/snapshot';
@@ -114,9 +114,13 @@ const WORKING_DIRECTORY_ARGUMENTS = ['workdir', 'cwd', 'working_directory'];
 
 export function evaluateGuard(
   hostInvocation: ToolInvocation,
-  options: GuardOptions,
+  guardOptions: GuardOptions,
   readingAutoRoute = false,
 ): GuardEvaluation {
+  const options = {
+    ...guardOptions,
+    environment: withMemoizedRealpath(guardOptions.environment),
+  };
   const dependencies = { ...DEFAULT_DEPENDENCIES, ...options.dependencies };
   const inputCommand = getInputCommandOrFail(hostInvocation);
   const loadSnapshot = () =>
