@@ -231,6 +231,8 @@ describe('PowerShell member access on the auto route on Windows', () => {
       'Get-Content ./certs/$name.key',
       'Get-Content server.key',
       'Get-Content $HOME.key',
+      "bash -c 'cat $domain.key'",
+      'bash <<EOF\ncat $domain.key\nEOF',
     ])('still denies %s at standard', (command) => {
     expect(keyDenial(evaluateCommand('auto', command))).toBe('secret.ext-pattern.key');
   });

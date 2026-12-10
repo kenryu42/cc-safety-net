@@ -599,7 +599,7 @@ function readText(text: string, context: ReadContext): GuardEvent[] {
     depth: context.depth + 1,
     functions: new Map(),
     powershell: false,
-    memberAccess: context.memberAccess,
+    memberAccess: false,
   });
   context.flags.limited ||= flags.limited;
   context.flags.expansions = flags.expansions;
