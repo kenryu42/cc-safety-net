@@ -14,7 +14,7 @@ import {
 import { DEFAULT_COMMAND_PARSER_LIMITS, parseCommand } from '@/core/shell/parse';
 import { POWERSHELL_MEMBER_ACCESS } from '@/core/shell/powershell';
 import { scanParameterExpansion } from '@/core/shell/posix';
-import { getBasename, hasUnclosedQuotes } from '@/core/shell/tokens';
+import { getBasename } from '@/core/shell/tokens';
 import type { EnvironmentContext } from '@/gate/analysis';
 import { isExecWrapper } from '@/gate/analyzer/transparent-wrappers';
 import { stripWrappers } from '@/gate/analyzer/wrapper-prelude';
@@ -162,11 +162,8 @@ export function readGuardSyntax(
         text.slice(0, span.start) + source.slice(span.start, span.end) + text.slice(span.end),
       maskSpans(source, suppressed),
     );
-  const unclosedQuote =
-    program.dialect === 'powershell'
-      ? program.issues.some((issue) => issue.code.includes('quote'))
-      : hasUnclosedQuotes(maskSpans(masked, new Set(heredocBodies.map((heredoc) => heredoc.body))));
-  if (unclosedQuote) return freezeSyntax('unclosed-quote', masked, program);
+  if (program.issues.some((issue) => issue.code.includes('quote')))
+    return freezeSyntax('unclosed-quote', masked, program);
   const flags: ReadFlags = {
     invalid: false,
     limited: false,

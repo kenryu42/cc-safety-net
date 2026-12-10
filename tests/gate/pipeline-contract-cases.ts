@@ -283,6 +283,22 @@ export function pipelineContractCases(paths: {
         expected: secretBlock('secret.basename.env'),
       }),
     ),
+    ...(['standard', 'strict'] as const).flatMap((level) => [
+      ...[`cat .env $'x\\'y'`, `echo "$(grep -o 'PORT="[^"]*"' .env)"`].map((command) => ({
+        name: `denies a .env read whose quotes a parity scan misreads at ${level}: ${command}`,
+        ...bash(command),
+        cwd: 'workspace' as const,
+        level,
+        expected: secretBlock('secret.basename.env'),
+      })),
+      {
+        name: `allows a commit message holding an ANSI-C quoted apostrophe at ${level}`,
+        ...bash(`git commit -m $'fix: don\\'t crash'`),
+        cwd: 'workspace' as const,
+        level,
+        expected: { kind: 'allow' as const },
+      },
+    ]),
     {
       name: 'denies an npmrc read by a shell named in an env -S string',
       ...bash("env -S 'bash -c' 'cat ~/.npmrc'"),
