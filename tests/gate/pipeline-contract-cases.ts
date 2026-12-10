@@ -204,6 +204,31 @@ export function pipelineContractCases(paths: {
       expected: { kind: 'allow' },
     },
     {
+      name: 'allows joining a path from a braced PowerShell variable member',
+      ...powerShell('Join-Path $root ${entry}.Key'),
+      cwd: 'workspace',
+      expected: { kind: 'allow' },
+    },
+    {
+      name: 'allows joining a path from a braced PowerShell variable member in strict mode',
+      ...powerShell('Join-Path $root ${entry}.Key'),
+      cwd: 'workspace',
+      level: 'strict',
+      expected: { kind: 'allow' },
+    },
+    {
+      name: 'denies reading a key file named by a quoted braced PowerShell variable',
+      ...powerShell('Get-Content "${dir}.key"'),
+      cwd: 'workspace',
+      expected: secretBlock('secret.ext-pattern.key'),
+    },
+    {
+      name: 'denies reading a key file named by a braced PowerShell variable inside a path',
+      ...powerShell('Get-Content ./certs/${name}.key'),
+      cwd: 'workspace',
+      expected: secretBlock('secret.ext-pattern.key'),
+    },
+    {
       name: 'denies reading a key file after a PowerShell here-string holding an apostrophe',
       ...powerShell("@'\ndon't\n'@; Get-Content id.key"),
       cwd: 'workspace',

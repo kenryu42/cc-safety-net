@@ -798,7 +798,14 @@ function readExpansion(
     }
     const expansion = raw.slice(start, close + 1);
     collectAssignmentFallback(expansion, state, flags, powershell);
-    return { text: expansion, next: close + 1 };
+    const member =
+      powershell && !state.double && /^\w+(?::\w+)*$/.test(raw.slice(start + 2, close))
+        ? (POWERSHELL_MEMBER_ACCESS.exec(raw.slice(close + 1))?.[0] ?? '')
+        : '';
+    return {
+      text: member ? `${expansion.slice(0, -1)}${member}}` : expansion,
+      next: close + 1 + member.length,
+    };
   }
   const name =
     char !== undefined && SPECIAL_VARIABLE_NAME.test(char) && !(powershell && char === '_')

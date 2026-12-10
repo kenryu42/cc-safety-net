@@ -3927,16 +3927,16 @@ describe('secret protection through tool inputs', () => {
       { command: 'Write-Output $_.Key', expected: null },
       { command: 'Add-Member $x.Key 1', expected: null },
       { command: 'Get-Content $_.Key', expected: null },
+      { command: 'Write-Output ${entry}.Key', expected: null },
+      { command: 'Write-Output ${entry}.Value.Key', expected: null },
+      { command: 'Get-Content ${env:TEMP}.key', expected: null },
+      { command: 'Get-Content ${dir}.key', expected: null },
       {
         command: 'Get-Content "$_.key"',
         expected: { target: '${_}.key', ruleId: 'secret.ext-pattern.key' },
       },
       {
         command: 'Get-Content "$dir.key"',
-        expected: { target: '${dir}.key', ruleId: 'secret.ext-pattern.key' },
-      },
-      {
-        command: 'Get-Content ${dir}.key',
         expected: { target: '${dir}.key', ruleId: 'secret.ext-pattern.key' },
       },
       {
@@ -3949,6 +3949,9 @@ describe('secret protection through tool inputs', () => {
         ['Get-Content certs\\$name.key', 'certs\\${name}.key'],
         ['Get-Content $.key', '${}.key'],
         ['Get-Content $?.key', '${?}.key'],
+        ['Get-Content ./certs/${name}.key', './certs/${name}.key'],
+        ['Get-Content ${dir}\\server.key', '${dir}\\server.key'],
+        ['Get-Content ${?}.key', '${?}.key'],
       ].map(([command = '', target = '']) => ({
         command,
         expected: { target, ruleId: 'secret.ext-pattern.key' },
