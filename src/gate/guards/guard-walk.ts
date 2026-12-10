@@ -972,7 +972,7 @@ function consumerWrapperEnd(
   if (word === 'uv' && words[start + 1] === 'run') return start + 2;
   const wrapper = getBasename(word);
   if (HEREDOC_CONSUMER_WRAPPERS.has(wrapper)) return wrapperOptionsEnd(wrapper, words, start + 1);
-  if (!isExecWrapper(wrapper) && !transparentWrappers.includes(wrapper)) return start;
+  if (!transparentWrappers.includes(wrapper)) return start;
   let child = start + 1;
   while (EXEC_WRAPPER_OPTION_OR_NUMBER.test(words[child] ?? '')) child++;
   return child;

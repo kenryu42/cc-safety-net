@@ -11,6 +11,7 @@ import { getCommandFromToolInput, ToolInputLimitError } from '@/core/tool-input'
 import type { AnalyzeInput, EnvironmentContext } from '@/gate/analysis';
 import { analyzeCommandWithProgram, analyzeOrCapBreach } from '@/gate/analyzer';
 import { dangerousInTextMatch } from '@/gate/analyzer/dangerous-text';
+import { EXEC_WRAPPERS } from '@/gate/analyzer/transparent-wrappers';
 import { REASON_DYNAMIC_SHELL_SOURCE } from '@/gate/analyzer/reasons';
 import {
   REASON_COMMAND_ANALYSIS_LIMIT,
@@ -256,9 +257,15 @@ export function evaluateGuard(
       ? null
       : callDependency('secret-protection', command, () =>
           dependencies.findSensitiveTarget(
-            policy.heredocDataWrappers.length === 0 && !readsPowerShellMembers
+            policy.heredocDataWrappers.length === 0 &&
+              !readsPowerShellMembers &&
+              ![inputCommand, command].some((text) => text?.includes('<<'))
               ? facts
-              : createSemanticFacts(invocation, policy.heredocDataWrappers, readsPowerShellMembers),
+              : createSemanticFacts(
+                  invocation,
+                  [...EXEC_WRAPPERS, ...policy.heredocDataWrappers],
+                  readsPowerShellMembers,
+                ),
             policy.secretProtection,
             options.environment,
             budget,

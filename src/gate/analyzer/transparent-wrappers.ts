@@ -13,7 +13,7 @@ import { getBasename, normalizeCommandToken } from '@/core/shell/tokens';
 import { isDeviceCommand } from './device';
 
 const STANDARD_COMMAND_WRAPPERS = new Set(['sudo', 'env', 'command', 'builtin']);
-const EXEC_WRAPPERS = new Set([
+export const EXEC_WRAPPERS = new Set([
   'caffeinate',
   'exec',
   'nice',

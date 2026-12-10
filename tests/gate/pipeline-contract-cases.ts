@@ -498,6 +498,14 @@ export function pipelineContractCases(paths: {
       cwd: 'workspace',
       expected: policyBlock,
     },
+    ...['nohup', 'nice -n 19'].map((wrapper) => ({
+      name: `denies a ${wrapper} python3 heredoc that writes the user policy file`,
+      ...bash(
+        `${wrapper} python3 - <<'PY'\np = '${paths.userPolicyPath}'\nopen(p, 'w').write('{}')\nPY`,
+      ),
+      cwd: 'workspace' as const,
+      expected: policyBlock,
+    })),
     ...['*', '*.json', 'pol*', 'polic?.json', '[p]olicy.json'].map((pattern) => ({
       name: `denies deleting ${pattern} in the user policy directory`,
       ...bash(`rm ${paths.userPolicyDir}/${pattern}`),
