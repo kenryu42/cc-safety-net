@@ -1,5 +1,8 @@
 import type { Budget } from '@/core/budget';
-import { normalizeProtectedPathCandidate } from '@/core/paths/canonicalization';
+import {
+  normalizeProtectedPathCandidate,
+  SUPPORTED_PATH_ENV_NAMES,
+} from '@/core/paths/canonicalization';
 import {
   type CommandNode,
   type CommandProgram,
@@ -798,10 +801,9 @@ function readExpansion(
     }
     const expansion = raw.slice(start, close + 1);
     collectAssignmentFallback(expansion, state, flags, powershell);
-    const member =
-      powershell && !state.double && /^\w+(?::\w+)*$/.test(raw.slice(start + 2, close))
-        ? (POWERSHELL_MEMBER_ACCESS.exec(raw.slice(close + 1))?.[0] ?? '')
-        : '';
+    const member = ownsPowerShellMember(raw.slice(start + 2, close), state, powershell)
+      ? (POWERSHELL_MEMBER_ACCESS.exec(raw.slice(close + 1))?.[0] ?? '')
+      : '';
     return {
       text: member ? `${expansion.slice(0, -1)}${member}}` : expansion,
       next: close + 1 + member.length,
@@ -811,11 +813,19 @@ function readExpansion(
     char !== undefined && SPECIAL_VARIABLE_NAME.test(char) && !(powershell && char === '_')
       ? char
       : ((powershell ? POWERSHELL_VARIABLE_NAME : /^\w*/).exec(raw.slice(start + 1))?.[0] ?? '');
-  const member =
-    powershell && !state.double && /^\w/.test(name)
-      ? (POWERSHELL_MEMBER_ACCESS.exec(raw.slice(start + 1 + name.length))?.[0] ?? '')
-      : '';
+  const member = ownsPowerShellMember(name, state, powershell)
+    ? (POWERSHELL_MEMBER_ACCESS.exec(raw.slice(start + 1 + name.length))?.[0] ?? '')
+    : '';
   return { text: `\${${name}${member}}`, next: start + 1 + name.length + member.length };
+}
+
+function ownsPowerShellMember(name: string, state: QuoteState, powershell: boolean): boolean {
+  return (
+    powershell &&
+    !state.double &&
+    /^\w+(?::\w+)*$/.test(name) &&
+    !SUPPORTED_PATH_ENV_NAMES.has(name)
+  );
 }
 
 function collectAssignmentFallback(

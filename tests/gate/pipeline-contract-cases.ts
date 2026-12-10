@@ -217,6 +217,24 @@ export function pipelineContractCases(paths: {
       expected: { kind: 'allow' },
     },
     {
+      name: 'allows reading a property of a braced PowerShell home variable',
+      ...powerShell('Write-Output ${HOME}.Length'),
+      cwd: 'workspace',
+      expected: { kind: 'allow' },
+    },
+    {
+      name: 'allows reading a property of the PowerShell home variable',
+      ...powerShell('Write-Output $HOME.Length'),
+      cwd: 'workspace',
+      expected: { kind: 'allow' },
+    },
+    {
+      name: 'denies reading a key file named by the PowerShell home variable and a suffix',
+      ...powerShell('Get-Content $HOME.key'),
+      cwd: 'workspace',
+      expected: secretBlock('secret.ext-pattern.key'),
+    },
+    {
       name: 'denies reading a key file named by a quoted braced PowerShell variable',
       ...powerShell('Get-Content "${dir}.key"'),
       cwd: 'workspace',

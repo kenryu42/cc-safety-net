@@ -4,7 +4,7 @@ import type { Environment, PathResolver } from '../environment';
 
 const MAX_MISSING_SUFFIX_COMPONENTS = 256;
 
-const SUPPORTED_PATH_ENV_NAMES = new Set([
+export const SUPPORTED_PATH_ENV_NAMES = new Set([
   'CC_SAFETY_NET_HOME',
   'CLAUDE_CONFIG_DIR',
   'CODEX_HOME',
