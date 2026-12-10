@@ -905,7 +905,11 @@ var RESTORE_OPTS_WITH_VALUE = new Set([
 ]);
 function matchesGitLongOption(token, option) {
   const optionName = token.split("=", 1)[0] ?? token;
-  return optionName.length >= 4 && option.startsWith(optionName) && optionName.startsWith("--") && optionName.slice(2).length >= 2;
+  return optionName.length > 2 && option.startsWith(optionName);
+}
+var ONE_LETTER_LONG_OPTION = /^--[^=](?:=|$)/;
+function matchesExemptingGitLongOption(token, option) {
+  return !ONE_LETTER_LONG_OPTION.test(token) && matchesGitLongOption(token, option);
 }
 var GIT_RULE_SUBCOMMANDS = new Set([
   "branch",
@@ -995,7 +999,7 @@ function analyzeGitCheckout(tokens, isCheckoutPath) {
     return import_destructive.destructiveCommandMatch("git.checkout-ambiguous", REASON_CHECKOUT_AMBIGUOUS);
   }
   const operand = positionalArgs[0];
-  if (operand === undefined || shortOpts.has("-d") || shortOpts.has("-t") || tokens.some((token) => matchesGitLongOption(token, "--detach") || matchesGitLongOption(token, "--track"))) {
+  if (operand === undefined || shortOpts.has("-d") || shortOpts.has("-t") || tokens.some((token) => matchesExemptingGitLongOption(token, "--detach") || matchesExemptingGitLongOption(token, "--track"))) {
     return null;
   }
   if (isPathspecShaped(operand) || isCheckoutPath(operand)) {
@@ -1197,7 +1201,7 @@ function resetHasRef(tokens) {
 }
 function analyzeGitClean(tokens) {
   for (const token of tokens) {
-    if (token === "-n" || matchesGitLongOption(token, "--dry-run")) {
+    if (token === "-n" || matchesExemptingGitLongOption(token, "--dry-run")) {
       return null;
     }
   }
@@ -1212,7 +1216,7 @@ function analyzeGitRm(tokens) {
   let hasCached = false;
   let hasDryRun = false;
   for (const token of splitAtDoubleDash(tokens).before) {
-    if (matchesGitLongOption(token, "--no-force")) {
+    if (matchesExemptingGitLongOption(token, "--no-force")) {
       hasForce = false;
       continue;
     }
@@ -1224,7 +1228,7 @@ function analyzeGitRm(tokens) {
       hasCached = false;
       continue;
     }
-    if (matchesGitLongOption(token, "--cached")) {
+    if (matchesExemptingGitLongOption(token, "--cached")) {
       hasCached = true;
       continue;
     }
@@ -1232,7 +1236,7 @@ function analyzeGitRm(tokens) {
       hasDryRun = false;
       continue;
     }
-    if (matchesGitLongOption(token, "--dry-run")) {
+    if (matchesExemptingGitLongOption(token, "--dry-run")) {
       hasDryRun = true;
       continue;
     }

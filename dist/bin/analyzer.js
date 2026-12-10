@@ -41,6 +41,7 @@ var exports_analyzer = {};
 __export(exports_analyzer, {
   ANALYZER_RULES: () => ANALYZER_RULES,
   AWK_EXECUTABLE_SOURCE_SELECTORS: () => AWK_EXECUTABLE_SOURCE_SELECTORS,
+  EXEC_WRAPPERS: () => EXEC_WRAPPERS,
   REASON_AWK_SYSTEM_DYNAMIC: () => REASON_AWK_SYSTEM_DYNAMIC,
   REASON_COMMAND_ANALYSIS_LIMIT: () => import_budget2.REASON_COMMAND_ANALYSIS_LIMIT,
   REASON_DYNAMIC_SHELL_SOURCE: () => REASON_DYNAMIC_SHELL_SOURCE,
@@ -84,6 +85,7 @@ __export(exports_analyzer, {
   createRecursiveDeleteTargetContext: () => createRecursiveDeleteTargetContext,
   createShellGitContextEnvState: () => createShellGitContextEnvState,
   dangerousInTextMatch: () => dangerousInTextMatch,
+  deleteTargetClassificationOptions: () => deleteTargetClassificationOptions,
   deleteTargetWordFacts: () => deleteTargetWordFacts,
   dynamicShellSourceMatch: () => dynamicShellSourceMatch,
   expandHomeTildeWord: () => expandHomeTildeWord,
@@ -2084,12 +2086,20 @@ function orderedTargetClassifications(target, ctx, options) {
     })
   ];
 }
+function deleteTargetClassificationOptions(facts) {
+  return {
+    targetIsLiteral: facts.expandedTargets !== undefined || facts.targetIsLiteral,
+    tildeExpands: facts.tildeExpands,
+    tmpdirWordSplittingProtected: facts.tmpdirWordSplittingProtected
+  };
+}
 function deleteTargetWordFacts(word) {
   const expansion = import_posix.expandPosixLiteralBraceWord(word, BRACE_EXPANSION_LIMIT, BRACE_EXPANSION_LIMIT, BRACE_EXPANDED_LENGTH_LIMIT);
   return {
     expandedTargets: expansion && "words" in expansion ? expansion.words : undefined,
     unsafeBraceExpansion: expansion !== undefined && "limited" in expansion,
     targetIsLiteral: expansion === undefined && word.provenance === "literal" && (word.quoted || word.raw !== word.text),
+    tildeExpands: /^~(?:\/|$)/.test(word.raw),
     tmpdirWordSplittingProtected: isTmpdirExpansionWordSplittingProtected(word)
   };
 }
@@ -2140,6 +2150,7 @@ function createRecursiveDeleteTargetContext(options) {
 }
 function classifyRecursiveDeleteTarget(target, ctx, options = {}) {
   const targetIsLiteral = options.targetIsLiteral ?? false;
+  const tildeIsLiteral = targetIsLiteral && (!options.tildeExpands || isAllowedPathTarget(target, ctx, false));
   if (!targetIsLiteral && ctx.tmpdirWordSplittingUnsafe && !options.tmpdirWordSplittingProtected && containsTmpdirVariable(target)) {
     return { kind: "outside_anchored_cwd" };
   }
@@ -2147,7 +2158,7 @@ function classifyRecursiveDeleteTarget(target, ctx, options = {}) {
   if (import_canonicalization.isUnsupportedWindowsNamespacePath(target)) {
     return { kind: "outside_anchored_cwd" };
   }
-  if (isDangerousRootOrHomeTarget(target, targetIsLiteral)) {
+  if (isDangerousRootOrHomeTarget(target, tildeIsLiteral)) {
     return { kind: "root_or_home_target" };
   }
   if (isCanonicalHomeTarget(target, ctx, targetIsLiteral)) {
@@ -2163,7 +2174,7 @@ function classifyRecursiveDeleteTarget(target, ctx, options = {}) {
     const shellCwd = ctx.resolvedCwd ?? ctx.anchoredCwd;
     return !options.skipHomeCwd && shellCwd !== null && isCwdHomeForRmPolicy(shellCwd, ctx.environment.home, ctx.environment.paths, ctx.budget) ? { kind: "home_cwd_target" } : { kind: "dynamic_target" };
   }
-  if (isAllowedPathTarget(target, ctx, targetIsLiteral)) {
+  if (isAllowedPathTarget(target, ctx, tildeIsLiteral)) {
     return { kind: "temp_target" };
   }
   const anchoredCwd = ctx.anchoredCwd;
@@ -2174,7 +2185,7 @@ function classifyRecursiveDeleteTarget(target, ctx, options = {}) {
     if (!options.skipCwdSelf && [ctx.resolvedCwd ?? anchoredCwd, anchoredCwd].some((self) => isCwdSelfTarget(target, ctx.resolvedCwd ?? anchoredCwd, ctx.environment.paths, ctx.budget, self))) {
       return { kind: "cwd_self_target" };
     }
-    if (isTargetWithinCwd(target, anchoredCwd, ctx.resolvedCwd ?? anchoredCwd, dynamic, targetIsLiteral, ctx.environment.paths, ctx.budget)) {
+    if (isTargetWithinCwd(target, anchoredCwd, ctx.resolvedCwd ?? anchoredCwd, dynamic, tildeIsLiteral, ctx.environment.paths, ctx.budget)) {
       return { kind: "within_anchored_cwd" };
     }
   }
@@ -2483,10 +2494,7 @@ function hasOnlyScopedDeleteTargets(targets, context) {
     return (facts.expandedTargets ?? [analysisWordText(target)]).every((expandedTarget) => {
       const trackedCwd = /^\.\/*$/.test(expandedTarget) ? cwdOutsideWorkspace : undefined;
       const startingPoint = trackedCwd ?? expandedTarget;
-      const classificationOptions = {
-        targetIsLiteral: facts.expandedTargets !== undefined || facts.targetIsLiteral,
-        tmpdirWordSplittingProtected: facts.tmpdirWordSplittingProtected
-      };
+      const classificationOptions = deleteTargetClassificationOptions(facts);
       if (!import_effective_rules.destructiveCommandRuleIsEnabled(context.policy, "rm.recursive-force-paranoid", context.paranoid ?? false) && !trackedCwd && classifyRecursiveDeleteTarget(startingPoint, targetContext, classificationOptions).kind === "within_anchored_cwd") {
         return true;
       }
@@ -2748,10 +2756,7 @@ function findCatastrophicDeleteMatch(words, tokens, context) {
   for (const target of targets) {
     const facts = deleteTargetWordFacts(target);
     for (const expandedTarget of facts.expandedTargets ?? [analysisWordText(target)]) {
-      const classification = classifyRecursiveDeleteTarget(expandedTarget, targetContext, {
-        targetIsLiteral: facts.expandedTargets !== undefined || facts.targetIsLiteral,
-        tmpdirWordSplittingProtected: facts.tmpdirWordSplittingProtected
-      });
+      const classification = classifyRecursiveDeleteTarget(expandedTarget, targetContext, deleteTargetClassificationOptions(facts));
       if (classification.kind === "root_or_home_target") {
         return import_destructive5.destructiveCommandMatch("rm.recursive-force-root-or-home", "rm -rf targeting root or home directory is extremely dangerous and always blocked.");
       }
@@ -4511,10 +4516,7 @@ function analyzeRmMatch(words, options) {
     }
     for (const expandedTarget of facts.expandedTargets ?? [target.text]) {
       const nativeTarget = import_canonicalization3.normalizeMsysDrivePath(expandedTarget);
-      const classificationOptions = {
-        targetIsLiteral: facts.expandedTargets !== undefined || facts.targetIsLiteral,
-        tmpdirWordSplittingProtected: facts.tmpdirWordSplittingProtected
-      };
+      const classificationOptions = deleteTargetClassificationOptions(facts);
       if (!recursive && ctx.resolvedCwd && import_git_metadata_protection5.isProtectedGitDeleteTarget(nativeTarget, ctx.resolvedCwd, ctx.protectedGitMetadata, recursive, ctx.environment, ctx.budget)) {
         return import_destructive10.destructiveCommandMatch("rm.git-metadata", import_git_metadata_protection5.REASON_GIT_METADATA_PROTECTION);
       }
@@ -4654,10 +4656,7 @@ function analyzeRsyncMatch(words, context) {
   });
   const kinds = destinations.flatMap((destination) => {
     const facts = deleteTargetWordFacts(destination);
-    return (facts.expandedTargets ?? [analysisWordText(destination)]).map((target) => classifyRecursiveDeleteTarget(target, ctx, {
-      targetIsLiteral: facts.expandedTargets !== undefined || facts.targetIsLiteral,
-      tmpdirWordSplittingProtected: facts.tmpdirWordSplittingProtected
-    }).kind);
+    return (facts.expandedTargets ?? [analysisWordText(destination)]).map((target) => classifyRecursiveDeleteTarget(target, ctx, deleteTargetClassificationOptions(facts)).kind);
   });
   if (kinds.includes("root_or_home_target")) {
     return import_destructive11.destructiveCommandMatch("rm.recursive-force-root-or-home", REASON_RSYNC_DELETE_ROOT_HOME);

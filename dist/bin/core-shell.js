@@ -4050,7 +4050,7 @@ function derivePowerShellWordParts(source, start, end) {
     }
     if (char === "$" || char === "@" && i === start) {
       const nameEnd = readPowerShellVariableEnd(source, i + 1, end);
-      const startsMemberAccess = !double && i === start && /^\w+(?::\w+)*$/.test(source.slice(i + 1, nameEnd));
+      const startsMemberAccess = !double && i === start && /^(?:\w+(?::\w+)*|\{\w+(?::\w+)*\})$/.test(source.slice(i + 1, nameEnd));
       const next = startsMemberAccess ? nameEnd + (POWERSHELL_MEMBER_ACCESS.exec(source.slice(nameEnd, end))?.[0].length ?? 0) : nameEnd;
       collector.push(literalStart, i, "literal");
       collector.push(i, next, "variable");

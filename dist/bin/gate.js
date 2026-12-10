@@ -99,6 +99,7 @@ var import_snapshot = require("./core.js");
 var import_tool_input5 = require("./core.js");
 var import_analyzer = require("./analyzer.js");
 var import_dangerous_text = require("./analyzer.js");
+var import_transparent_wrappers2 = require("./analyzer.js");
 var import_reasons2 = require("./analyzer.js");
 var import_reasons3 = require("./analyzer.js");
 
@@ -121,6 +122,7 @@ var import_transparent_wrappers = require("./analyzer.js");
 var import_wrapper_prelude = require("./analyzer.js");
 var ADOPT_AS_OPERAND = Symbol("adopt-as-operand");
 var HEREDOC_CONSUMER_WRAPPERS = new Set(["env", "sudo", "command", "builtin"]);
+var EXEC_WRAPPER_OPTION_OR_NUMBER = /^(?:-.*|\d+(?:\.\d+)?[smhd]?)$/;
 var LEGACY_BOUNDARIES = new Set(["&&", "||", "|&", "|", "&", ";"]);
 var LEGACY_SEGMENT_REDIRECTS = new Set(["<<", "<<<", ">|"]);
 var PIPE_OPERATORS = new Set(["|", "|&"]);
@@ -151,15 +153,14 @@ var CODE_INTERPRETERS = new Set([
 var SHELL_STDIN_INTERPRETERS = new Set(["bash", "sh", "zsh", "dash", "ksh"]);
 var MAX_FUNCTION_EXPANSIONS = 256;
 var READ_EVENTS = new WeakMap;
-function readGuardSyntax(source, program, transparentWrappers = []) {
+function readGuardSyntax(source, program, transparentWrappers = [], memberAccess = false) {
   const suppressed = program.status === "complete" ? new Set(collectDataSinkHeredocSpans(program, transparentWrappers)) : new Set;
   const heredocBodies = collectHeredocBodies(program);
   const masked = heredocBodies.filter((heredoc) => suppressed.has(heredoc.body)).flatMap((heredoc) => heredoc.substitutions).map((span) => ({
     start: span.start - (source[span.start - 1] === "`" ? 1 : 2),
     end: span.end + 1
   })).reduce((text, span) => text.slice(0, span.start) + source.slice(span.start, span.end) + text.slice(span.end), maskSpans(source, suppressed));
-  const unclosedQuote = program.dialect === "powershell" ? program.issues.some((issue) => issue.code.includes("quote")) : import_tokens.hasUnclosedQuotes(maskSpans(masked, new Set(heredocBodies.map((heredoc) => heredoc.body))));
-  if (unclosedQuote)
+  if (program.issues.some((issue) => issue.code.includes("quote")))
     return freezeSyntax("unclosed-quote", masked, program);
   const flags = {
     invalid: false,
@@ -173,7 +174,9 @@ function readGuardSyntax(source, program, transparentWrappers = []) {
     flags,
     depth: 0,
     functions: new Map,
-    powershell: program.dialect === "powershell"
+    powershell: program.dialect === "powershell",
+    memberAccess,
+    transparentWrappers
   });
   if (flags.limited)
     return freezeSyntax("structural-limit", masked, program);
@@ -188,6 +191,7 @@ function walkGuardSyntax(syntax, cwd, environment, budget, visitor) {
   let state = { cwd, variables: new Map, previous: null };
   let segment = [];
   let shellWords = new Set;
+  let globWords = new Set;
   let pipeProducer = null;
   const frames = [];
   const events = guardEvents(syntax);
@@ -201,6 +205,7 @@ function walkGuardSyntax(syntax, cwd, environment, budget, visitor) {
           state,
           segment: [...segment],
           shellWords: new Set(shellWords),
+          globWords: new Set(globWords),
           pipeProducer
         });
         continue;
@@ -214,6 +219,7 @@ function walkGuardSyntax(syntax, cwd, environment, budget, visitor) {
       state = frame.state;
       segment = frame.segment;
       shellWords = frame.shellWords;
+      globWords = frame.globWords;
       pipeProducer = frame.pipeProducer;
       continue;
     }
@@ -223,10 +229,11 @@ function walkGuardSyntax(syntax, cwd, environment, budget, visitor) {
       const target = visitor.segment(segment, state, pipeProducer, event.operator, shellWords, pipeAhead);
       if (target)
         return target;
-      state = applyShellState(segment, state, environment, budget);
+      state = applyShellState(segment.filter((_, wordIndex) => !globWords.has(wordIndex)), state, environment, budget);
       pipeProducer = segment.length > 0 && PIPE_OPERATORS.has(event.operator) ? segment : null;
       segment = [];
       shellWords = new Set;
+      globWords = new Set;
       continue;
     }
     if (event.kind === "redirection") {
@@ -250,6 +257,8 @@ function walkGuardSyntax(syntax, cwd, environment, budget, visitor) {
         return outcome;
       continue;
     }
+    if (event.glob)
+      globWords.add(segment.length);
     segment.push(mapWord(event.text));
   }
   return visitor.segment(segment, state, pipeProducer, null, shellWords, shellHeredocBehindPipe);
@@ -386,7 +395,7 @@ function readView(view, context) {
   return [
     ...view.words.map((word) => ({
       start: word.span.start,
-      events: readWord(word, view, context, false)
+      events: readWord(word, view, context)
     })),
     ...view.redirections.map((redirection) => ({
       start: redirection.span.start,
@@ -396,7 +405,7 @@ function readView(view, context) {
 }
 function readRedirection(redirection, view, context) {
   const operator = redirection.operator === "<<-" ? "<<" : redirection.operator;
-  const targetEvents = redirection.target ? readWord(redirection.target, view, context, true) : [];
+  const targetEvents = redirection.target ? readWord(redirection.target, view, context) : [];
   const first = targetEvents[0];
   const target = first?.kind === "word" ? first.text : undefined;
   return [
@@ -408,7 +417,10 @@ function readRedirection(redirection, view, context) {
       role: getRedirectionRole(operator),
       targetOrder: LEGACY_SEGMENT_REDIRECTS.has(operator) ? "legacy-segment" : "immediate",
       ...target === undefined ? {} : { target },
-      ...redirection.heredoc && context.suppressed.has(redirection.heredoc.bodySpan) ? { body: redirection.heredoc.body, consumer: heredocConsumerWords(view) } : {}
+      ...redirection.heredoc && context.suppressed.has(redirection.heredoc.bodySpan) ? {
+        body: redirection.heredoc.body,
+        consumer: heredocConsumerWords(view, context.transparentWrappers)
+      } : {}
     }),
     ...target === undefined ? targetEvents : targetEvents.slice(1)
   ];
@@ -467,28 +479,31 @@ function readText(text, context) {
     flags,
     depth: context.depth + 1,
     functions: new Map,
-    powershell: false
+    powershell: false,
+    memberAccess: false,
+    transparentWrappers: context.transparentWrappers
   });
   context.flags.limited ||= flags.limited;
   context.flags.expansions = flags.expansions;
   return events;
 }
-function readWord(word, view, context, keepGlobText) {
+function readWord(word, view, context) {
   const hereString = context.powershell ? import_model.readPowerShellHereStringHeader(word.raw, 0) : null;
   if (hereString && word.provenance === "literal")
     return [wordEvent(word.text)];
   const events = [];
   const state = { single: false, double: hereString !== null };
-  let pending = "";
+  const member = context.memberAccess ? readLeadingMemberAccess(word.parts) : undefined;
+  let pending = member?.text ?? "";
   let glob = false;
   const flush = () => {
-    const event = glob && !keepGlobText ? operatorEvent("glob") : pending !== "" || word.quoted && events.length === 0 ? wordEvent(pending) : undefined;
-    if (event)
-      events.push(event);
+    if (pending !== "" || word.quoted && events.length === 0) {
+      events.push(wordEvent(pending, glob));
+    }
     pending = "";
     glob = false;
   };
-  for (const part of hereString ? expandableHereStringBodyParts(word, hereString.bodyStart) : word.parts) {
+  for (const part of hereString ? expandableHereStringBodyParts(word, hereString.bodyStart) : member?.rest ?? word.parts) {
     if (part.provenance !== "command-substitution" && part.provenance !== "arithmetic") {
       for (const run of scanWordText(part.raw, state, context.flags, context.powershell)) {
         if (typeof run === "string") {
@@ -536,6 +551,25 @@ function readWord(word, view, context, keepGlobText) {
   flush();
   return events;
 }
+function readLeadingMemberAccess(parts) {
+  const variable = parts[0];
+  const literal = parts[1];
+  const name = variable?.provenance === "variable" ? /^\$(?:(\w+)|\{(\w+)\})$/.exec(variable.raw)?.slice(1).find(Boolean) : undefined;
+  const member = name !== undefined && literal?.provenance === "literal" && ownsPowerShellMember(name, { single: false, double: false }, true) ? import_powershell.POWERSHELL_MEMBER_ACCESS.exec(literal.raw)?.[0] : undefined;
+  if (!member || !literal)
+    return;
+  return {
+    text: `\${${name}${member}}`,
+    rest: [
+      {
+        ...literal,
+        raw: literal.raw.slice(member.length),
+        span: { start: literal.span.start + member.length, end: literal.span.end }
+      },
+      ...parts.slice(2)
+    ]
+  };
+}
 function expandableHereStringBodyParts(word, bodyStart) {
   const bodyEnd = word.raw.length - (/(?:\r\n|[\r\n])"@$/.exec(word.raw)?.[0].length ?? 0);
   return word.parts.flatMap((part) => {
@@ -574,35 +608,24 @@ function scanWordText(raw, state, flags, powershell) {
       index++;
       continue;
     }
-    if (state.double) {
-      if (char === '"') {
-        state.double = false;
-        index++;
-        continue;
-      }
-      if (!powershell && char === "\\") {
-        const escaped = raw[index + 1] ?? "";
-        text += ['"', "\\", "$"].includes(escaped) ? escaped : `\\${escaped}`;
-        index += 2;
-        continue;
-      }
-      if (char === "$") {
-        const expansion = readExpansion(raw, index, state, flags, powershell);
-        text += expansion.text;
-        index = expansion.next;
-        continue;
-      }
-      text += char;
+    if (state.double && char === '"') {
+      state.double = false;
       index++;
       continue;
     }
-    if (char === "'" || char === '"') {
+    if (state.double && !powershell && char === "\\") {
+      const escaped = raw[index + 1] ?? "";
+      text += ['"', "\\", "$"].includes(escaped) ? escaped : `\\${escaped}`;
+      index += 2;
+      continue;
+    }
+    if (!state.double && (char === "'" || char === '"')) {
       state.single = char === "'";
       state.double = char === '"';
       index++;
       continue;
     }
-    if (!powershell && char === "\\") {
+    if (!state.double && !powershell && char === "\\") {
       const escaped = raw[index + 1] ?? "";
       glob ||= escaped === "*" || escaped === "?";
       text += escaped;
@@ -615,7 +638,7 @@ function scanWordText(raw, state, flags, powershell) {
       index = expansion.next;
       continue;
     }
-    glob ||= char === "*" || char === "?";
+    glob ||= !state.double && (char === "*" || char === "?");
     text += char;
     index++;
   }
@@ -631,11 +654,18 @@ function readExpansion(raw, start, state, flags, powershell) {
     }
     const expansion = raw.slice(start, close + 1);
     collectAssignmentFallback(expansion, state, flags, powershell);
-    return { text: expansion, next: close + 1 };
+    const member = ownsPowerShellMember(raw.slice(start + 2, close), state, powershell) ? import_powershell.POWERSHELL_MEMBER_ACCESS.exec(raw.slice(close + 1))?.[0] ?? "" : "";
+    return {
+      text: member ? `${expansion.slice(0, -1)}${member}}` : expansion,
+      next: close + 1 + member.length
+    };
   }
   const name = char !== undefined && SPECIAL_VARIABLE_NAME.test(char) && !(powershell && char === "_") ? char : (powershell ? POWERSHELL_VARIABLE_NAME : /^\w*/).exec(raw.slice(start + 1))?.[0] ?? "";
-  const member = powershell && !state.double && /^\w/.test(name) ? import_powershell.POWERSHELL_MEMBER_ACCESS.exec(raw.slice(start + 1 + name.length))?.[0] ?? "" : "";
+  const member = ownsPowerShellMember(name, state, powershell) ? import_powershell.POWERSHELL_MEMBER_ACCESS.exec(raw.slice(start + 1 + name.length))?.[0] ?? "" : "";
   return { text: `\${${name}${member}}`, next: start + 1 + name.length + member.length };
+}
+function ownsPowerShellMember(name, state, powershell) {
+  return powershell && !state.double && /^\w+(?::\w+)*$/.test(name) && !import_canonicalization.SUPPORTED_PATH_ENV_NAMES.has(name);
 }
 function collectAssignmentFallback(expansion, state, flags, powershell) {
   const content = expansion.slice(2, -1);
@@ -674,8 +704,8 @@ function operatorEvent(operator) {
 function boundaryOperatorEvent(operator) {
   return Object.freeze({ kind: "operator", operator, boundary: true });
 }
-function wordEvent(text) {
-  return Object.freeze({ kind: "word", text });
+function wordEvent(text, glob = false) {
+  return Object.freeze({ kind: "word", text, glob });
 }
 function getRedirectionRole(operator) {
   if (operator === "<<" || operator === "<<<")
@@ -713,32 +743,46 @@ var WRAPPER_VALUE_OPTIONS = new Map([
   ],
   ["env", new Set(["-u", "-C", "-P", "-S", "--unset", "--chdir", "--split-string"])]
 ]);
-function skipWrapperOptions(wrapper, words) {
-  const word = words[0];
-  if (word === undefined || !word.startsWith("-"))
-    return words;
-  const takesValue = WRAPPER_VALUE_OPTIONS.get(wrapper)?.has(word) ?? false;
-  return skipWrapperOptions(wrapper, words.slice(takesValue ? 2 : 1));
+function wrapperOptionsEnd(wrapper, words, start) {
+  let index = start;
+  while (words[index]?.startsWith("-")) {
+    index += WRAPPER_VALUE_OPTIONS.get(wrapper)?.has(words[index] ?? "") ? 2 : 1;
+  }
+  return index;
 }
-function stripConsumerWrappers(words) {
-  const word = words[0];
+function consumerWrapperEnd(words, start, transparentWrappers) {
+  const word = words[start];
   if (word === undefined)
-    return [];
+    return start;
   if (/^[A-Za-z_][A-Za-z0-9_]*=/.test(word))
-    return stripConsumerWrappers(words.slice(1));
-  if (word === "uv" && words[1] === "run")
-    return stripConsumerWrappers(words.slice(2));
-  if (!HEREDOC_CONSUMER_WRAPPERS.has(word))
-    return [...words];
-  return stripConsumerWrappers(skipWrapperOptions(word, words.slice(1)));
+    return start + 1;
+  if (word === "uv" && words[start + 1] === "run")
+    return start + 2;
+  if (HEREDOC_CONSUMER_WRAPPERS.has(word))
+    return wrapperOptionsEnd(word, words, start + 1);
+  if (!transparentWrappers.includes(import_tokens.getBasename(word)))
+    return start;
+  let child = start + 1;
+  while (EXEC_WRAPPER_OPTION_OR_NUMBER.test(words[child] ?? ""))
+    child++;
+  return child;
 }
-function heredocConsumerWords(view) {
+function stripConsumerWrappers(words, transparentWrappers) {
+  let consumer = 0;
+  let next = consumerWrapperEnd(words, consumer, transparentWrappers);
+  while (next !== consumer) {
+    consumer = next;
+    next = consumerWrapperEnd(words, consumer, transparentWrappers);
+  }
+  return words.slice(consumer);
+}
+function heredocConsumerWords(view, transparentWrappers) {
   const name = import_model.getCalledCommandName(view);
   const called = view.words.findIndex((word) => word.provenance === "literal" && word.text === name);
-  return stripConsumerWrappers(called < 0 ? [] : view.words.slice(called).map((word) => word.text));
+  return stripConsumerWrappers(called < 0 ? [] : view.words.slice(called).map((word) => word.text), transparentWrappers);
 }
-function isCodeInterpreterHeredocConsumer(view) {
-  const name = heredocConsumerWords(view)[0];
+function isCodeInterpreterHeredocConsumer(view, transparentWrappers) {
+  const name = heredocConsumerWords(view, transparentWrappers)[0];
   if (name === undefined)
     return false;
   const command = import_tokens.getBasename(name).toLowerCase();
@@ -753,8 +797,9 @@ function collectDataSinkHeredocSpans(program, transparentWrappers) {
       return [];
     const nestedSpans = node.nested.flatMap((nested) => collectDataSinkHeredocSpans(nested, transparentWrappers));
     const quotedBodies = node.redirections.flatMap((redirection) => redirection.heredoc?.quotedDelimiter ? [redirection.heredoc.bodySpan] : []);
-    if (isCodeInterpreterHeredocConsumer(node))
+    if (isCodeInterpreterHeredocConsumer(node, transparentWrappers)) {
       return [...nestedSpans, ...quotedBodies];
+    }
     const next = program.nodes[index + 1];
     const piped = next?.kind === "connector" && (next.operator === "|" || next.operator === "|&");
     if (piped || !isDataSinkHeredocConsumer(node, transparentWrappers))
@@ -865,7 +910,7 @@ class UnparseableCommandError extends Error {
     super(import_reasons.REASON_STRICT_UNPARSEABLE);
   }
 }
-function createSemanticFacts(invocation, transparentWrappers = []) {
+function createSemanticFacts(invocation, transparentWrappers = [], memberAccess = false) {
   const store = createSemanticFactStore(transparentWrappers);
   const inputCommand = import_tool_input.getCommandFromToolInput(invocation.input);
   const candidates = [];
@@ -893,7 +938,7 @@ function createSemanticFacts(invocation, transparentWrappers = []) {
       usages: [candidate.usage],
       source: candidate.source,
       program,
-      shell: store.getShellSyntax(candidate.source, program)
+      shell: memberAccess && program.status !== "limited" ? readGuardSyntax(candidate.source, program, transparentWrappers, true) : store.getShellSyntax(candidate.source, program)
     });
     return facts;
   }, []);
@@ -1383,8 +1428,14 @@ function createPolicyPathIdentity(toolContext, environment, budget) {
   return { files: new Set([userFile, ...projectFiles]), directoriesAndAncestors };
 }
 function isPolicyFile(target, cwd, identity, environment, budget) {
-  const resolved = import_canonicalization4.normalizeProtectedFileCandidate(target, cwd, environment, budget, (name) => comparePath2(name) === import_paths.POLICY_FILE);
-  return resolved !== null && identity.files.has(comparePath2(resolved));
+  const basenameStart = Math.max(target.lastIndexOf("/"), target.lastIndexOf("\\")) + 1;
+  return [
+    target,
+    .../[*?[]/.test(target.slice(basenameStart)) ? [`${target.slice(0, basenameStart)}${import_paths.POLICY_FILE}`] : []
+  ].some((candidate) => {
+    const resolved = import_canonicalization4.normalizeProtectedFileCandidate(candidate, cwd, environment, budget, (name) => comparePath2(name) === import_paths.POLICY_FILE);
+    return resolved !== null && identity.files.has(comparePath2(resolved));
+  });
 }
 function isPolicyDirectoryOrAncestor(target, cwd, identity, environment, budget) {
   return identity.directoriesAndAncestors.has(comparePath2(import_canonicalization4.normalizeProtectedPathCandidate(target, cwd, environment, budget)));
@@ -3320,9 +3371,11 @@ function isSensitivePath(target, cwd, config, environment, budget) {
     return codingCliRuleId;
   if (PUBLIC_KEY_BASENAMES.has(comparableName))
     return null;
+  const nameBeforeWildcard = /^([^*?]+)[*?]+$/.exec(comparableName)?.[1];
   for (const rule of import_secret.SECRET_BASENAME_RULES) {
-    if (comparableName === rule.basename && isSecretRuleEnabled(rule.id, config))
+    if ((comparableName === rule.basename || nameBeforeWildcard === rule.basename) && isSecretRuleEnabled(rule.id, config)) {
       return rule.id;
+    }
   }
   if (comparableName.startsWith(ENV_PREFIX) && isSecretRuleEnabled(import_secret.SECRET_ENV_VARIANT_RULE.id, config) && isFilenameShapedName()) {
     return import_secret.SECRET_ENV_VARIANT_RULE.id;
@@ -3678,7 +3731,7 @@ var DEFAULT_DEPENDENCIES = {
 };
 var BARE_SHELL_READING_STDIN = /^(?:\S*\/)?(?:ba|da|z|k)?sh(?:\s+-[A-Za-z-]*)*$/;
 var WORKING_DIRECTORY_ARGUMENTS = ["workdir", "cwd", "working_directory"];
-function evaluateGuard(hostInvocation, options) {
+function evaluateGuard(hostInvocation, options, readingAutoRoute = false) {
   const dependencies = { ...DEFAULT_DEPENDENCIES, ...options.dependencies };
   const inputCommand = getInputCommandOrFail(hostInvocation);
   const loadSnapshot = () => callDependency("config-load", inputCommand, () => dependencies.loadPolicySnapshot(options.environment, {
@@ -3771,12 +3824,13 @@ function evaluateGuard(hostInvocation, options) {
   const snapshot = declarationSnapshot ?? loadSnapshot();
   const policy = snapshot.policy;
   const modes = dependencies.getModes(policy, options.environment.env);
+  const readsPowerShellMembers = process.platform === "win32" && modes.effectiveLevel === "standard" && (readingAutoRoute || isCommandInvocation(invocation) && invocation.route.shell === "auto");
   const reported = {
     level: modes.effectiveLevel,
     ...getConfigFallback(snapshot),
     ...promoted
   };
-  const secretTarget = policy.secretProtection.enabled === false ? null : callDependency("secret-protection", command, () => dependencies.findSensitiveTarget(policy.heredocDataWrappers.length === 0 ? facts : createSemanticFacts(invocation, policy.heredocDataWrappers), policy.secretProtection, options.environment, budget, {
+  const secretTarget = policy.secretProtection.enabled === false ? null : callDependency("secret-protection", command, () => dependencies.findSensitiveTarget(policy.heredocDataWrappers.length === 0 && !readsPowerShellMembers && ![inputCommand, command].some((text) => text?.includes("<<")) ? facts : createSemanticFacts(invocation, [...import_transparent_wrappers2.EXEC_WRAPPERS, ...policy.heredocDataWrappers], readsPowerShellMembers), policy.secretProtection, options.environment, budget, {
     strict: isCommandInvocation(invocation) || inputCandidate?.program.dialect === "powershell" ? modes.strict : undefined
   }));
   if (secretTarget) {
@@ -3823,7 +3877,7 @@ function evaluateGuard(hostInvocation, options) {
           loadPolicySnapshot: () => snapshot,
           resolveGitMetadata: () => protectedGitMetadata
         }
-      }),
+      }, true),
       ...promoted
     };
     return {
