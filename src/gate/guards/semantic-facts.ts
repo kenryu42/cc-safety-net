@@ -63,6 +63,7 @@ export class UnparseableCommandError extends Error {
 export function createSemanticFacts(
   invocation: ToolInvocation,
   transparentWrappers: readonly string[] = [],
+  memberAccess = false,
 ): SemanticFacts {
   const store = createSemanticFactStore(transparentWrappers);
   const inputCommand = getCommandFromToolInput(invocation.input);
@@ -99,7 +100,10 @@ export function createSemanticFacts(
       usages: [candidate.usage],
       source: candidate.source,
       program,
-      shell: store.getShellSyntax(candidate.source, program),
+      shell:
+        memberAccess && program.status !== 'limited'
+          ? readGuardSyntax(candidate.source, program, transparentWrappers, true)
+          : store.getShellSyntax(candidate.source, program),
     });
     return facts;
   }, []);

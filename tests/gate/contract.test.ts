@@ -198,3 +198,56 @@ describe('pipeline-only contract through the ported gate', () => {
     }
   }
 });
+
+describe('PowerShell member access on the auto route on Windows', () => {
+  const evaluateCommand = (
+    shell: 'auto' | 'posix',
+    command: string,
+    level: 'standard' | 'strict' = 'standard',
+  ) =>
+    evaluate(
+      invocationFor('Bash', { command }, { kind: 'command', shell }, workspace),
+      policySnapshot({ safety: { level } }),
+    );
+  const keyDenial = (evaluation: GuardEvaluation) =>
+    evaluation.decision.kind === 'deny' ? evaluation.decision.ruleId : 'allow';
+
+  test
+    .skipIf(process.platform !== 'win32')
+    .each([
+      '$records | ForEach-Object { $_.key }',
+      '@{a=1}.GetEnumerator() | ForEach-Object { $o | Add-Member $_.Key $_.Value -Force }',
+      'Join-Path $root $entry.Key',
+      'Join-Path $root ${entry}.Key',
+      'foreach ($entry in $map.GetEnumerator()) { Join-Path $root $entry.Key }',
+    ])('allows %s at standard', (command) => {
+    expect(evaluateCommand('auto', command).decision).toEqual({ kind: 'allow' });
+  });
+
+  test
+    .skipIf(process.platform !== 'win32')
+    .each([
+      'Get-Content "$dir.key"',
+      'Get-Content ./certs/$name.key',
+      'Get-Content server.key',
+      'Get-Content $HOME.key',
+    ])('still denies %s at standard', (command) => {
+    expect(keyDenial(evaluateCommand('auto', command))).toBe('secret.ext-pattern.key');
+  });
+
+  test.skipIf(process.platform !== 'win32')(
+    'still denies a member-shaped key file at strict',
+    () => {
+      expect(keyDenial(evaluateCommand('auto', 'Join-Path $root $entry.Key', 'strict'))).toBe(
+        'secret.ext-pattern.key',
+      );
+    },
+  );
+
+  test.skipIf(process.platform !== 'win32')(
+    'still denies a variable-named key file on the explicit posix route',
+    () => {
+      expect(keyDenial(evaluateCommand('posix', 'cat $domain.key'))).toBe('secret.ext-pattern.key');
+    },
+  );
+});

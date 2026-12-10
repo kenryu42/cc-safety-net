@@ -137,6 +137,7 @@ type ReadContext = {
   readonly depth: number;
   readonly functions: Map<string, CommandProgram>;
   readonly powershell: boolean;
+  readonly memberAccess: boolean;
 };
 
 type QuoteState = { single: boolean; double: boolean };
@@ -147,6 +148,7 @@ export function readGuardSyntax(
   source: string,
   program: CommandProgram,
   transparentWrappers: readonly string[] = [],
+  memberAccess = false,
 ): GuardSyntax {
   const suppressed =
     program.status === 'complete'
@@ -180,6 +182,7 @@ export function readGuardSyntax(
     depth: 0,
     functions: new Map(),
     powershell: program.dialect === 'powershell',
+    memberAccess,
   });
   if (flags.limited) return freezeSyntax('structural-limit', masked, program);
   if (flags.invalid) return freezeSyntax('invalid', masked, program);
@@ -596,6 +599,7 @@ function readText(text: string, context: ReadContext): GuardEvent[] {
     depth: context.depth + 1,
     functions: new Map(),
     powershell: false,
+    memberAccess: context.memberAccess,
   });
   context.flags.limited ||= flags.limited;
   context.flags.expansions = flags.expansions;
@@ -607,7 +611,8 @@ function readWord(word: CommandWord, view: CommandView, context: ReadContext): G
   if (hereString && word.provenance === 'literal') return [wordEvent(word.text)];
   const events: GuardEvent[] = [];
   const state: QuoteState = { single: false, double: hereString !== null };
-  let pending = '';
+  const member = context.memberAccess ? readLeadingMemberAccess(word.parts) : undefined;
+  let pending = member?.text ?? '';
   let glob = false;
   const flush = () => {
     if (pending !== '' || (word.quoted && events.length === 0)) {
@@ -619,7 +624,7 @@ function readWord(word: CommandWord, view: CommandView, context: ReadContext): G
 
   for (const part of hereString
     ? expandableHereStringBodyParts(word, hereString.bodyStart)
-    : word.parts) {
+    : (member?.rest ?? word.parts)) {
     if (part.provenance !== 'command-substitution' && part.provenance !== 'arithmetic') {
       for (const run of scanWordText(part.raw, state, context.flags, context.powershell)) {
         if (typeof run === 'string') {
@@ -697,6 +702,33 @@ function readWord(word: CommandWord, view: CommandView, context: ReadContext): G
   }
   flush();
   return events;
+}
+
+function readLeadingMemberAccess(parts: readonly CommandWordPart[]) {
+  const variable = parts[0];
+  const literal = parts[1];
+  const name =
+    variable?.provenance === 'variable'
+      ? /^\$(?:(\w+)|\{(\w+)\})$/.exec(variable.raw)?.slice(1).find(Boolean)
+      : undefined;
+  const member =
+    name !== undefined &&
+    literal?.provenance === 'literal' &&
+    ownsPowerShellMember(name, { single: false, double: false }, true)
+      ? POWERSHELL_MEMBER_ACCESS.exec(literal.raw)?.[0]
+      : undefined;
+  if (!member || !literal) return undefined;
+  return {
+    text: `\${${name}${member}}`,
+    rest: [
+      {
+        ...literal,
+        raw: literal.raw.slice(member.length),
+        span: { start: literal.span.start + member.length, end: literal.span.end },
+      },
+      ...parts.slice(2),
+    ],
+  };
 }
 
 function expandableHereStringBodyParts(word: CommandWord, bodyStart: number): CommandWordPart[] {
