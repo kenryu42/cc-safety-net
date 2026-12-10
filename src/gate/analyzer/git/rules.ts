@@ -82,12 +82,7 @@ export interface GitRuleMatch extends DestructiveCommandRuleMatch {
 
 export function matchesGitLongOption(token: string, option: string): boolean {
   const optionName = token.split('=', 1)[0] ?? token;
-  return (
-    optionName.length >= 4 &&
-    option.startsWith(optionName) &&
-    optionName.startsWith('--') &&
-    optionName.slice(2).length >= 2
-  );
+  return optionName.length > 2 && option.startsWith(optionName);
 }
 
 export const GIT_RULE_SUBCOMMANDS = new Set([

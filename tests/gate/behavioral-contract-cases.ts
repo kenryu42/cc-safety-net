@@ -1602,6 +1602,36 @@ export function behavioralContractCases(paths: {
       expected: { kind: 'allow' },
     },
     {
+      name: 'blocks a clean forced by a one-letter long-option abbreviation',
+      command: 'git clean --f',
+      options: options({ cwd: paths.cwd }),
+      expected: {
+        kind: 'block',
+        ruleId: 'git.clean-force',
+        intent: 'use_alternative',
+        reasonIncludes: 'removes untracked files permanently',
+        segment: 'git clean --f',
+      },
+    },
+    {
+      name: 'allows a forced clean whose dry run is a one-letter abbreviation',
+      command: 'git clean --f --d',
+      options: options({ cwd: paths.cwd }),
+      expected: { kind: 'allow' },
+    },
+    {
+      name: 'blocks a hard reset spelled as a one-letter long-option abbreviation',
+      command: 'git reset --h',
+      options: options({ cwd: paths.cwd }),
+      expected: {
+        kind: 'block',
+        ruleId: 'git.reset-hard',
+        intent: 'use_alternative',
+        reasonIncludes: 'destroys all uncommitted changes',
+        segment: 'git reset --h',
+      },
+    },
+    {
       name: 'allows find without a destructive action',
       command: 'find . -name x -print',
       options: options({ cwd: paths.cwd }),

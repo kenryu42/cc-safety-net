@@ -151,7 +151,7 @@ describe('git rule dispatch', () => {
     }
   });
 
-  test('a long option matches from four characters, up to its value', () => {
+  test('a long option matches from one letter after the dashes, up to its value', () => {
     const rows: readonly {
       readonly token: string;
       readonly option: string;
@@ -160,13 +160,14 @@ describe('git rule dispatch', () => {
       { token: '--force', option: '--force', matches: true },
       { token: '--for', option: '--force', matches: true },
       { token: '--fo', option: '--force', matches: true },
-      { token: '--f', option: '--force', matches: false },
+      { token: '--f', option: '--force', matches: true },
+      { token: '--', option: '--force', matches: false },
       { token: '--force=x', option: '--force', matches: true },
       { token: '--forceful', option: '--force', matches: false },
       { token: '-f', option: '--force', matches: false },
       { token: 'force', option: '--force', matches: false },
       { token: '--de', option: '--delete', matches: true },
-      { token: '--d', option: '--delete', matches: false },
+      { token: '--d', option: '--delete', matches: true },
       { token: '--discard-changes', option: '--discard-changes', matches: true },
     ];
     for (const row of rows) {
