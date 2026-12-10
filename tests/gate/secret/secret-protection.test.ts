@@ -2360,6 +2360,18 @@ bun test tests/gate/secret/secret-protection.test.ts 2>&1 | grep -E "expect\\(|p
         command: 'cd ~/.aws && cat credentials',
         expected: aws('~/.aws'),
       },
+      {
+        name: 'a wildcard cd operand leaves the tracked directory unchanged',
+        command: 'cd src* && cat private/notes.txt',
+        expected: { target: 'private/notes.txt', ruleId: 'secret.deny-path' },
+        config: { denyPaths: [join(repo, 'private')] },
+      },
+      {
+        name: 'a quoted wildcard cd operand is a literal directory name',
+        command: "cd 'sub?' && cat ../private/notes.txt",
+        expected: { target: '../private/notes.txt', ruleId: 'secret.deny-path' },
+        config: { denyPaths: [join(repo, 'private')] },
+      },
     ]);
   });
 
@@ -2411,6 +2423,12 @@ bun test tests/gate/secret/secret-protection.test.ts 2>&1 | grep -E "expect\\(|p
         expected: { target: 'private/notes.txt', ruleId: 'secret.deny-path' },
         config: { denyPaths: [join(repo, 'private', 'notes.txt')] },
       })),
+      {
+        name: 'a wildcard under a denied directory is a candidate path',
+        command: 'cat private/*.txt',
+        expected: { target: 'private/*.txt', ruleId: 'secret.deny-path' },
+        config: { denyPaths: [join(repo, 'private')] },
+      },
       {
         name: 'a command operand resolves in the env -C directory',
         command: 'env -C .. tee private/notes.txt',
@@ -3909,16 +3927,16 @@ describe('secret protection through tool inputs', () => {
       { command: 'Write-Output $_.Key', expected: null },
       { command: 'Add-Member $x.Key 1', expected: null },
       { command: 'Get-Content $_.Key', expected: null },
+      { command: 'Write-Output ${entry}.Key', expected: null },
+      { command: 'Write-Output ${entry}.Value.Key', expected: null },
+      { command: 'Get-Content ${env:TEMP}.key', expected: null },
+      { command: 'Get-Content ${dir}.key', expected: null },
       {
         command: 'Get-Content "$_.key"',
         expected: { target: '${_}.key', ruleId: 'secret.ext-pattern.key' },
       },
       {
         command: 'Get-Content "$dir.key"',
-        expected: { target: '${dir}.key', ruleId: 'secret.ext-pattern.key' },
-      },
-      {
-        command: 'Get-Content ${dir}.key',
         expected: { target: '${dir}.key', ruleId: 'secret.ext-pattern.key' },
       },
       {
@@ -3931,6 +3949,9 @@ describe('secret protection through tool inputs', () => {
         ['Get-Content certs\\$name.key', 'certs\\${name}.key'],
         ['Get-Content $.key', '${}.key'],
         ['Get-Content $?.key', '${?}.key'],
+        ['Get-Content ./certs/${name}.key', './certs/${name}.key'],
+        ['Get-Content ${dir}\\server.key', '${dir}\\server.key'],
+        ['Get-Content ${?}.key', '${?}.key'],
       ].map(([command = '', target = '']) => ({
         command,
         expected: { target, ruleId: 'secret.ext-pattern.key' },

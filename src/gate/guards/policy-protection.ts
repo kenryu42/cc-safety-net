@@ -299,14 +299,22 @@ function isPolicyFile(
   environment: EnvironmentContext,
   budget: Budget,
 ): boolean {
-  const resolved = normalizeProtectedFileCandidate(
+  const basenameStart = Math.max(target.lastIndexOf('/'), target.lastIndexOf('\\')) + 1;
+  return [
     target,
-    cwd,
-    environment,
-    budget,
-    (name) => comparePath(name) === POLICY_FILE,
-  );
-  return resolved !== null && identity.files.has(comparePath(resolved));
+    ...(/[*?[]/.test(target.slice(basenameStart))
+      ? [`${target.slice(0, basenameStart)}${POLICY_FILE}`]
+      : []),
+  ].some((candidate) => {
+    const resolved = normalizeProtectedFileCandidate(
+      candidate,
+      cwd,
+      environment,
+      budget,
+      (name) => comparePath(name) === POLICY_FILE,
+    );
+    return resolved !== null && identity.files.has(comparePath(resolved));
+  });
 }
 
 function isPolicyDirectoryOrAncestor(

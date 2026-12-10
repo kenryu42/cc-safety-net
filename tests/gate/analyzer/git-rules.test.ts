@@ -151,7 +151,25 @@ describe('git rule dispatch', () => {
     }
   });
 
-  test('a long option matches from four characters, up to its value', () => {
+  test('a one-letter long option adds a denial but never lifts one', () => {
+    const exists = (operand: string) => operand === 'README.md';
+    const rows: readonly { readonly line: string; readonly id: string | undefined }[] = [
+      { line: 'git clean -f -e --d', id: 'git.clean-force' },
+      { line: 'git clean -f --dr', id: undefined },
+      { line: 'git rm -f --pathspec-from-file --d', id: 'git.rm-force' },
+      { line: 'git rm -f --pathspec-from-file --c', id: 'git.rm-force' },
+      { line: 'git rm --f --n notes.txt', id: 'git.rm-force' },
+      { line: 'git rm -f --ca notes.txt', id: undefined },
+      { line: 'git checkout --d README.md', id: 'git.checkout-double-dash' },
+      { line: 'git checkout --t README.md', id: 'git.checkout-double-dash' },
+      { line: 'git checkout --de README.md', id: undefined },
+    ];
+    for (const row of rows) {
+      expect(analyzeGitRule(argvOf(row.line), exists)?.id, row.line).toBe(row.id);
+    }
+  });
+
+  test('a long option matches from one letter after the dashes, up to its value', () => {
     const rows: readonly {
       readonly token: string;
       readonly option: string;
@@ -160,13 +178,14 @@ describe('git rule dispatch', () => {
       { token: '--force', option: '--force', matches: true },
       { token: '--for', option: '--force', matches: true },
       { token: '--fo', option: '--force', matches: true },
-      { token: '--f', option: '--force', matches: false },
+      { token: '--f', option: '--force', matches: true },
+      { token: '--', option: '--force', matches: false },
       { token: '--force=x', option: '--force', matches: true },
       { token: '--forceful', option: '--force', matches: false },
       { token: '-f', option: '--force', matches: false },
       { token: 'force', option: '--force', matches: false },
       { token: '--de', option: '--delete', matches: true },
-      { token: '--d', option: '--delete', matches: false },
+      { token: '--d', option: '--delete', matches: true },
       { token: '--discard-changes', option: '--discard-changes', matches: true },
     ];
     for (const row of rows) {

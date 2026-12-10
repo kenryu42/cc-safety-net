@@ -11,6 +11,7 @@ import { getCommandFromToolInput, ToolInputLimitError } from '@/core/tool-input'
 import type { AnalyzeInput, EnvironmentContext } from '@/gate/analysis';
 import { analyzeCommandWithProgram, analyzeOrCapBreach } from '@/gate/analyzer';
 import { dangerousInTextMatch } from '@/gate/analyzer/dangerous-text';
+import { EXEC_WRAPPERS } from '@/gate/analyzer/transparent-wrappers';
 import { REASON_DYNAMIC_SHELL_SOURCE } from '@/gate/analyzer/reasons';
 import {
   REASON_COMMAND_ANALYSIS_LIMIT,
@@ -114,6 +115,7 @@ const WORKING_DIRECTORY_ARGUMENTS = ['workdir', 'cwd', 'working_directory'];
 export function evaluateGuard(
   hostInvocation: ToolInvocation,
   options: GuardOptions,
+  readingAutoRoute = false,
 ): GuardEvaluation {
   const dependencies = { ...DEFAULT_DEPENDENCIES, ...options.dependencies };
   const inputCommand = getInputCommandOrFail(hostInvocation);
@@ -241,6 +243,10 @@ export function evaluateGuard(
   const policy = snapshot.policy;
   const modes = dependencies.getModes(policy, options.environment.env);
 
+  const readsPowerShellMembers =
+    process.platform === 'win32' &&
+    modes.effectiveLevel === 'standard' &&
+    (readingAutoRoute || (isCommandInvocation(invocation) && invocation.route.shell === 'auto'));
   const reported = {
     level: modes.effectiveLevel,
     ...getConfigFallback(snapshot),
@@ -251,9 +257,15 @@ export function evaluateGuard(
       ? null
       : callDependency('secret-protection', command, () =>
           dependencies.findSensitiveTarget(
-            policy.heredocDataWrappers.length === 0
+            policy.heredocDataWrappers.length === 0 &&
+              !readsPowerShellMembers &&
+              ![inputCommand, command].some((text) => text?.includes('<<'))
               ? facts
-              : createSemanticFacts(invocation, policy.heredocDataWrappers),
+              : createSemanticFacts(
+                  invocation,
+                  [...EXEC_WRAPPERS, ...policy.heredocDataWrappers],
+                  readsPowerShellMembers,
+                ),
             policy.secretProtection,
             options.environment,
             budget,
@@ -330,6 +342,7 @@ export function evaluateGuard(
                   resolveGitMetadata: () => protectedGitMetadata,
                 },
               },
+              true,
             ),
             ...promoted,
           };

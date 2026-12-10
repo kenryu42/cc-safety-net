@@ -14,6 +14,7 @@ import {
 import { analysisWordText } from './command-words';
 import {
   createRecursiveDeleteTargetContext,
+  deleteTargetClassificationOptions,
   deleteTargetWordFacts,
   firstRecursiveDeleteMatch,
   matchRecursiveDeleteClassification,
@@ -82,10 +83,7 @@ export function analyzeRmMatch(
 
     for (const expandedTarget of facts.expandedTargets ?? [target.text]) {
       const nativeTarget = normalizeMsysDrivePath(expandedTarget);
-      const classificationOptions = {
-        targetIsLiteral: facts.expandedTargets !== undefined || facts.targetIsLiteral,
-        tmpdirWordSplittingProtected: facts.tmpdirWordSplittingProtected,
-      };
+      const classificationOptions = deleteTargetClassificationOptions(facts);
       if (
         !recursive &&
         ctx.resolvedCwd &&

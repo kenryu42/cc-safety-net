@@ -82,12 +82,13 @@ export interface GitRuleMatch extends DestructiveCommandRuleMatch {
 
 export function matchesGitLongOption(token: string, option: string): boolean {
   const optionName = token.split('=', 1)[0] ?? token;
-  return (
-    optionName.length >= 4 &&
-    option.startsWith(optionName) &&
-    optionName.startsWith('--') &&
-    optionName.slice(2).length >= 2
-  );
+  return optionName.length > 2 && option.startsWith(optionName);
+}
+
+const ONE_LETTER_LONG_OPTION = /^--[^=](?:=|$)/;
+
+function matchesExemptingGitLongOption(token: string, option: string): boolean {
+  return !ONE_LETTER_LONG_OPTION.test(token) && matchesGitLongOption(token, option);
 }
 
 export const GIT_RULE_SUBCOMMANDS = new Set([
@@ -204,7 +205,9 @@ function analyzeGitCheckout(
     shortOpts.has('-d') ||
     shortOpts.has('-t') ||
     tokens.some(
-      (token) => matchesGitLongOption(token, '--detach') || matchesGitLongOption(token, '--track'),
+      (token) =>
+        matchesExemptingGitLongOption(token, '--detach') ||
+        matchesExemptingGitLongOption(token, '--track'),
     )
   ) {
     return null;
@@ -444,7 +447,7 @@ function resetHasRef(tokens: readonly string[]): boolean {
 
 function analyzeGitClean(tokens: readonly string[]): DestructiveCommandRuleMatch | null {
   for (const token of tokens) {
-    if (token === '-n' || matchesGitLongOption(token, '--dry-run')) {
+    if (token === '-n' || matchesExemptingGitLongOption(token, '--dry-run')) {
       return null;
     }
   }
@@ -463,7 +466,7 @@ function analyzeGitRm(tokens: readonly string[]): DestructiveCommandRuleMatch | 
   let hasDryRun = false;
 
   for (const token of splitAtDoubleDash(tokens).before) {
-    if (matchesGitLongOption(token, '--no-force')) {
+    if (matchesExemptingGitLongOption(token, '--no-force')) {
       hasForce = false;
       continue;
     }
@@ -475,7 +478,7 @@ function analyzeGitRm(tokens: readonly string[]): DestructiveCommandRuleMatch | 
       hasCached = false;
       continue;
     }
-    if (matchesGitLongOption(token, '--cached')) {
+    if (matchesExemptingGitLongOption(token, '--cached')) {
       hasCached = true;
       continue;
     }
@@ -483,7 +486,7 @@ function analyzeGitRm(tokens: readonly string[]): DestructiveCommandRuleMatch | 
       hasDryRun = false;
       continue;
     }
-    if (matchesGitLongOption(token, '--dry-run')) {
+    if (matchesExemptingGitLongOption(token, '--dry-run')) {
       hasDryRun = true;
       continue;
     }

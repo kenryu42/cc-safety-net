@@ -150,6 +150,18 @@ export function behavioralContractCases(paths: {
     intent: 'scope_down',
     reasonIncludes: 'rsync --delete permanently removes',
   };
+  const homeSubpathRemovalBlock: BehavioralContractCase['expected'] = {
+    kind: 'block',
+    ruleId: 'rm.recursive-force-outside-cwd',
+    intent: 'scope_down',
+    reasonIncludes: 'outside cwd is blocked',
+  };
+  const findDeleteBlock: BehavioralContractCase['expected'] = {
+    kind: 'block',
+    ruleId: 'find.delete',
+    intent: 'scope_down',
+    reasonIncludes: 'Use -print first',
+  };
   const everydayCommands = [
     'git status',
     'git add -A',
@@ -1116,6 +1128,47 @@ export function behavioralContractCases(paths: {
       ],
       { cwd: paths.cwd },
     ),
+    ...atStandardAndStrict(
+      [
+        [
+          'blocks recursive removal of a home path quoted after the tilde',
+          'rm -rf ~/Documents/"old notes"',
+          homeSubpathRemovalBlock,
+        ],
+        [
+          'blocks recursive removal of a home path escaped after the tilde',
+          'rm -rf ~/Documents/old\\ notes',
+          homeSubpathRemovalBlock,
+        ],
+        [
+          'blocks recursive removal of a brace-expanded home path',
+          'rm -rf ~/.cache/{pip,npm}',
+          homeSubpathRemovalBlock,
+        ],
+        [
+          'blocks find delete of a home path quoted after the tilde',
+          'find ~/Documents/"old notes" -delete',
+          findDeleteBlock,
+        ],
+        [
+          'blocks rsync delete onto a home path quoted after the tilde',
+          'rsync -a --delete src/ ~/"Backup dir"/',
+          rsyncDeleteBlock,
+        ],
+        [
+          'allows recursive removal of a workspace directory literally named with a quoted tilde',
+          "rm -rf '~'/sub",
+          { kind: 'allow' },
+        ],
+      ],
+      { cwd: paths.cwd },
+    ),
+    {
+      name: 'blocks recursive removal of a quoted home path with a bracket under paranoid rm only',
+      command: 'rm -rf ~/Documents/"Report [final]"',
+      options: options({ cwd: paths.cwd, paranoidRm: true }),
+      expected: homeSubpathRemovalBlock,
+    },
     {
       name: 'blocks rsync delete between workspace directories under paranoid rm',
       command: 'rsync -a --delete ./build/ ./out/',
@@ -1549,6 +1602,60 @@ export function behavioralContractCases(paths: {
       expected: { kind: 'allow' },
     },
     {
+      name: 'blocks a clean forced by a one-letter long-option abbreviation',
+      command: 'git clean --f',
+      options: options({ cwd: paths.cwd }),
+      expected: {
+        kind: 'block',
+        ruleId: 'git.clean-force',
+        intent: 'use_alternative',
+        reasonIncludes: 'removes untracked files permanently',
+        segment: 'git clean --f',
+      },
+    },
+    {
+      name: 'allows a forced clean whose dry run is abbreviated to two letters',
+      command: 'git clean --f --dr',
+      options: options({ cwd: paths.cwd }),
+      expected: { kind: 'allow' },
+    },
+    {
+      name: 'blocks a forced Git removal whose pathspec file is a one-letter long option',
+      command: 'git rm -f --pathspec-from-file --d',
+      options: options({ cwd: paths.cwd }),
+      expected: {
+        kind: 'block',
+        ruleId: 'git.rm-force',
+        intent: 'use_alternative',
+        reasonIncludes: 'removes tracked files from the working tree',
+        segment: 'git rm -f --pathspec-from-file --d',
+      },
+    },
+    {
+      name: 'blocks a forced clean whose exclude pattern is a one-letter long option',
+      command: 'git clean -f -e --d',
+      options: options({ cwd: paths.cwd }),
+      expected: {
+        kind: 'block',
+        ruleId: 'git.clean-force',
+        intent: 'use_alternative',
+        reasonIncludes: 'removes untracked files permanently',
+        segment: 'git clean -f -e --d',
+      },
+    },
+    {
+      name: 'blocks a hard reset spelled as a one-letter long-option abbreviation',
+      command: 'git reset --h',
+      options: options({ cwd: paths.cwd }),
+      expected: {
+        kind: 'block',
+        ruleId: 'git.reset-hard',
+        intent: 'use_alternative',
+        reasonIncludes: 'destroys all uncommitted changes',
+        segment: 'git reset --h',
+      },
+    },
+    {
       name: 'allows find without a destructive action',
       command: 'find . -name x -print',
       options: options({ cwd: paths.cwd }),
@@ -1944,6 +2051,36 @@ export function behavioralContractCases(paths: {
         reasonIncludes: 'sensitive path',
       },
     },
+    {
+      name: 'reads a quoted heredoc to python3 - behind a declared wrapper with an option as code',
+      command: "heavy -b python3 - <<'PY'\nx = zone.key\nPY",
+      options: options({ cwd: paths.cwd, policy: { transparent_wrappers: ['heavy'] } }),
+      expected: { kind: 'allow' },
+    },
+    {
+      name: 'scans a quoted heredoc to python3 - behind an undeclared wrapper as shell',
+      command: "heavy -b python3 - <<'PY'\nx = zone.key\nPY",
+      options: options({ cwd: paths.cwd }),
+      expected: {
+        kind: 'block',
+        ruleId: 'secret.ext-pattern.key',
+        intent: 'hard_stop',
+        reasonIncludes: 'sensitive path',
+      },
+    },
+    ...["nohup sh <<'EOF'\ncat .env\nEOF", "timeout 30 sh <<'EOF'\ncat .env\nEOF"].map(
+      (command) => ({
+        name: `blocks a secret read in a quoted heredoc to a wrapped shell: ${command}`,
+        command,
+        options: options({ cwd: paths.cwd }),
+        expected: {
+          kind: 'block' as const,
+          ruleId: 'secret.basename.env',
+          intent: 'hard_stop' as const,
+          reasonIncludes: 'sensitive path',
+        },
+      }),
+    ),
     ...atStandardAndStrict(
       [
         'cd compose && docker compose config',

@@ -32,6 +32,7 @@ beforeAll(() => {
     'work/.cc-safety-net/policy.json': '{}',
     'work/src': null,
     'work/alias': { symlink: join(home, '.cc-safety-net') },
+    'work/policy[old].json': { symlink: userPolicy },
     other: null,
   });
   process.env.CC_SAFETY_NET_HOME = safetyHome;
@@ -91,6 +92,7 @@ describe('policy config protection through the shell', () => {
       { command: `find ${sh(safetyHome)} -delete`, blocked: true },
       { command: `P=${sh(userPolicy)}; cp /dev/null "$P"`, blocked: true },
       { command: `truncate -s 0 ${sh(join(workspace, 'alias', 'policy.json'))}`, blocked: true },
+      { command: `rm "${sh(join(workspace, 'policy[old].json'))}"`, blocked: true },
       { command: `sed s/a/b/ ${sh(userPolicy)}`, blocked: false },
       { command: `jq . ${sh(userPolicy)}`, blocked: false },
       { command: `echo {} >> ${sh(userPolicy)}`, blocked: true },
@@ -110,6 +112,14 @@ describe('policy config protection through the shell', () => {
       { command: `truncate -s 0 ${tildePolicy}`, blocked: true },
       { command: `P=${sh(safetyHome)}; rm -rf "$P"`, blocked: true },
       { command: `cd ${sh(home)} && rm -rf .cc-safety-net`, blocked: true },
+      {
+        command: `cd ${sh(home)} && cd src* && echo x > .cc-safety-net/policy.json`,
+        blocked: true,
+      },
+      {
+        command: `cd ${sh(home)} && cd 'sub?' && echo '{}' > ../.cc-safety-net/policy.json`,
+        blocked: true,
+      },
       { command: 'cd /nowhere-at-all && cp /dev/null .cc-safety-net/policy.json', blocked: false },
       { command: `( rm -rf ${sh(safetyHome)} )`, blocked: true },
       { command: `(cd ${sh(join(root, 'other'))}) && rm -rf .cc-safety-net`, blocked: true },
@@ -122,13 +132,25 @@ describe('policy config protection through the shell', () => {
     expectBlocked(rows);
   });
 
+  test('a word of eight times the length costs under 24 times the time', () => {
+    const fastest = (length: number) =>
+      Math.min(
+        ...[0, 1].map(() => {
+          const started = performance.now();
+          expectBlocked([{ command: `echo ${'a'.repeat(length)}`, blocked: false }]);
+          return performance.now() - started;
+        }),
+      );
+    expect(fastest(40_000) / fastest(5_000)).toBeLessThan(24);
+  });
+
   test('a command that only mentions the policy path, or cannot be read, writes nothing', () => {
     const rows: readonly { readonly command: string; readonly blocked: boolean }[] = [
       {
         command: `/opt/reviewer --prompt 'Only ${sh(userPolicy)} is protected by policy.'`,
         blocked: false,
       },
-      { command: `rm "${sh(safetyHome)}/polic?.json"`, blocked: false },
+      { command: `rm "${sh(safetyHome)}/polic?.json"`, blocked: true },
       { command: `cp /tmp/policy.json ${sh(safetyHome)}`, blocked: false },
       { command: 'rm -rf / ${', blocked: false },
       { command: `cat <<'EOF'\nit is about ${sh(userPolicy)}\nEOF`, blocked: false },
@@ -180,6 +202,12 @@ describe('policy config protection through tool inputs', () => {
         input: { path: join(workspace, 'alias', 'policy.json') },
         route: { kind: 'path' },
         target: join(workspace, 'alias', 'policy.json'),
+      },
+      {
+        toolName: 'Edit',
+        input: { file_path: join(workspace, 'policy[old].json') },
+        route: { kind: 'path' },
+        target: join(workspace, 'policy[old].json'),
       },
       {
         toolName: 'Read',

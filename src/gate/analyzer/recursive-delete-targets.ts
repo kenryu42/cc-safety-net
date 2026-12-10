@@ -67,6 +67,7 @@ export interface RecursiveDeleteTargetContext {
 
 export interface RecursiveDeleteTargetClassificationOptions {
   targetIsLiteral?: boolean;
+  tildeExpands?: boolean;
   tmpdirWordSplittingProtected?: boolean;
   skipHomeCwd?: boolean;
   skipCwdSelf?: boolean;
@@ -167,7 +168,18 @@ export interface DeleteTargetWordFacts {
 
   readonly unsafeBraceExpansion: boolean;
   readonly targetIsLiteral: boolean;
+  readonly tildeExpands: boolean;
   readonly tmpdirWordSplittingProtected: boolean;
+}
+
+export function deleteTargetClassificationOptions(
+  facts: DeleteTargetWordFacts,
+): RecursiveDeleteTargetClassificationOptions {
+  return {
+    targetIsLiteral: facts.expandedTargets !== undefined || facts.targetIsLiteral,
+    tildeExpands: facts.tildeExpands,
+    tmpdirWordSplittingProtected: facts.tmpdirWordSplittingProtected,
+  };
 }
 
 export function deleteTargetWordFacts(word: CommandWord): DeleteTargetWordFacts {
@@ -184,6 +196,7 @@ export function deleteTargetWordFacts(word: CommandWord): DeleteTargetWordFacts 
       expansion === undefined &&
       word.provenance === 'literal' &&
       (word.quoted || word.raw !== word.text),
+    tildeExpands: /^~(?:\/|$)/.test(word.raw),
     tmpdirWordSplittingProtected: isTmpdirExpansionWordSplittingProtected(word),
   };
 }
@@ -251,6 +264,8 @@ export function classifyRecursiveDeleteTarget(
   options: RecursiveDeleteTargetClassificationOptions = {},
 ): RecursiveDeleteTargetClassification {
   const targetIsLiteral = options.targetIsLiteral ?? false;
+  const tildeIsLiteral =
+    targetIsLiteral && (!options.tildeExpands || isAllowedPathTarget(target, ctx, false));
   if (
     !targetIsLiteral &&
     ctx.tmpdirWordSplittingUnsafe &&
@@ -265,7 +280,7 @@ export function classifyRecursiveDeleteTarget(
     return { kind: 'outside_anchored_cwd' };
   }
 
-  if (isDangerousRootOrHomeTarget(target, targetIsLiteral)) {
+  if (isDangerousRootOrHomeTarget(target, tildeIsLiteral)) {
     return { kind: 'root_or_home_target' };
   }
 
@@ -312,7 +327,7 @@ export function classifyRecursiveDeleteTarget(
       : { kind: 'dynamic_target' };
   }
 
-  if (isAllowedPathTarget(target, ctx, targetIsLiteral)) {
+  if (isAllowedPathTarget(target, ctx, tildeIsLiteral)) {
     return { kind: 'temp_target' };
   }
 
@@ -348,7 +363,7 @@ export function classifyRecursiveDeleteTarget(
         anchoredCwd,
         ctx.resolvedCwd ?? anchoredCwd,
         dynamic,
-        targetIsLiteral,
+        tildeIsLiteral,
         ctx.environment.paths,
         ctx.budget,
       )
@@ -845,10 +860,7 @@ export function hasOnlyScopedDeleteTargets(
     return (facts.expandedTargets ?? [analysisWordText(target)]).every((expandedTarget) => {
       const trackedCwd = /^\.\/*$/.test(expandedTarget) ? cwdOutsideWorkspace : undefined;
       const startingPoint = trackedCwd ?? expandedTarget;
-      const classificationOptions = {
-        targetIsLiteral: facts.expandedTargets !== undefined || facts.targetIsLiteral,
-        tmpdirWordSplittingProtected: facts.tmpdirWordSplittingProtected,
-      };
+      const classificationOptions = deleteTargetClassificationOptions(facts);
       if (
         !destructiveCommandRuleIsEnabled(
           context.policy,
