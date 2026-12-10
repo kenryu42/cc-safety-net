@@ -579,22 +579,20 @@ describe('a wrapper only the project declares, in front of a quoted heredoc sink
     'wrapper-home/.cc-safety-net/rules/rule.json': rules(['mine']),
     'wrapper-repo/.cc-safety-net/rules/rule.json': rules(['heavy']),
   });
-  const verdict = (wrapper: string, env: Record<string, string>) => {
-    const decision = portedEvaluateGuard(
-      bash(
-        `${wrapper} git commit -F - <<'MSG'\nVerified: bun --env-file=.env.test test\nMSG`,
-        repo,
-      ),
-      {
-        environment: createTestEnvironment({
-          env: new Map(Object.entries(env)),
-          home,
-          paths: environment.paths,
-        }),
-        policyOptions: { userConfigDir: join(home, '.cc-safety-net', 'rules') },
-        dependencies: { resolveGitMetadata: () => null },
-      },
-    ).decision;
+  const verdict = (
+    wrapper: string,
+    env: Record<string, string>,
+    consumer = "git commit -F - <<'MSG'\nVerified: bun --env-file=.env.test test\nMSG",
+  ) => {
+    const decision = portedEvaluateGuard(bash(`${wrapper} ${consumer}`, repo), {
+      environment: createTestEnvironment({
+        env: new Map(Object.entries(env)),
+        home,
+        paths: environment.paths,
+      }),
+      policyOptions: { userConfigDir: join(home, '.cc-safety-net', 'rules') },
+      dependencies: { resolveGitMetadata: () => null },
+    }).decision;
     return decision.kind === 'deny' ? decision.ruleId : 'allow';
   };
   const tightenOnly = { CC_SAFETY_NET_PROJECT_TIGHTEN_ONLY: '1' };
@@ -609,5 +607,15 @@ describe('a wrapper only the project declares, in front of a quoted heredoc sink
 
   test('a wrapper the user declares still makes the body data under tighten-only', () => {
     expect(verdict('mine', tightenOnly)).toBe('allow');
+  });
+
+  const pythonHeredoc = "python3 - <<'PY'\nx = zone.key\nPY";
+
+  test('reads an interpreter heredoc behind it as code without tighten-only', () => {
+    expect(verdict('heavy', {}, pythonHeredoc)).toBe('allow');
+  });
+
+  test('keeps an interpreter heredoc behind it scanned as shell under tighten-only', () => {
+    expect(verdict('heavy', tightenOnly, pythonHeredoc)).toBe('secret.ext-pattern.key');
   });
 });

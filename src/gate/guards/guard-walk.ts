@@ -86,6 +86,7 @@ type GuardEvent =
   | { readonly kind: 'scope'; readonly edge: 'enter' | 'exit' };
 
 const HEREDOC_CONSUMER_WRAPPERS = new Set(['env', 'sudo', 'command', 'builtin']);
+const EXEC_WRAPPER_OPTION_OR_NUMBER = /^(?:-.*|\d+(?:\.\d+)?[smhd]?)$/;
 
 const LEGACY_BOUNDARIES = new Set(['&&', '||', '|&', '|', '&', ';']);
 const LEGACY_SEGMENT_REDIRECTS = new Set(['<<', '<<<', '>|']);
@@ -138,6 +139,7 @@ type ReadContext = {
   readonly functions: Map<string, CommandProgram>;
   readonly powershell: boolean;
   readonly memberAccess: boolean;
+  readonly transparentWrappers: readonly string[];
 };
 
 type QuoteState = { single: boolean; double: boolean };
@@ -183,6 +185,7 @@ export function readGuardSyntax(
     functions: new Map(),
     powershell: program.dialect === 'powershell',
     memberAccess,
+    transparentWrappers,
   });
   if (flags.limited) return freezeSyntax('structural-limit', masked, program);
   if (flags.invalid) return freezeSyntax('invalid', masked, program);
@@ -517,7 +520,10 @@ function readRedirection(
         : ('immediate' as const),
       ...(target === undefined ? {} : { target }),
       ...(redirection.heredoc && context.suppressed.has(redirection.heredoc.bodySpan)
-        ? { body: redirection.heredoc.body, consumer: heredocConsumerWords(view) }
+        ? {
+            body: redirection.heredoc.body,
+            consumer: heredocConsumerWords(view, context.transparentWrappers),
+          }
         : {}),
     }),
     ...(target === undefined ? targetEvents : targetEvents.slice(1)),
@@ -600,6 +606,7 @@ function readText(text: string, context: ReadContext): GuardEvent[] {
     functions: new Map(),
     powershell: false,
     memberAccess: false,
+    transparentWrappers: context.transparentWrappers,
   });
   context.flags.limited ||= flags.limited;
   context.flags.expansions = flags.expansions;
@@ -953,25 +960,45 @@ function skipWrapperOptions(wrapper: string, words: readonly string[]): readonly
   return skipWrapperOptions(wrapper, words.slice(takesValue ? 2 : 1));
 }
 
-function stripConsumerWrappers(words: readonly string[]): string[] {
+function stripConsumerWrappers(
+  words: readonly string[],
+  transparentWrappers: readonly string[],
+): string[] {
   const word = words[0];
   if (word === undefined) return [];
-  if (/^[A-Za-z_][A-Za-z0-9_]*=/.test(word)) return stripConsumerWrappers(words.slice(1));
-  if (word === 'uv' && words[1] === 'run') return stripConsumerWrappers(words.slice(2));
-  if (!HEREDOC_CONSUMER_WRAPPERS.has(word)) return [...words];
-  return stripConsumerWrappers(skipWrapperOptions(word, words.slice(1)));
+  if (/^[A-Za-z_][A-Za-z0-9_]*=/.test(word)) {
+    return stripConsumerWrappers(words.slice(1), transparentWrappers);
+  }
+  if (word === 'uv' && words[1] === 'run') {
+    return stripConsumerWrappers(words.slice(2), transparentWrappers);
+  }
+  const wrapper = getBasename(word);
+  if (HEREDOC_CONSUMER_WRAPPERS.has(wrapper)) {
+    return stripConsumerWrappers(skipWrapperOptions(wrapper, words.slice(1)), transparentWrappers);
+  }
+  if (!isExecWrapper(wrapper) && !transparentWrappers.includes(wrapper)) return [...words];
+  const child = words.findIndex(
+    (operand, index) => index > 0 && !EXEC_WRAPPER_OPTION_OR_NUMBER.test(operand),
+  );
+  return child < 0 ? [] : stripConsumerWrappers(words.slice(child), transparentWrappers);
 }
 
-function heredocConsumerWords(view: CommandView): string[] {
+function heredocConsumerWords(view: CommandView, transparentWrappers: readonly string[]): string[] {
   const name = getCalledCommandName(view);
   const called = view.words.findIndex(
     (word) => word.provenance === 'literal' && word.text === name,
   );
-  return stripConsumerWrappers(called < 0 ? [] : view.words.slice(called).map((word) => word.text));
+  return stripConsumerWrappers(
+    called < 0 ? [] : view.words.slice(called).map((word) => word.text),
+    transparentWrappers,
+  );
 }
 
-function isCodeInterpreterHeredocConsumer(view: CommandView): boolean {
-  const name = heredocConsumerWords(view)[0];
+function isCodeInterpreterHeredocConsumer(
+  view: CommandView,
+  transparentWrappers: readonly string[],
+): boolean {
+  const name = heredocConsumerWords(view, transparentWrappers)[0];
   if (name === undefined) return false;
   const command = getBasename(name).toLowerCase();
   return isCodeInterpreter(command) && !SHELL_STDIN_INTERPRETERS.has(command);
@@ -992,7 +1019,9 @@ function collectDataSinkHeredocSpans(
     const quotedBodies = node.redirections.flatMap((redirection) =>
       redirection.heredoc?.quotedDelimiter ? [redirection.heredoc.bodySpan] : [],
     );
-    if (isCodeInterpreterHeredocConsumer(node)) return [...nestedSpans, ...quotedBodies];
+    if (isCodeInterpreterHeredocConsumer(node, transparentWrappers)) {
+      return [...nestedSpans, ...quotedBodies];
+    }
     const next = program.nodes[index + 1];
     const piped = next?.kind === 'connector' && (next.operator === '|' || next.operator === '|&');
     if (piped || !isDataSinkHeredocConsumer(node, transparentWrappers)) return nestedSpans;

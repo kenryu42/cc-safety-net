@@ -2051,6 +2051,36 @@ export function behavioralContractCases(paths: {
         reasonIncludes: 'sensitive path',
       },
     },
+    {
+      name: 'reads a quoted heredoc to python3 - behind a declared wrapper with an option as code',
+      command: "heavy -b python3 - <<'PY'\nx = zone.key\nPY",
+      options: options({ cwd: paths.cwd, policy: { transparent_wrappers: ['heavy'] } }),
+      expected: { kind: 'allow' },
+    },
+    {
+      name: 'scans a quoted heredoc to python3 - behind an undeclared wrapper as shell',
+      command: "heavy -b python3 - <<'PY'\nx = zone.key\nPY",
+      options: options({ cwd: paths.cwd }),
+      expected: {
+        kind: 'block',
+        ruleId: 'secret.ext-pattern.key',
+        intent: 'hard_stop',
+        reasonIncludes: 'sensitive path',
+      },
+    },
+    ...["nohup sh <<'EOF'\ncat .env\nEOF", "timeout 30 sh <<'EOF'\ncat .env\nEOF"].map(
+      (command) => ({
+        name: `blocks a secret read in a quoted heredoc to a wrapped shell: ${command}`,
+        command,
+        options: options({ cwd: paths.cwd }),
+        expected: {
+          kind: 'block' as const,
+          ruleId: 'secret.basename.env',
+          intent: 'hard_stop' as const,
+          reasonIncludes: 'sensitive path',
+        },
+      }),
+    ),
     ...atStandardAndStrict(
       [
         'cd compose && docker compose config',
