@@ -151,6 +151,24 @@ describe('git rule dispatch', () => {
     }
   });
 
+  test('a one-letter long option adds a denial but never lifts one', () => {
+    const exists = (operand: string) => operand === 'README.md';
+    const rows: readonly { readonly line: string; readonly id: string | undefined }[] = [
+      { line: 'git clean -f -e --d', id: 'git.clean-force' },
+      { line: 'git clean -f --dr', id: undefined },
+      { line: 'git rm -f --pathspec-from-file --d', id: 'git.rm-force' },
+      { line: 'git rm -f --pathspec-from-file --c', id: 'git.rm-force' },
+      { line: 'git rm --f --n notes.txt', id: 'git.rm-force' },
+      { line: 'git rm -f --ca notes.txt', id: undefined },
+      { line: 'git checkout --d README.md', id: 'git.checkout-double-dash' },
+      { line: 'git checkout --t README.md', id: 'git.checkout-double-dash' },
+      { line: 'git checkout --de README.md', id: undefined },
+    ];
+    for (const row of rows) {
+      expect(analyzeGitRule(argvOf(row.line), exists)?.id, row.line).toBe(row.id);
+    }
+  });
+
   test('a long option matches from one letter after the dashes, up to its value', () => {
     const rows: readonly {
       readonly token: string;

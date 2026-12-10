@@ -1620,6 +1620,18 @@ export function behavioralContractCases(paths: {
       expected: { kind: 'allow' },
     },
     {
+      name: 'blocks a forced Git removal whose pathspec file is a one-letter long option',
+      command: 'git rm -f --pathspec-from-file --d',
+      options: options({ cwd: paths.cwd }),
+      expected: {
+        kind: 'block',
+        ruleId: 'git.rm-force',
+        intent: 'use_alternative',
+        reasonIncludes: 'removes tracked files from the working tree',
+        segment: 'git rm -f --pathspec-from-file --d',
+      },
+    },
+    {
       name: 'blocks a forced clean whose exclude pattern is a one-letter long option',
       command: 'git clean -f -e --d',
       options: options({ cwd: paths.cwd }),
