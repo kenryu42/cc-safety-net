@@ -201,7 +201,8 @@ __export(exports_core, {
   typed: () => typed,
   validateRulebook: () => validateRulebook,
   validateRulebookContent: () => validateRulebookContent,
-  validateUserPolicy: () => validateUserPolicy
+  validateUserPolicy: () => validateUserPolicy,
+  withMemoizedRealpath: () => withMemoizedRealpath
 });
 module.exports = __toCommonJS(exports_core);
 
@@ -3687,6 +3688,16 @@ function createProcessEnvironment() {
     darwinUserTempDir: () => memoized(darwinUserTempDir, "", readDarwinUserTempDir),
     paths: processPathResolver
   });
+}
+function withMemoizedRealpath(environment) {
+  const resolved = new Map;
+  return {
+    ...environment,
+    paths: {
+      ...environment.paths,
+      realpath: (path) => memoized(resolved, path, () => environment.paths.realpath(path))
+    }
+  };
 }
 function readDarwinUserTempDir() {
   if (process.platform !== "darwin")

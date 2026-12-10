@@ -94,6 +94,7 @@ module.exports = __toCommonJS(exports_gate);
 // src/gate/pipeline.ts
 var import_budget2 = require("./core.js");
 var import_denial2 = require("./core.js");
+var import_environment = require("./core.js");
 var import_env = require("./core.js");
 var import_snapshot = require("./core.js");
 var import_tool_input5 = require("./core.js");
@@ -3731,7 +3732,11 @@ var DEFAULT_DEPENDENCIES = {
 };
 var BARE_SHELL_READING_STDIN = /^(?:\S*\/)?(?:ba|da|z|k)?sh(?:\s+-[A-Za-z-]*)*$/;
 var WORKING_DIRECTORY_ARGUMENTS = ["workdir", "cwd", "working_directory"];
-function evaluateGuard(hostInvocation, options, readingAutoRoute = false) {
+function evaluateGuard(hostInvocation, guardOptions, readingAutoRoute = false) {
+  const options = {
+    ...guardOptions,
+    environment: import_environment.withMemoizedRealpath(guardOptions.environment)
+  };
   const dependencies = { ...DEFAULT_DEPENDENCIES, ...options.dependencies };
   const inputCommand = getInputCommandOrFail(hostInvocation);
   const loadSnapshot = () => callDependency("config-load", inputCommand, () => dependencies.loadPolicySnapshot(options.environment, {
