@@ -290,7 +290,7 @@ function rmdirQuietly(dir) {
 }
 
 // src/audit/writer.ts
-var AUDIT_LOG_VERSION = "2.9.4";
+var AUDIT_LOG_VERSION = "2.9.5";
 var COMMAND_MAX_LENGTH = 1e4;
 var SEGMENT_MAX_LENGTH = 2000;
 var TOOL_NAME_MAX_LENGTH = 256;
@@ -734,7 +734,7 @@ async function runAntigravityCliHook(parsedInput) {
   }, parsedInput);
 }
 function resolveAntigravityContext(input, toolInput, toolName, outputDeny, environment) {
-  const workspacePaths = requestedWorkspacePaths(input);
+  const workspacePaths = requestedWorkspacePaths(input, environment.home);
   if (!workspacePaths[0]) {
     import_intake2.outputFailedClosed(outputDeny, toolInput, toolName);
     return null;
@@ -814,10 +814,14 @@ function resolveAntigravityTargetRoot(toolInput, toolName, configRoots, paths) {
 function mostSpecificContainingRoot(path, roots) {
   return roots.filter((root) => import_intake2.isSameOrInsidePath(path, root)).reduce((best, root) => root.length > best.length ? root : best, "") || null;
 }
-function requestedWorkspacePaths(input) {
+function requestedWorkspacePaths(input, home) {
   if (input.workspacePaths === undefined)
     return [process.cwd()];
-  return Array.isArray(input.workspacePaths) ? input.workspacePaths.filter((path) => typeof path === "string" && path.trim() !== "") : [];
+  if (!Array.isArray(input.workspacePaths))
+    return [];
+  if (input.workspacePaths.length === 0)
+    return [home];
+  return input.workspacePaths.filter((path) => typeof path === "string" && path.trim() !== "");
 }
 function inputSentToTask(args, toolName) {
   if (toolName !== ANTIGRAVITY_TASK_TOOL || args?.Action !== "send_input")

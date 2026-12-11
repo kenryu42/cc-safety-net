@@ -1,6 +1,6 @@
 {
   "name": "cc-safety-net",
-  "version": "2.9.4",
+  "version": "2.9.5",
   "description": "Block destructive commands and secret access",
   "logo": "assets/logo.svg"
 }
