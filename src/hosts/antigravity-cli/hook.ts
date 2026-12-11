@@ -99,7 +99,7 @@ function resolveAntigravityContext(
   outputDeny: AntigravityDenyOutput,
   environment: Environment,
 ): ToolCallContext | null {
-  const workspacePaths = requestedWorkspacePaths(input);
+  const workspacePaths = requestedWorkspacePaths(input, environment.home);
   if (!workspacePaths[0]) {
     outputFailedClosed(outputDeny, toolInput, toolName);
     return null;
@@ -202,11 +202,11 @@ function mostSpecificContainingRoot(path: string, roots: readonly string[]): str
   );
 }
 
-function requestedWorkspacePaths(input: AntigravityCliHookInput): string[] {
+function requestedWorkspacePaths(input: AntigravityCliHookInput, home: string): string[] {
   if (input.workspacePaths === undefined) return [process.cwd()];
-  return Array.isArray(input.workspacePaths)
-    ? input.workspacePaths.filter((path) => typeof path === 'string' && path.trim() !== '')
-    : [];
+  if (!Array.isArray(input.workspacePaths)) return [];
+  if (input.workspacePaths.length === 0) return [home];
+  return input.workspacePaths.filter((path) => typeof path === 'string' && path.trim() !== '');
 }
 
 function inputSentToTask(

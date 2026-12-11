@@ -306,7 +306,19 @@ const OUTCOMES: Readonly<Record<string, HookOutcome>> = {
     document: 'none',
     audit: 'allow',
   },
-  'no workspace paths': FAILED_CLOSED,
+  'no workspace paths': { document: 'none', audit: 'allow' },
+  'a read_file of an ordinary file without a workspace': { document: 'none', audit: 'none' },
+  'a read_file of a private key without a workspace': {
+    document: 'deny',
+    audit: 'deny',
+    ruleId: 'secret.home.ssh',
+  },
+  'a destructive command without a workspace': {
+    document: 'deny',
+    audit: 'deny',
+    ruleId: 'git.reset-hard',
+  },
+  'a blank workspace path': FAILED_CLOSED,
   'a blank Cwd': MALFORMED,
   'a destructive line sent to a background task': {
     document: 'deny',
@@ -532,6 +544,14 @@ const antigravityTaskPayload = (fixture: HookFixture, args: Record<string, unkno
     conversationId: SESSION,
     workspacePaths: [fixture.project],
     toolCall: { name: 'manage_task', args: { TaskId: 'task-1', ...args } },
+  });
+
+const noWorkspacePayload = (name: string, args: Record<string, unknown>) =>
+  JSON.stringify({
+    conversationId: SESSION,
+    cwd: '',
+    workspacePaths: [],
+    toolCall: { name, args },
   });
 
 const grokPayload = (fixture: HookFixture, overrides: Record<string, unknown>) =>
@@ -990,13 +1010,26 @@ const HOST_SPECS: readonly HostSpec[] = [
       },
       {
         name: 'no workspace paths',
+        stdin: noWorkspacePayload('run_command', { CommandLine: 'git status' }),
+      },
+      {
+        name: 'a read_file of an ordinary file without a workspace',
+        stdin: noWorkspacePayload('read_file', { Path: join(fixture.project, 'README.md') }),
+      },
+      {
+        name: 'a read_file of a private key without a workspace',
+        stdin: noWorkspacePayload('read_file', { Path: join(fixture.home, '.ssh', 'id_rsa') }),
+      },
+      {
+        name: 'a destructive command without a workspace',
+        stdin: noWorkspacePayload('run_command', { CommandLine: 'git reset --hard' }),
+      },
+      {
+        name: 'a blank workspace path',
         stdin: JSON.stringify({
           conversationId: SESSION,
-          workspacePaths: [],
-          toolCall: {
-            name: 'run_command',
-            args: { CommandLine: 'git status' },
-          },
+          workspacePaths: [''],
+          toolCall: { name: 'run_command', args: { CommandLine: 'git status' } },
         }),
       },
       {
