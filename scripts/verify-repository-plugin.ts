@@ -41,10 +41,17 @@ export function verifyRepositoryPlugin(): void {
     throw new Error('Codex plugin website drifted');
   }
   const hooks = JSON.parse(readFileSync('hooks/hooks.json', 'utf8')) as {
-    hooks: { PreToolUse: Array<{ hooks: Array<{ command: string }> }> };
+    hooks: Record<string, Array<{ hooks: Array<{ command: string }> }> | undefined>;
   };
-  const command = hooks.hooks.PreToolUse[0]?.hooks[0]?.command;
-  if (command !== 'node "${CLAUDE_PLUGIN_ROOT}/dist/bin/cc-safety-net.js" hook --coding-cli') {
+  const claudeCommands = ['PreToolUse', 'PreSkillShellCommand'].map(
+    (event) => hooks.hooks[event]?.[0]?.hooks[0]?.command,
+  );
+  if (
+    claudeCommands.some(
+      (command) =>
+        command !== 'node "${CLAUDE_PLUGIN_ROOT}/dist/bin/cc-safety-net.js" hook --coding-cli',
+    )
+  ) {
     throw new Error('Claude plugin hook target drifted');
   }
   const codexHooks = JSON.parse(readFileSync('hooks/codex.json', 'utf8')) as {

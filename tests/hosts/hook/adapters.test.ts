@@ -273,6 +273,21 @@ describe('an unverifiable command asks the user where the host can prompt', () =
     }
   });
 
+  test('claude-code denies a command a skill runs while loading, since nobody can approve it', async () => {
+    for (const command of unverifiableShellSources) {
+      for (const mode of ['default', 'acceptEdits', 'plan', 'auto']) {
+        const output = await decisionOf('claude-code', command, {
+          hook_event_name: 'PreSkillShellCommand',
+          permission_mode: mode,
+        });
+        expect(output.permissionDecision, `${command} ${mode}`).toBe('deny');
+        expect(output.permissionDecisionReason, `${command} ${mode}`).toStartWith(
+          'BLOCKED by CC Safety Net',
+        );
+      }
+    }
+  });
+
   test('a recognized destructive command and strict safety still deny', async () => {
     for (const command of [
       'git push --force',
