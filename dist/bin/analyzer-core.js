@@ -3454,7 +3454,7 @@ function analyzeInterpreterHeredocMatch(commandView, heredocs, options) {
   if (!heredoc?.heredoc || !isLiteralHeredoc(heredoc.heredoc) || heredoc.fd !== undefined && heredoc.fd !== 0) {
     return;
   }
-  const words = isBareCommandWord(commandView.words[0], "uv") && isBareCommandWord(commandView.words[1], "run") ? commandView.words.slice(2) : commandView.words;
+  const words = isBareCommandWord(commandView.words[0], "uv") && isBareCommandWord(commandView.words[1], "run") ? commandView.words.slice(import_wrapper_prelude3.uvRunCommandIndex(commandView.words.map((word) => word.text))) : commandView.words;
   const head = words[0];
   if (head?.provenance !== "literal" || !import_transparent_wrappers4.isInterpreterCommand(head.text))
     return;

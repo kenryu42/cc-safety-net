@@ -159,6 +159,7 @@ __export(exports_analyzer, {
   substitutionAddsExecutableSource: () => substitutionAddsExecutableSource,
   textCommandWords: () => textCommandWords,
   unwrapTransparentWrapper: () => unwrapTransparentWrapper,
+  uvRunCommandIndex: () => uvRunCommandIndex,
   withImplicitShellVariables: () => withImplicitShellVariables,
   wordAt: () => wordAt
 });
@@ -569,6 +570,29 @@ function stripWrappersWithInfo(tokens, environment, cwd, inheritedEnvAssignments
     cwd: stripped.cwd,
     envSplitValues: stripped.envSplitValues
   };
+}
+var UV_RUN_VALUE_OPTIONS = new Set([
+  "-w",
+  "--with",
+  "--with-editable",
+  "--with-requirements",
+  "-p",
+  "--python",
+  "--project",
+  "--directory",
+  "--env-file",
+  "--package",
+  "--extra",
+  "--group"
+]);
+function uvRunCommandIndex(words, start = 0) {
+  if (words[start] !== "uv" || words[start + 1] !== "run")
+    return start;
+  let index = start + 2;
+  while (words[index]?.startsWith("-") && words[index] !== "-") {
+    index += UV_RUN_VALUE_OPTIONS.has(words[index] ?? "") ? 2 : 1;
+  }
+  return index;
 }
 // src/gate/analyzer/transparent-wrappers.ts
 var import_transparent_wrappers = require("./core.js");

@@ -757,8 +757,9 @@ function consumerWrapperEnd(words, start, transparentWrappers) {
     return start;
   if (/^[A-Za-z_][A-Za-z0-9_]*=/.test(word))
     return start + 1;
-  if (word === "uv" && words[start + 1] === "run")
-    return start + 2;
+  const uvRunCommand = import_wrapper_prelude.uvRunCommandIndex(words, start);
+  if (uvRunCommand !== start)
+    return uvRunCommand;
   if (HEREDOC_CONSUMER_WRAPPERS.has(word))
     return wrapperOptionsEnd(word, words, start + 1);
   if (!transparentWrappers.includes(import_tokens.getBasename(word)))
