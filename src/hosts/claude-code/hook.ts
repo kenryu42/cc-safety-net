@@ -3,6 +3,10 @@ import { getToolRoute } from '@/gate/intake';
 import type { CommandToolKind, ToolRoute } from '@/gate/invocation';
 import { runAntigravityCliHook } from '@/hosts/antigravity-cli/hook';
 import { detectClaudeShapeAgent } from '@/hosts/hook/agent-detection';
+import {
+  PRE_SKILL_SHELL_COMMAND_HOOK_EVENT,
+  PRE_TOOL_USE_HOOK_EVENT,
+} from '@/hosts/hook/constants';
 import { type PreToolUseHookInput, runPreToolUseHook } from '@/hosts/hook/pre-tool-use';
 
 export const CLAUDE_CODE_COMMAND_TOOLS = new Map<string, CommandToolKind>([
@@ -29,8 +33,10 @@ function getClaudeCodeToolRoute(
 export async function runClaudeCodeHook(): Promise<void> {
   await runPreToolUseHook({
     agent: 'claude-code',
+    events: [PRE_TOOL_USE_HOOK_EVENT, PRE_SKILL_SHELL_COMMAND_HOOK_EVENT],
     getAgent: (input, environment) => detectClaudeShapeAgent(input.transcript_path, environment),
     canPromptPerson: (input) =>
+      input.hook_event_name !== PRE_SKILL_SHELL_COMMAND_HOOK_EVENT &&
       PERMISSION_MODES_THAT_PROMPT_ON_ASK.includes(input.permission_mode ?? ''),
     getToolRoute: getClaudeCodeToolRoute,
     handOff: (input) =>

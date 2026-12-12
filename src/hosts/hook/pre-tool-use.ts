@@ -29,6 +29,7 @@ type PreToolUseHookOutput = {
 
 export async function runPreToolUseHook(options: {
   agent: string;
+  events?: readonly string[];
   getAgent?: (input: PreToolUseHookInput, environment: Environment) => string;
   // Only a host that prompts on `ask` may use it; Codex rejects it and runs the tool.
   canPromptPerson?: (input: PreToolUseHookInput) => boolean;
@@ -71,7 +72,8 @@ export async function runPreToolUseHook(options: {
         }
       : {}),
     handOff: options.handOff,
-    isSupported: (input) => input.hook_event_name === PRE_TOOL_USE_HOOK_EVENT,
+    isSupported: (input) =>
+      (options.events ?? [PRE_TOOL_USE_HOOK_EVENT]).includes(input.hook_event_name),
     getToolName: (input) => input.tool_name,
     getToolInput: (input, toolName, _outputDeny, environment) => ({
       ok: true,

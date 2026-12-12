@@ -14,6 +14,7 @@
   "termsOfServiceUrl": "https://github.com/kenryu42/cc-safety-net/blob/main/LICENSE",
   "repository": "https://github.com/kenryu42/cc-safety-net.git",
   "license": "MIT",
+  "hooks": "./hooks/claude-code.json",
   "keywords": [
     "security",
     "safety",
