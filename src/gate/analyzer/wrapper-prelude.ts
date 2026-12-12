@@ -514,3 +514,27 @@ export function stripWrappersWithInfo(
     envSplitValues: stripped.envSplitValues,
   };
 }
+
+const UV_RUN_VALUE_OPTIONS = new Set([
+  '-w',
+  '--with',
+  '--with-editable',
+  '--with-requirements',
+  '-p',
+  '--python',
+  '--project',
+  '--directory',
+  '--env-file',
+  '--package',
+  '--extra',
+  '--group',
+]);
+
+export function uvRunCommandIndex(words: readonly string[], start = 0): number {
+  if (words[start] !== 'uv' || words[start + 1] !== 'run') return start;
+  let index = start + 2;
+  while (words[index]?.startsWith('-') && words[index] !== '-') {
+    index += UV_RUN_VALUE_OPTIONS.has(words[index] ?? '') ? 2 : 1;
+  }
+  return index;
+}

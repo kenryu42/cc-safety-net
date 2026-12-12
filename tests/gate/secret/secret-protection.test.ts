@@ -817,8 +817,37 @@ bun test tests/gate/secret/secret-protection.test.ts 2>&1 | grep -E "expect\\(|p
         expected: env('.env'),
       },
       {
-        name: 'uv run with options before the interpreter keeps the body as shell words',
+        name: 'uv run options before the interpreter are skipped',
+        command:
+          "uv run --locked python - <<'PY'\nimport subprocess\nsubprocess.run(['cat', '.env'])\nPY",
+        expected: env('.env'),
+      },
+      {
+        name: 'a uv run option value is not the interpreter',
+        command:
+          "uv run --with x python - <<'PY'\nimport subprocess\nsubprocess.run(['cat', '.env'])\nPY",
+        expected: env('.env'),
+      },
+      {
+        name: 'a python variable named like a secret behind uv run options is not a path',
+        command:
+          'uv run --locked python -P - 0123abcd 4567ef89 <<\'PY\'\nimport json\nimport sys\nfrom notes_client import Client, client_settings\n\ncredentials = client_settings()\nif isinstance(credentials, str):\n    raise SystemExit(credentials)\nclient = Client(*credentials, dry_run=True)\nfor folder in sys.argv[1:]:\n    for note in client.notes(folder):\n        print(json.dumps({"id": note["id"], "title": note["title"]}))\nPY',
+        expected: null,
+      },
+      {
+        name: 'shell text behind uv run options is python code, not shell words',
         command: "uv run --with x python - <<'PY'\ncat .env\nPY",
+        expected: env('.env'),
+        relaxedInStandard: true,
+      },
+      {
+        name: 'a uv run shell heredoc behind options stays a shell script',
+        command: "uv run --locked bash - <<'EOF'\ncat .env\nEOF",
+        expected: env('.env'),
+      },
+      {
+        name: 'an interpreter name taken as a uv run option value is not the consumer',
+        command: "uv run --with python bash - <<'EOF'\ncat .env\nEOF",
         expected: env('.env'),
       },
       {

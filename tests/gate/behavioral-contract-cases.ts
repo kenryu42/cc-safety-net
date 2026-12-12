@@ -2281,6 +2281,26 @@ export function behavioralContractCases(paths: {
       },
     },
     {
+      name: 'allows a python heredoc run through uv run --locked that only mentions a destructive command',
+      command: 'uv run --locked python - <<\'EOF\'\nx = "rm -rf build"\nprint(x)\nEOF',
+      options: options({ cwd: paths.cwd }),
+      expected: { kind: 'allow' },
+    },
+    ...[
+      'uv run --locked python - <<\'EOF\'\nimport os\nos.system("rm -rf ~")\nEOF',
+      'uv run --with requests python - <<\'EOF\'\nimport os\nos.system("rm -rf ~")\nEOF',
+    ].map((command) => ({
+      name: `blocks a python heredoc behind uv run options that executes a destructive command: ${command}`,
+      command,
+      options: options({ cwd: paths.cwd }),
+      expected: {
+        kind: 'block' as const,
+        ruleId: 'interpreter.dangerous-command',
+        intent: 'use_alternative' as const,
+        reasonIncludes: 'Interpreter code contains a dangerous command',
+      },
+    })),
+    {
       name: 'allows a python stdin script with arguments that only mentions a destructive command',
       command: 'python3 - in.ts out.ts <<\'PY\'\nimport sys\nprint("rm -rf /", sys.argv)\nPY',
       options: options({ cwd: paths.cwd }),
