@@ -70,7 +70,7 @@ import {
   withImplicitShellVariables,
 } from './shell-git-env';
 import { isShellSyntaxCheck } from './shell-wrappers';
-import { stripWrapperWords } from './wrapper-prelude';
+import { stripWrapperWords, uvRunCommandIndex } from './wrapper-prelude';
 
 export type InternalOptions = AnalyzeInput &
   Pick<AnalyzeOptions, AnalysisModeFlag> & {
@@ -1515,7 +1515,7 @@ function analyzeInterpreterHeredocMatch(
   }
   const words =
     isBareCommandWord(commandView.words[0], 'uv') && isBareCommandWord(commandView.words[1], 'run')
-      ? commandView.words.slice(2)
+      ? commandView.words.slice(uvRunCommandIndex(commandView.words.map((word) => word.text)))
       : commandView.words;
   const head = words[0];
   if (head?.provenance !== 'literal' || !isInterpreterCommand(head.text)) return undefined;

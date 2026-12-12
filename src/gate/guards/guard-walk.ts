@@ -20,7 +20,7 @@ import { scanParameterExpansion } from '@/core/shell/posix';
 import { getBasename } from '@/core/shell/tokens';
 import type { EnvironmentContext } from '@/gate/analysis';
 import { isExecWrapper } from '@/gate/analyzer/transparent-wrappers';
-import { stripWrappers } from '@/gate/analyzer/wrapper-prelude';
+import { stripWrappers, uvRunCommandIndex } from '@/gate/analyzer/wrapper-prelude';
 
 export type GuardSyntax = Readonly<{
   status: 'complete' | 'unclosed-quote' | 'invalid' | 'structural-limit';
@@ -969,7 +969,8 @@ function consumerWrapperEnd(
   const word = words[start];
   if (word === undefined) return start;
   if (/^[A-Za-z_][A-Za-z0-9_]*=/.test(word)) return start + 1;
-  if (word === 'uv' && words[start + 1] === 'run') return start + 2;
+  const uvRunCommand = uvRunCommandIndex(words, start);
+  if (uvRunCommand !== start) return uvRunCommand;
   if (HEREDOC_CONSUMER_WRAPPERS.has(word)) return wrapperOptionsEnd(word, words, start + 1);
   if (!transparentWrappers.includes(getBasename(word))) return start;
   let child = start + 1;
