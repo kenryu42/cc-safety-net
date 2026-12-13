@@ -42,11 +42,6 @@ CC Safety Net (Coding CLI Safety Net) blocks destructive commands and access to 
 </p>
 
 <p>
-  <a href="https://ccsafetynet.com/go/deepsider?from=readme"><img alt="DeepSider API: Official-channel APIs with one key, up to 71% off." src="./.github/assets/deepsider-banner.png" width="720"></a>
-  <img src="https://ccsafetynet.com/go/deepsider/view?from=readme" alt="" width="1" height="1">
-</p>
-
-<p>
   <a href="https://ccsafetynet.com/go/fastaitoken?from=readme"><img alt="FastAIToken: One API, access every AI model, from 6% of list price." src="./.github/assets/fastaitoken-banner.png" width="720"></a>
   <img src="https://ccsafetynet.com/go/fastaitoken/view?from=readme" alt="" width="1" height="1">
 </p>
