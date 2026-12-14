@@ -9,8 +9,9 @@ import { removeTempRoots } from '../../helpers/temp-home';
 const CONFIG = '.cursor/hooks.json';
 const CONFIG_PATH = `<home>/${CONFIG}`;
 const MANAGED = 'npx -y cc-safety-net hook --cursor';
-const CANONICAL = { command: MANAGED, timeout: 30, failClosed: true };
-const DRIFTED = { command: MANAGED, timeout: 10 };
+const CANONICAL = { command: MANAGED, timeout: 30 };
+const FAIL_CLOSED = { ...CANONICAL, failClosed: true };
+const DRIFTED = { command: MANAGED, timeout: 10, failClosed: true };
 const FOREIGN = { command: 'echo other', timeout: 5 };
 
 const cursorConfig = (preToolUse: readonly unknown[]) =>
@@ -54,8 +55,11 @@ describe('the Cursor hook config differential', () => {
     });
   });
 
-  test('collapses a drifted entry and its duplicate into one canonical entry', async () => {
-    expectRow((await row({ [CONFIG]: cursorConfig([DRIFTED, CANONICAL, FOREIGN]) })).steps, {
+  test.each([
+    ['collapses a drifted entry and its duplicate into one canonical entry', [DRIFTED, CANONICAL]],
+    ['rewrites an entry that asks Cursor to block when the hook cannot run', [FAIL_CLOSED]],
+  ])('%s', async (_name, managed) => {
+    expectRow((await row({ [CONFIG]: cursorConfig([...managed, FOREIGN]) })).steps, {
       file: CONFIG,
       alreadyInstalled: false,
       wrote: cursorConfig([CANONICAL, FOREIGN]),
@@ -112,7 +116,7 @@ describe('the Cursor detector differential', () => {
         ...CONFIGURED,
         errors: [
           'Multiple managed cc-safety-net hooks found; reinstall to collapse duplicates',
-          'Managed hook is missing "failClosed": true; reinstall to repair',
+          'Managed hook sets "failClosed": true, so Cursor blocks every tool call when the hook cannot run; reinstall to repair',
           'Managed hook "timeout" is not 30; reinstall to repair',
         ],
       },

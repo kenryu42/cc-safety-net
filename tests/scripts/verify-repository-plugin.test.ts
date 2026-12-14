@@ -73,7 +73,7 @@ describe('repository plugin verification', () => {
   });
 
   test.each([
-    ['drops failClosed', { failClosed: undefined }],
+    ['asks Cursor to block when the hook cannot run', { failClosed: true }],
     ['adds a matcher', { matcher: 'Shell' }],
     ['changes the timeout', { timeout: 5 }],
   ])('rejects a Cursor hook that %s', async (_name, change) => {
