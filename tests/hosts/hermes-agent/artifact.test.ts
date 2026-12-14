@@ -88,6 +88,7 @@ const FILE_TOOLS_LAYOUTS = {
   },
   inline: { 'file_tools.py': RESOLVE_BASE_DIR_STUB },
   absent: {},
+  changed: { 'file_tools.py': 'def _resolve_base_dir():\n    return "/"\n' },
 };
 
 const FAKE_ANALYZER = `
@@ -167,7 +168,7 @@ function runPlugin(
   );
   const received = existsSync(payloadPath) ? JSON.parse(readFileSync(payloadPath, 'utf8')) : null;
   return {
-    stderr: result.stderr.toString(),
+    stderr: result.stderr.toString().replaceAll('\r\n', '\n'),
     directive: JSON.parse(result.stdout.toString()).directive,
     payload: received?.payload ?? null,
     analyzerBlockOnHookFailure: received?.blockOnHookFailure,
@@ -212,6 +213,13 @@ const HOOK_FAILURES: {
     fileTools: 'absent',
     detail:
       "the Hermes file tool directory could not be read (No module named 'tools.file_tools'). Update cc-safety-net and reinstall the plugin with: npx -y cc-safety-net install --hermes-agent",
+  },
+  {
+    name: 'a Hermes lookup raises an error the plugin does not expect',
+    call: { tool_name: 'read_file', args: { path: 'notes.txt' }, task_id: 'task-7' },
+    fileTools: 'changed',
+    detail:
+      'an unexpected error: TypeError: _resolve_base_dir() takes 0 positional arguments but 1 was given',
   },
 ];
 

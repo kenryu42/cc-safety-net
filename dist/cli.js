@@ -76,9 +76,10 @@ NOTICE_PREFIX = "CC Safety Net"
 def _hook_failure(detail):
     if os.environ.get(BLOCK_ON_HOOK_FAILURE, "").lower() in ("1", "true"):
         return {"action": "block", "message": "CC Safety Net failed closed: " + detail}
-    sys.stderr.write(
-        "CC Safety Net: could not check this tool call (%s); allowing it. Set %s=1 to block instead.\\n"
-        % (detail.rstrip("."), BLOCK_ON_HOOK_FAILURE)
+    print(
+        "CC Safety Net: could not check this tool call (%s); allowing it. Set %s=1 to block instead."
+        % (detail.rstrip("."), BLOCK_ON_HOOK_FAILURE),
+        file=sys.stderr,
     )
     return None
 
@@ -118,6 +119,13 @@ def _file_tool_cwd(task_id):
 
 
 def _pre_tool_call(tool_name="", args=None, session_id="", task_id="", **_):
+    try:
+        return _check_tool_call(tool_name, args, session_id, task_id)
+    except Exception as error:
+        return _hook_failure("an unexpected error: %s: %s." % (type(error).__name__, error))
+
+
+def _check_tool_call(tool_name, args, session_id, task_id):
     if tool_name not in SUPPORTED_TOOLS:
         return None
 
@@ -160,7 +168,7 @@ def _pre_tool_call(tool_name="", args=None, session_id="", task_id="", **_):
             stderr=subprocess.PIPE,
             # Decode explicitly: the analyzer writes UTF-8, and a locale decoder would raise
             # UnicodeDecodeError on output it cannot read. "replace" turns that into unreadable
-            # output, which blocks with its cause named.
+            # output, which is answered as a hook failure with its cause named.
             encoding="utf-8",
             errors="replace",
             # Resolve the analyzer from a neutral directory: npx prefers a repository-local
