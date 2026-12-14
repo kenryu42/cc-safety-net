@@ -1,1 +1,1 @@
-import"../chunks/index-8eqh9cx2.js";import{It}from"../chunks/index-fn4ssqw8.js";import"../chunks/index-34c66zey.js";import"../chunks/index-w08f0jw6.js";var t={name:"cc-safety-net",inject:["tools"],apply:It};export{t as default};
+import"../chunks/index-fcr0zcej.js";import{Dt}from"../chunks/index-zya688s0.js";import"../chunks/index-990sjyrb.js";import"../chunks/index-werxf5hz.js";var t={name:"cc-safety-net",inject:["tools"],apply:Dt};export{t as default};

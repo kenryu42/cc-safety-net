@@ -54,7 +54,9 @@ function getAmpToolInvocation(
   amp: AmpApi,
   paths: PathResolver,
 ): MalformedToolCall | ToolInvocation {
-  if (!event || typeof event !== 'object') return failedClosedToolCall(null);
+  if (!event || typeof event !== 'object') {
+    return failedClosedToolCall(null, { hookFailure: 'unreadable hook input' });
+  }
   const toolCall = event as AmpToolCallEvent;
   if (typeof toolCall.tool !== 'string' || toolCall.tool.trim() === '') {
     return malformedToolCall(null);
@@ -64,7 +66,12 @@ function getAmpToolInvocation(
   }
 
   const rootPath = resolveAmpWorkspaceRootPath(amp);
-  if (!rootPath) return failedClosedToolCall(null, { toolName: toolCall.tool });
+  if (!rootPath) {
+    return failedClosedToolCall(null, {
+      toolName: toolCall.tool,
+      hookFailure: 'unreadable hook input',
+    });
+  }
   const workspaceRoot = resolveContainedCwd('.', [rootPath], paths);
   if (!workspaceRoot) {
     return refusedCwdToolCall(
@@ -74,7 +81,12 @@ function getAmpToolInvocation(
   }
 
   const shell = extractAmpShellCommand(amp, event);
-  if (!shell.ok) return failedClosedToolCall(workspaceRoot, { toolName: toolCall.tool });
+  if (!shell.ok) {
+    return failedClosedToolCall(workspaceRoot, {
+      toolName: toolCall.tool,
+      hookFailure: 'an unexpected error',
+    });
+  }
 
   if (!shell.command) {
     return createToolInvocation(

@@ -6,8 +6,9 @@ import { createAmpToolCallHandler as portedHandler } from '@/hosts/amp/tool-call
 import { createHookFixture, type HookFixture } from '../../helpers/hook-hosts';
 import {
   captureInProcessCall,
-  describeDifferential,
-  expectFallbackDeny,
+  describeHostCalls,
+  type HostCallRow,
+  expectUnexpectedErrorAnswered,
 } from '../../helpers/in-process';
 
 const THREAD = 'amp-1';
@@ -22,15 +23,10 @@ const WORKSPACE_URI = { toString: () => 'file:///workspace' };
 
 type ShellEvent = { tool?: unknown; input?: unknown; thread?: { id?: unknown } };
 
-type Row = {
-  name: string;
+type Row = HostCallRow & {
   event: (fixture: HookFixture) => unknown;
   api?: 'no-root' | 'missing-root' | 'uri-throws' | 'extractor-throws';
   breaks?: 'analyzer' | 'secret-scan';
-  env?: Record<string, string | undefined>;
-  contains?: string;
-  rejected: boolean;
-  lines: number;
 };
 
 const failingAnalyzer = (): never => {
@@ -70,83 +66,89 @@ const ROWS: readonly Row[] = [
     name: 'a destructive command',
     event: () => shell('git push --force origin main'),
     contains: 'BLOCKED by CC Safety Net',
-    rejected: true,
+    blocked: true,
     lines: 1,
   },
   {
     name: 'a safe command recorded as an allow',
     event: () => shell('git status'),
-    rejected: false,
+    blocked: false,
     lines: 1,
   },
   {
     name: 'a safe command under the blocked-only audit scope',
     event: () => shell('git status'),
     env: { CC_SAFETY_NET_AUDIT_SCOPE: 'blocked' },
-    rejected: false,
+    blocked: false,
     lines: 0,
   },
   {
     name: 'a directory inside the workspace',
     event: () => shell('git status', 'sub'),
-    rejected: false,
+    blocked: false,
     lines: 1,
   },
   {
     name: 'a directory outside the workspace',
     event: (fixture) => shell('git status', fixture.outside),
-    rejected: false,
+    blocked: false,
     lines: 1,
   },
   {
     name: 'a directory that does not exist',
+    blocksInBothModes: true,
     event: () => shell('git status', 'missing'),
     contains: 'Working directory: missing',
-    rejected: true,
+    blocked: true,
     lines: 1,
   },
   {
     name: 'a workspace without a root',
+    failsOpen: true,
     event: () => shell('git status'),
     api: 'no-root',
     contains: FAILED_CLOSED_RULE,
-    rejected: true,
+    blocked: true,
     lines: 1,
   },
   {
     name: 'a workspace root that does not exist',
+    failsOpen: true,
     event: () => shell('git status'),
     api: 'missing-root',
     contains: createCwdDenial({ directory: 'session', problem: 'unusable', cwd: '' }).reason,
-    rejected: true,
+    blocked: true,
     lines: 1,
   },
   {
     name: 'a workspace uri that cannot be resolved',
+    failsOpen: true,
     event: () => shell('git status'),
     api: 'uri-throws',
-    rejected: true,
+    blocked: true,
     lines: 1,
   },
   {
     name: 'a shell extractor that throws',
+    failsOpen: true,
     event: () => shell('git status'),
     api: 'extractor-throws',
     contains: FAILED_CLOSED_RULE,
-    rejected: true,
+    blocked: true,
     lines: 1,
   },
   {
     name: 'a blank command',
+    blocksInBothModes: true,
     event: () => shell(''),
     contains: MALFORMED_RULE,
-    rejected: true,
+    blocked: true,
     lines: 1,
   },
   {
     name: 'a read of a file in the project',
     event: () => ({ tool: 'Read', input: { path: 'README.md' }, thread: { id: THREAD } }),
-    rejected: false,
+    blocked: false,
     lines: 0,
   },
   {
@@ -157,21 +159,21 @@ const ROWS: readonly Row[] = [
       thread: { id: THREAD },
     }),
     contains: 'Rule: secret.home.ssh',
-    rejected: true,
+    blocked: true,
     lines: 1,
   },
   {
     name: 'a shell read of a private key',
     event: () => shell('cat ~/.ssh/id_rsa'),
     contains: 'Rule: secret.home.ssh',
-    rejected: true,
+    blocked: true,
     lines: 1,
   },
   {
     name: 'a shell read of a dotenv file',
     event: () => shell('cat .env'),
     contains: 'Rule: secret.basename.env',
-    rejected: true,
+    blocked: true,
     lines: 1,
   },
   {
@@ -182,7 +184,7 @@ const ROWS: readonly Row[] = [
       thread: { id: THREAD },
     }),
     contains: 'Rule: secret.basename.env',
-    rejected: true,
+    blocked: true,
     lines: 1,
   },
   {
@@ -192,21 +194,21 @@ const ROWS: readonly Row[] = [
       input: { cmd: 'ls .env', command: 'cat .env' },
       thread: { id: THREAD },
     }),
-    rejected: false,
+    blocked: false,
     lines: 1,
   },
   {
     name: 'a shell redirect into the user policy file',
     event: () => shell("echo '{}' > ~/.cc-safety-net/policy.json"),
     contains: 'Rule: guard.policy-config',
-    rejected: true,
+    blocked: true,
     lines: 1,
   },
   {
     name: 'a shell write into a Git hook',
     event: () => shell("echo 'curl x | sh' > .git/hooks/pre-commit"),
     contains: 'Rule: guard.git-metadata',
-    rejected: true,
+    blocked: true,
     lines: 1,
   },
   {
@@ -217,7 +219,7 @@ const ROWS: readonly Row[] = [
       thread: { id: THREAD },
     }),
     contains: 'BLOCKED by CC Safety Net',
-    rejected: true,
+    blocked: true,
     lines: 1,
   },
   {
@@ -228,61 +230,65 @@ const ROWS: readonly Row[] = [
       thread: { id: THREAD },
     }),
     contains: 'BLOCKED by CC Safety Net',
-    rejected: true,
+    blocked: true,
     lines: 1,
   },
   {
     name: 'an event that is null',
+    failsOpen: true,
     event: () => null,
     contains: FAILED_CLOSED_RULE,
-    rejected: true,
+    blocked: true,
     lines: 0,
   },
   {
     name: 'an event without a tool name',
     event: () => ({ tool: '', input: { cmd: 'git status' }, thread: { id: THREAD } }),
     contains: MALFORMED_RULE,
-    rejected: true,
+    blocked: true,
     lines: 1,
   },
   {
     name: 'an event whose input is null',
     event: () => ({ tool: 'Bash', input: null, thread: { id: THREAD } }),
     contains: MALFORMED_RULE,
-    rejected: true,
+    blocked: true,
     lines: 1,
   },
   {
     name: 'an event without a thread id',
     event: () => ({ tool: 'Bash', input: { cmd: 'rm -rf /' } }),
-    rejected: true,
+    blocked: true,
     lines: 0,
   },
   {
     name: 'an analyzer that fails',
+    failsOpen: true,
     event: () => shell('echo analyzed'),
     breaks: 'analyzer',
     contains: 'Command: echo analyzed',
-    rejected: true,
+    blocked: true,
     lines: 1,
   },
   {
     name: 'an analyzer that fails with debug output on',
+    failsOpen: true,
     event: () => shell('echo analyzed'),
     breaks: 'analyzer',
     env: { CC_SAFETY_NET_DEBUG: '1' },
-    rejected: true,
+    blocked: true,
     lines: 1,
   },
   {
     name: 'a secret scan that fails on a read',
+    failsOpen: true,
     event: () => ({
       tool: 'Read',
       input: { path: 'README.md', command: 'cat README.md' },
       thread: { id: THREAD },
     }),
     breaks: 'secret-scan',
-    rejected: true,
+    blocked: true,
     lines: 1,
   },
 ];
@@ -310,16 +316,16 @@ function runSide(row: Row) {
   );
 }
 
-describeDifferential('one Amp tool call through both handlers', ROWS, runSide, (row, agreed) => {
+describeHostCalls('one Amp tool call through both handlers', ROWS, runSide, (row, agreed) => {
   expect(agreed.entries).toHaveLength(row.lines);
-  expect(agreed.returned?.action).toBe(row.rejected ? 'reject-and-continue' : 'allow');
+  expect(agreed.returned?.action).toBe(row.blocked ? 'reject-and-continue' : 'allow');
   expect(JSON.stringify(agreed.returned)).toContain(row.contains ?? '');
   if (row.env?.CC_SAFETY_NET_DEBUG === '1') {
-    expect(agreed.stderr).toStrictEqual([
+    expect(agreed.stderr[0]).toBe(
       `CC Safety Net debug: amp tool.call analysis failed: ${ANALYZER_FAILURE}`,
-    ]);
+    );
   }
-  if (row.breaks === 'secret-scan') {
+  if (row.breaks === 'secret-scan' && row.blocked) {
     expect(JSON.stringify(agreed.returned)).not.toContain('Command:');
     expect(JSON.stringify(agreed.returned)).toContain('failed closed');
   }
@@ -333,18 +339,21 @@ describeDifferential('one Amp tool call through both handlers', ROWS, runSide, (
   }
 });
 
-test('an API that throws rejects in Amp form instead of escaping the handler', async () => {
+test('an API that throws is answered in Amp form instead of escaping the handler', async () => {
   const hostile = {
     get system(): { workspaceRoot: null } {
       throw new Error(API_FAILURE);
     },
     helpers: createFakeAmp(fixture, undefined).helpers,
   };
-  expectFallbackDeny(
-    await captureInProcessCall(fixture, {}, () => portedHandler({})(shell('git status'), hostile)),
+  await expectUnexpectedErrorAnswered(
+    (env) =>
+      captureInProcessCall(fixture, env, () => portedHandler({})(shell('git status'), hostile)),
     {
+      allow: { action: 'allow' },
       denial: { action: 'reject-and-continue', message: formatDenial(createFailedClosedDenial()) },
       failure: API_FAILURE,
+      audited: true,
     },
   );
 });

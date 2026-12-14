@@ -127,7 +127,9 @@ function getDeepSeekHarnessToolCall(
   launchCwd: string,
   paths: PathResolver,
 ): MalformedToolCall | ToolInvocation {
-  if (!execution || typeof execution !== 'object') return failedClosedToolCall(null);
+  if (!execution || typeof execution !== 'object') {
+    return failedClosedToolCall(null, { hookFailure: 'unreadable hook input' });
+  }
   const toolCall = execution as DeepSeekHarnessToolExecution;
   const sessionCwd = toolCall.agent?.session.header.cwd ?? launchCwd;
   const workspace = firstTrustedRoot([sessionCwd], paths);

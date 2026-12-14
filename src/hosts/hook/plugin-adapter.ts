@@ -3,17 +3,23 @@ import {
   createCwdDenial,
   createFailedClosedDenial,
   createMalformedToolCallDenial,
+  formatHookFailureNotice,
   formatIntegrationError,
   type IntegrationDenial,
   projectGuardDenial,
 } from '@/core/denial';
-import { createProcessEnvironment, type PathResolver } from '@/core/environment';
-import { ENV_FLAGS, envTruthy, shouldRecordAllowedCommands } from '@/core/policy/env';
+import { createProcessEnvironment, type Environment, type PathResolver } from '@/core/environment';
+import {
+  blocksOnHookFailure,
+  ENV_FLAGS,
+  envTruthy,
+  shouldRecordAllowedCommands,
+} from '@/core/policy/env';
 import type { PolicySnapshotOptions } from '@/core/policy/snapshot';
 import type { ToolInvocation } from '@/gate/invocation';
 import { type GuardDependencies, GuardEvaluationError } from '@/gate/pipeline';
 import { writeIntegrationDenialAudit } from '@/hosts/audit';
-import { evaluateRuntimeGuard } from '@/hosts/runtime';
+import { evaluateRuntimeGuard, isAnalysisCrash } from '@/hosts/runtime';
 
 export type MalformedToolCall = {
   malformed: true;
@@ -50,7 +56,7 @@ export function malformedToolCall(
 
 export function failedClosedToolCall(
   cwd: string | null,
-  denial: Pick<IntegrationDenial, 'command' | 'toolName'> = {},
+  denial: Pick<IntegrationDenial, 'command' | 'toolName' | 'hookFailure'> = {},
 ): MalformedToolCall {
   return { malformed: true, denial: createFailedClosedDenial(denial), cwd };
 }
@@ -67,13 +73,30 @@ export function createPluginToolCallHandler<Event, Context, Result>(
   options: PluginHandlerOptions = {},
 ): (event: Event, ctx: Context) => Result {
   return (event, ctx) => {
+    const environment = createProcessEnvironment();
+    const failOpen = !blocksOnHookFailure(environment.env);
     try {
-      return handlePluginToolCall(event, ctx, host, options);
+      return handlePluginToolCall(event, ctx, host, options, environment, failOpen);
     } catch (error) {
       console.error('CC Safety Net error:', error);
-      return host.block(createFailedClosedDenial());
+      const denial = createFailedClosedDenial({ hookFailure: 'an unexpected error' });
+      writeIntegrationDenialAudit(environment, denial, () => host.getSessionId(event, ctx), {
+        agent: host.agent,
+        decision: failOpen ? 'allow' : 'deny',
+      });
+      return answerDenial(host, failOpen, denial);
     }
   };
+}
+
+function answerDenial<Result>(
+  host: Pick<PluginToolCallHost<never, never, Result>, 'allow' | 'block'>,
+  failOpen: boolean,
+  denial: IntegrationDenial,
+): Result {
+  if (!failOpen || !denial.hookFailure) return host.block(denial);
+  console.error(formatHookFailureNotice(denial.hookFailure));
+  return host.allow;
 }
 
 function handlePluginToolCall<Event, Context, Result>(
@@ -81,8 +104,9 @@ function handlePluginToolCall<Event, Context, Result>(
   ctx: Context,
   host: PluginToolCallHost<Event, Context, Result>,
   options: PluginHandlerOptions,
+  environment: Environment,
+  failOpen: boolean,
 ): Result {
-  const environment = createProcessEnvironment();
   if (host.cancelled?.(ctx)) return host.block(createFailedClosedDenial());
 
   const toolCall = host.extract(event, ctx, environment.paths);
@@ -94,17 +118,10 @@ function handlePluginToolCall<Event, Context, Result>(
       agent: host.agent,
       toolName: toolCall.denial.toolName,
       cwd: toolCall.cwd,
+      decision: failOpen && toolCall.denial.hookFailure ? 'allow' : 'deny',
     });
-    return host.block(toolCall.denial);
+    return answerDenial(host, failOpen, toolCall.denial);
   }
-
-  const project = (
-    evaluation: Parameters<typeof projectGuardDenial>[0],
-    includeEvidence: boolean,
-  ) => {
-    const denial = projectGuardDenial(evaluation, { includeEvidence });
-    return denial ? host.block(denial) : host.allow;
-  };
 
   try {
     const evaluation = evaluateRuntimeGuard(environment, toolCall, {
@@ -113,9 +130,10 @@ function handlePluginToolCall<Event, Context, Result>(
         policyOptions: options.policyOptions,
         dependencies: options.guardDependencies,
       },
-      audit: { agent: host.agent, getSessionId },
+      audit: { agent: host.agent, getSessionId, failOpen },
     });
-    return project(evaluation, true);
+    const denial = projectGuardDenial(evaluation, { includeEvidence: true });
+    return denial ? host.block(denial) : host.allow;
   } catch (error) {
     if (!(error instanceof GuardEvaluationError)) throw error;
     if (envTruthy(ENV_FLAGS.debug, environment.env)) {
@@ -123,6 +141,14 @@ function handlePluginToolCall<Event, Context, Result>(
         `CC Safety Net debug: ${host.debugLabel} analysis failed: ${formatIntegrationError(error.cause)}`,
       );
     }
-    return project(error.evaluation, host.includeEvidenceOnError(toolCall));
+    const denial = projectGuardDenial(error.evaluation, {
+      includeEvidence: host.includeEvidenceOnError(toolCall),
+    });
+    if (!denial) return host.allow;
+    return answerDenial(
+      host,
+      failOpen,
+      isAnalysisCrash(error) ? { ...denial, hookFailure: 'an unexpected error' } : denial,
+    );
   }
 }

@@ -8,8 +8,9 @@ import { createPiToolCallHandler as portedHandler } from '@/hosts/pi/tool-call';
 import { createHookFixture, type HookFixture } from '../../helpers/hook-hosts';
 import {
   captureInProcessCall,
-  describeDifferential,
-  expectFallbackDeny,
+  describeHostCalls,
+  type HostCallRow,
+  expectUnexpectedErrorAnswered,
 } from '../../helpers/in-process';
 
 const SESSION = 'pi-1';
@@ -23,16 +24,11 @@ const SESSION_UNUSABLE = createCwdDenial({
   cwd: '',
 }).reason;
 
-type Row = {
-  name: string;
+type Row = HostCallRow & {
   event: (fixture: HookFixture) => unknown;
   cwd?: (fixture: HookFixture) => string;
   breaks?: 'analyzer' | 'secret-scan';
   brokenPolicy?: true;
-  env?: Record<string, string | undefined>;
-  contains?: string;
-  blocked: boolean;
-  lines: number;
 };
 
 const failingAnalyzer = (): never => {
@@ -76,6 +72,7 @@ const ROWS: readonly Row[] = [
   },
   {
     name: 'a bash call with a blank command',
+    blocksInBothModes: true,
     event: () => bash('   '),
     contains: MALFORMED_RULE,
     blocked: true,
@@ -127,6 +124,7 @@ const ROWS: readonly Row[] = [
   },
   {
     name: 'a context directory that is a regular file',
+    failsOpen: true,
     event: () => bash('git status'),
     cwd: (fixture) => fixture.file,
     contains: SESSION_UNUSABLE,
@@ -135,6 +133,7 @@ const ROWS: readonly Row[] = [
   },
   {
     name: 'a context directory that does not exist',
+    failsOpen: true,
     event: () => bash('git status'),
     cwd: (fixture) => fixture.missing,
     contains: SESSION_UNUSABLE,
@@ -143,6 +142,7 @@ const ROWS: readonly Row[] = [
   },
   {
     name: 'a context without a directory',
+    failsOpen: true,
     event: () => bash('git status'),
     cwd: () => '',
     contains: 'Rule: analysis.failed-closed',
@@ -151,6 +151,7 @@ const ROWS: readonly Row[] = [
   },
   {
     name: 'an analyzer that fails on a command',
+    failsOpen: true,
     event: () => bash('echo analyzed'),
     breaks: 'analyzer',
     contains: 'Command: echo analyzed',
@@ -159,6 +160,7 @@ const ROWS: readonly Row[] = [
   },
   {
     name: 'an analyzer that fails with debug output on',
+    failsOpen: true,
     event: () => bash('echo analyzed'),
     breaks: 'analyzer',
     env: { CC_SAFETY_NET_DEBUG: '1' },
@@ -167,6 +169,7 @@ const ROWS: readonly Row[] = [
   },
   {
     name: 'a secret scan that fails on a read',
+    failsOpen: true,
     event: () => ({
       type: 'tool_call',
       toolName: 'read',
@@ -222,41 +225,46 @@ function runSide(row: Row) {
   );
 }
 
-describeDifferential('one Pi tool call through both handlers', ROWS, runSide, (row, agreed) => {
+describeHostCalls('one Pi tool call through both handlers', ROWS, runSide, (row, agreed) => {
   expect(agreed.entries).toHaveLength(row.lines);
   expect(agreed.returned?.reason ?? '').toContain(row.contains ?? '');
   expect(agreed.returned === undefined).toBe(!row.blocked);
-  if (row.breaks === 'secret-scan') {
+  if (row.breaks === 'secret-scan' && row.blocked) {
     expect(agreed.returned?.reason).not.toContain('Command:');
     expect(agreed.returned?.reason).toContain('failed closed');
   }
   if (row.env?.CC_SAFETY_NET_DEBUG === '1') {
-    expect(agreed.stderr).toStrictEqual([
+    expect(agreed.stderr[0]).toBe(
       `CC Safety Net debug: pi tool_call analysis failed: ${ANALYZER_FAILURE}`,
-    ]);
+    );
   }
-  if (row.name === 'a context directory that is a regular file') {
-    expect(agreed.returned?.reason).toContain(`Working directory: ${fixture.file}`);
+  if (row.name.startsWith('a context directory that is a regular file')) {
+    if (row.blocked)
+      expect(agreed.returned?.reason).toContain(`Working directory: ${fixture.file}`);
     expect(agreed.entries[0]?.entry).toMatchObject({
-      decision: 'deny',
+      decision: row.blocked ? 'deny' : 'allow',
       agent: 'pi',
       cwd: fixture.file,
+      ruleId: 'cwd.session-unusable',
     });
   }
 });
 
-test('a context that throws blocks in Pi form instead of escaping the handler', async () => {
+test('a context that throws is answered in Pi form instead of escaping the handler', async () => {
   const hostile = {
     get cwd(): string {
       throw new Error(CONTEXT_FAILURE);
     },
     sessionManager: { getSessionId: () => SESSION },
   };
-  expectFallbackDeny(
-    await captureInProcessCall(fixture, {}, () => portedHandler({})(bash('git status'), hostile)),
+  await expectUnexpectedErrorAnswered(
+    (env) =>
+      captureInProcessCall(fixture, env, () => portedHandler({})(bash('git status'), hostile)),
     {
+      allow: undefined,
       denial: { block: true, reason: formatDenial(createFailedClosedDenial()) },
       failure: CONTEXT_FAILURE,
+      audited: true,
     },
   );
 });

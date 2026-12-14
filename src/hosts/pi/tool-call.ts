@@ -77,7 +77,10 @@ function getPiToolCall(
   }
 
   if (typeof ctx.cwd !== 'string' || ctx.cwd.trim() === '') {
-    return failedClosedToolCall(null, { toolName: toolCall.toolName });
+    return failedClosedToolCall(null, {
+      toolName: toolCall.toolName,
+      hookFailure: 'unreadable hook input',
+    });
   }
   const validContextCwd = resolveContainedCwd('.', [ctx.cwd], paths);
   if (!validContextCwd) {

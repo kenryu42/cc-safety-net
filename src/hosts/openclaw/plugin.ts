@@ -77,7 +77,9 @@ function getOpenClawToolCall(
   api: OpenClawPluginApi,
   paths: PathResolver,
 ): MalformedToolCall | ToolInvocation | undefined {
-  if (!event || typeof event !== 'object') return failedClosedToolCall(null);
+  if (!event || typeof event !== 'object') {
+    return failedClosedToolCall(null, { hookFailure: 'unreadable hook input' });
+  }
   const toolName = (event as OpenClawBeforeToolCallEvent).toolName;
   if (typeof toolName !== 'string' || toolName.trim() === '') {
     return malformedToolCall(null);
@@ -102,7 +104,9 @@ function getOpenClawToolCall(
   }
 
   const workspaceDir = resolveOpenClawWorkspaceDir(api, ctx.agentId);
-  if (!workspaceDir) return failedClosedToolCall(null, { command, toolName });
+  if (!workspaceDir) {
+    return failedClosedToolCall(null, { command, toolName, hookFailure: 'unreadable hook input' });
+  }
   const workspace = resolveContainedCwd('.', [workspaceDir], paths);
   if (!workspace) {
     return refusedCwdToolCall(
