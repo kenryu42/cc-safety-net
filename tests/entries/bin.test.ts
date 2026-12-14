@@ -25,8 +25,9 @@ afterAll(() => {
 
 function runEntry(argv: readonly string[], row: HookRow, runner = ['run', PORTED]) {
   clearAuditLogs(auditHome);
+  const env = { ...hostEnv(fixture, auditHome), ...row.env };
   const defined = Object.fromEntries(
-    Object.entries({ ...hostEnv(fixture, auditHome), ...row.env }).flatMap(([name, value]) =>
+    Object.entries(env).flatMap(([name, value]) =>
       value === undefined ? [] : [[name, value] as const],
     ),
   );
@@ -35,7 +36,11 @@ function runEntry(argv: readonly string[], row: HookRow, runner = ['run', PORTED
     input: row.stdin,
     encoding: 'utf-8',
     maxBuffer: 32 * 1024 * 1024,
-    env: createSpawnEnv(defined),
+    env: Object.fromEntries(
+      Object.entries(createSpawnEnv(defined)).filter(
+        ([name]) => !Object.hasOwn(env, name) || Object.hasOwn(defined, name),
+      ),
+    ),
   });
   return {
     stdout: result.stdout === '' ? [] : result.stdout.trimEnd().split('\n'),

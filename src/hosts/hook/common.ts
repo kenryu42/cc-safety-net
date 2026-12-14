@@ -194,92 +194,97 @@ async function runHookAdapter<T>(
     adapter.outputDeny(denial);
   };
 
-  const toolNameInput = adapter.getToolName(input);
-  if (typeof toolNameInput !== 'string' || toolNameInput.trim() === '') {
-    outputMalformedToolCall((denial) => outputPreflightDeny(denial), getRawHookToolInput(input));
-    return;
-  }
-  const toolName = toolNameInput;
-  const outputToolPreflightDeny = (denial: IntegrationDenial): void =>
-    outputPreflightDeny(denial, toolName);
-
-  let toolInputResult: ToolInputResult;
   try {
-    toolInputResult = adapter.getToolInput(input, toolName, outputToolPreflightDeny, environment);
-  } catch (error) {
-    if (!(error instanceof ToolInputLimitError)) throw error;
-    outputFailedClosed(outputToolPreflightDeny, undefined, toolName);
-    return;
-  }
-  if (!toolInputResult.ok) return;
-
-  const context = adapter.getContext(
-    input,
-    toolInputResult.input,
-    toolName,
-    outputToolPreflightDeny,
-    environment,
-  );
-  if (!context) return;
-
-  let command: string | undefined;
-  try {
-    command = getCommandFromToolInput(toolInputResult.input);
-  } catch (error) {
-    if (!(error instanceof ToolInputLimitError)) throw error;
-    outputFailedClosed(outputToolPreflightDeny, undefined, toolName);
-    return;
-  }
-  const invocation = createToolInvocation(
-    toolName,
-    toolInputResult.input,
-    toolInputResult.route,
-    context,
-    command ?? null,
-  );
-  try {
-    const evaluation = evaluateRuntimeGuard(environment, invocation, {
-      guard: {
-        auditAllowed: shouldRecordAllowedCommands(environment.env),
-        dependencies: adapter.guardDependencies,
-      },
-      audit: {
-        agent,
-        shape,
-        getSessionId: () => adapter.getSessionId(input),
-        failOpen: adapter.failOpen,
-      },
-    });
-    const denial = projectGuardDenial(evaluation, {
-      includeEvidence: true,
-      toolName: evaluation.stage === 'command-analysis' ? undefined : toolName,
-    });
-    if (denial) {
-      if (
-        denial.unverifiedByStandardMode &&
-        adapter.outputAsk &&
-        adapter.canPromptPerson?.(input)
-      ) {
-        adapter.outputAsk(denial);
-        return;
-      }
-      adapter.outputDeny(denial);
+    const toolNameInput = adapter.getToolName(input);
+    if (typeof toolNameInput !== 'string' || toolNameInput.trim() === '') {
+      outputMalformedToolCall((denial) => outputPreflightDeny(denial), getRawHookToolInput(input));
       return;
     }
-    adapter.outputAllow?.();
-  } catch (error) {
-    if (!(error instanceof GuardEvaluationError)) {
-      throw error;
+    const toolName = toolNameInput;
+    const outputToolPreflightDeny = (denial: IntegrationDenial): void =>
+      outputPreflightDeny(denial, toolName);
+
+    let toolInputResult: ToolInputResult;
+    try {
+      toolInputResult = adapter.getToolInput(input, toolName, outputToolPreflightDeny, environment);
+    } catch (error) {
+      if (!(error instanceof ToolInputLimitError)) throw error;
+      outputFailedClosed(outputToolPreflightDeny, undefined, toolName);
+      return;
     }
-    logHookGuardError(error, environment.env);
-    const denial = projectGuardDenial(error.evaluation, {
-      includeEvidence: true,
-      toolName: error.evaluation.stage === 'command-analysis' ? undefined : toolName,
-    });
-    if (!denial) return;
-    adapter.outputDeny(
-      isAnalysisCrash(error) ? { ...denial, hookFailure: 'an unexpected error' } : denial,
+    if (!toolInputResult.ok) return;
+
+    const context = adapter.getContext(
+      input,
+      toolInputResult.input,
+      toolName,
+      outputToolPreflightDeny,
+      environment,
     );
+    if (!context) return;
+
+    let command: string | undefined;
+    try {
+      command = getCommandFromToolInput(toolInputResult.input);
+    } catch (error) {
+      if (!(error instanceof ToolInputLimitError)) throw error;
+      outputFailedClosed(outputToolPreflightDeny, undefined, toolName);
+      return;
+    }
+    const invocation = createToolInvocation(
+      toolName,
+      toolInputResult.input,
+      toolInputResult.route,
+      context,
+      command ?? null,
+    );
+    try {
+      const evaluation = evaluateRuntimeGuard(environment, invocation, {
+        guard: {
+          auditAllowed: shouldRecordAllowedCommands(environment.env),
+          dependencies: adapter.guardDependencies,
+        },
+        audit: {
+          agent,
+          shape,
+          getSessionId: () => adapter.getSessionId(input),
+          failOpen: adapter.failOpen,
+        },
+      });
+      const denial = projectGuardDenial(evaluation, {
+        includeEvidence: true,
+        toolName: evaluation.stage === 'command-analysis' ? undefined : toolName,
+      });
+      if (denial) {
+        if (
+          denial.unverifiedByStandardMode &&
+          adapter.outputAsk &&
+          adapter.canPromptPerson?.(input)
+        ) {
+          adapter.outputAsk(denial);
+          return;
+        }
+        adapter.outputDeny(denial);
+        return;
+      }
+      adapter.outputAllow?.();
+    } catch (error) {
+      if (!(error instanceof GuardEvaluationError)) {
+        throw error;
+      }
+      logHookGuardError(error, environment.env);
+      const denial = projectGuardDenial(error.evaluation, {
+        includeEvidence: true,
+        toolName: error.evaluation.stage === 'command-analysis' ? undefined : toolName,
+      });
+      if (!denial) return;
+      adapter.outputDeny(
+        isAnalysisCrash(error) ? { ...denial, hookFailure: 'an unexpected error' } : denial,
+      );
+    }
+  } catch (error) {
+    console.error('CC Safety Net error:', error);
+    outputPreflightDeny(createFailedClosedDenial({ hookFailure: 'an unexpected error' }));
   }
 }
 

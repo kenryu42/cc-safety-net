@@ -499,6 +499,7 @@ export function hostEnv(fixture: HookFixture, auditHome: string) {
     HOME: fixture.home,
     CC_SAFETY_NET_HOME: join(fixture.home, '.cc-safety-net'),
     CC_SAFETY_NET_AUDIT_HOME: auditHome,
+    [BLOCK_ON_HOOK_FAILURE]: undefined,
   };
 }
 

@@ -166,16 +166,18 @@ const contextRow: Row = {
   breaks: 'context',
 };
 
-test('an adapter that throws allows the call in the host format instead of escaping the runner', async () => {
+test('an adapter that throws allows the call in the host format and audits it as allowed', async () => {
   const ported = await runSide(contextRow);
   expect(ported.stdout).toStrictEqual([JSON.stringify({ allow: true })]);
   expect(ported.stderr[0]).toStartWith('CC Safety Net error:');
   expect(ported.stderr[0]).toContain(CONTEXT_FAILURE);
   expect(ported.stderr.slice(1)).toStrictEqual([UNEXPECTED_ERROR_NOTICE]);
-  expect(ported.entries).toStrictEqual([]);
+  expect(ported.entries.map(({ entry }) => [entry.decision, entry.ruleId])).toStrictEqual([
+    ['allow', 'analysis.failed-closed'],
+  ]);
 });
 
-test('an adapter that throws denies in the host format when blocking on hook failure is on', async () => {
+test('an adapter that throws denies in the host format and audits it when blocking on hook failure is on', async () => {
   const ported = await runSide({ ...contextRow, env: BLOCKING });
   expect(ported.stdout).toStrictEqual([
     JSON.stringify({ deny: formatDenial(createFailedClosedDenial()) }),
@@ -183,7 +185,9 @@ test('an adapter that throws denies in the host format when blocking on hook fai
   expect(ported.stderr[0]).toStartWith('CC Safety Net error:');
   expect(ported.stderr[0]).toContain(CONTEXT_FAILURE);
   expect(ported.stderr).toHaveLength(1);
-  expect(ported.entries).toStrictEqual([]);
+  expect(ported.entries.map(({ entry }) => [entry.decision, entry.ruleId])).toStrictEqual([
+    ['deny', 'analysis.failed-closed'],
+  ]);
 });
 
 const SCRIPT_TEXT = [

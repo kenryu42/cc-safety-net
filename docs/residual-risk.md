@@ -353,8 +353,9 @@ When CC Safety Net cannot reach a verdict on a tool call, a command-hook integra
 call by default. That covers an unexpected error anywhere in the hook, including a crash while
 analyzing one specific command, hook input it cannot read, and a session working directory or
 workspace root that is unusable or outside the workspace. It prints one stderr line naming what
-failed and, where the session is known, writes one audit entry with decision `allow` and the
-failure's rule id. A command whose text crashes the analyzer therefore runs unchecked: a crash on
+failed and, when the hook input was parsed and names a session, writes one audit entry with
+decision `allow` and the failure's rule id. Input that cannot be parsed, and an error before the
+input is parsed, leave only the stderr line: there is no session to record the entry under. A command whose text crashes the analyzer therefore runs unchecked: a crash on
 one command cannot be told apart from a broken install that crashes on every call, and blocking
 every call drives users to uninstall. `CC_SAFETY_NET_BLOCK_ON_HOOK_FAILURE=1` restores the block.
 Verdicts about the call itself keep blocking either way: input past an analysis or size limit,
