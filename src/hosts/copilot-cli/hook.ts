@@ -41,7 +41,10 @@ export async function runCopilotCliHook(): Promise<void> {
         return { ok: true, input: input.toolArgs, route };
       }
       if (typeof input.toolArgs !== 'string') {
-        outputDeny({ reason: 'Failed to parse toolArgs JSON.' });
+        outputDeny({
+          reason: 'Failed to parse toolArgs JSON.',
+          hookFailure: 'unreadable hook input',
+        });
         return { ok: false };
       }
       const isRawPatch =

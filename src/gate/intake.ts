@@ -6,6 +6,7 @@ import {
   createCwdDenial,
   createFailedClosedDenial,
   createMalformedToolCallDenial,
+  type HookFailure,
   type IntegrationDenial,
 } from '@/core/denial';
 import type { PathResolver } from '@/core/environment';
@@ -131,7 +132,7 @@ export function parseHookJson<T>(
   try {
     return JSON.parse(inputText) as T;
   } catch {
-    outputDeny({ reason: strictReason });
+    outputDeny({ reason: strictReason, hookFailure: 'unreadable hook input' });
     return undefined;
   }
 }
@@ -154,7 +155,7 @@ export function resolveStandardHookContext(
 ): ToolCallContext | null {
   const requestedCwd = cwdInput === undefined ? processCwd : cwdInput;
   if (typeof requestedCwd !== 'string' || requestedCwd.trim() === '') {
-    outputFailedClosed(outputDeny, toolInput, toolName);
+    outputFailedClosed(outputDeny, toolInput, toolName, 'unreadable hook input');
     return null;
   }
   const cwd = firstTrustedRoot([requestedCwd], paths);
@@ -172,8 +173,11 @@ export function outputFailedClosed(
   outputDeny: HookDenyOutput,
   toolInput?: unknown,
   toolName?: string,
+  hookFailure?: HookFailure,
 ): void {
-  outputDeny(createFailedClosedDenial({ command: readableCommand(toolInput), toolName }));
+  outputDeny(
+    createFailedClosedDenial({ command: readableCommand(toolInput), toolName, hookFailure }),
+  );
 }
 
 export function outputMalformedToolCall(

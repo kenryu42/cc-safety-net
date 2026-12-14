@@ -1,5 +1,7 @@
 #!/usr/bin/env node
 import { parseCommandArgs } from '@/cli/args';
+import { createFailedClosedDenial, formatDenial, formatHookFailureNotice } from '@/core/denial';
+import { blocksOnHookFailure } from '@/core/policy/env';
 import { findHookIntegrationByFlag, findLegacyTopLevelHookIntegration } from './hook-integrations';
 
 async function main(): Promise<void> {
@@ -32,5 +34,22 @@ async function main(): Promise<void> {
 
 main().catch((error: unknown) => {
   console.error('CC Safety Net error:', error);
-  process.exit(1);
+  const commandName = process.argv[2];
+  if (commandName?.toLowerCase() !== 'hook' && !findLegacyTopLevelHookIntegration(commandName)) {
+    process.exit(1);
+  }
+  if (
+    blocksOnHookFailure(
+      new Map(
+        Object.entries(process.env).flatMap(([name, value]) =>
+          value === undefined ? [] : [[name, value] as const],
+        ),
+      ),
+    )
+  ) {
+    console.error(formatDenial(createFailedClosedDenial()));
+    process.exit(2);
+  }
+  console.error(formatHookFailureNotice('an unexpected error'));
+  process.exit(0);
 });

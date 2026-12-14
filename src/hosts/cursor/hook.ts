@@ -69,7 +69,7 @@ function resolveCursorContext(
 ): ToolCallContext | null {
   const requestedRoots = requestedCursorRoots(input);
   if (!requestedRoots[0]) {
-    outputFailedClosed(outputDeny, toolInput, toolName);
+    outputFailedClosed(outputDeny, toolInput, toolName, 'unreadable hook input');
     return null;
   }
   const roots = requestedRoots.flatMap((root) => {

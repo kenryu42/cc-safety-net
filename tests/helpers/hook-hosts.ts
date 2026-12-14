@@ -26,7 +26,10 @@ export type HookOutcome = {
   reason?: string;
   stderr?: number;
   exitCode?: number;
+  failsOpen?: true;
 };
+
+export const BLOCK_ON_HOOK_FAILURE = 'CC_SAFETY_NET_BLOCK_ON_HOOK_FAILURE';
 
 export type HookRow = {
   name: string;
@@ -51,15 +54,21 @@ const FAILED_CLOSED = {
   ruleId: 'analysis.failed-closed',
   reason: REASON_SAFETY_NET_FAILED_CLOSED,
 } as const;
+const HOOK_FAILURE = { ...FAILED_CLOSED, failsOpen: true } as const;
+const UNREADABLE_INPUT = { document: 'deny', audit: 'none', failsOpen: true } as const;
 const SESSION_UNUSABLE = {
   document: 'deny',
   audit: 'deny',
+  ruleId: 'cwd.session-unusable',
   reason: cwdReason('session', 'unusable'),
+  failsOpen: true,
 } as const;
 const SESSION_OUTSIDE = {
   document: 'deny',
   audit: 'deny',
+  ruleId: 'cwd.session-outside-workspace',
   reason: cwdReason('session', 'outside-workspace'),
+  failsOpen: true,
 } as const;
 const REQUESTED_UNUSABLE = {
   document: 'deny',
@@ -84,9 +93,9 @@ const OUTCOMES: Readonly<Record<string, HookOutcome>> = {
     audit: 'none',
   },
   'an event the host does not handle': { document: 'none', audit: 'none' },
-  'a payload that is not JSON': { document: 'deny', audit: 'none' },
-  'an empty payload': { document: 'deny', audit: 'none' },
-  'a payload that is an array': { document: 'deny', audit: 'none' },
+  'a payload that is not JSON': UNREADABLE_INPUT,
+  'an empty payload': UNREADABLE_INPUT,
+  'a payload that is an array': UNREADABLE_INPUT,
   'a payload past the input byte limit': { document: 'deny', audit: 'none' },
   'a payload without a tool name': MALFORMED,
   'a payload with a blank tool name': MALFORMED,
@@ -96,6 +105,7 @@ const OUTCOMES: Readonly<Record<string, HookOutcome>> = {
     audit: 'deny',
     ruleId: 'secret.home.ssh',
   },
+  'a read tool input nested past the traversal limit': FAILED_CLOSED,
   'a payload without a cwd': { document: 'none', audit: 'allow' },
   'a cwd that is a regular file': SESSION_UNUSABLE,
   'a cwd that does not exist': SESSION_UNUSABLE,
@@ -287,8 +297,8 @@ const OUTCOMES: Readonly<Record<string, HookOutcome>> = {
     audit: 'deny',
     ruleId: 'secret.home.ssh',
   },
-  'tool args that are not a string': { document: 'deny', audit: 'deny' },
-  'tool args that are not JSON': { document: 'deny', audit: 'deny' },
+  'tool args that are not a string': { document: 'deny', audit: 'deny', failsOpen: true },
+  'tool args that are not JSON': { document: 'deny', audit: 'deny', failsOpen: true },
   'a powershell command': {
     document: 'deny',
     audit: 'deny',
@@ -302,7 +312,7 @@ const OUTCOMES: Readonly<Record<string, HookOutcome>> = {
   'a working directory outside the workspace roots': REQUESTED_OUTSIDE,
   'a working directory that does not exist': REQUESTED_UNUSABLE,
   'a blank working directory': MALFORMED,
-  'no workspace roots': FAILED_CLOSED,
+  'no workspace roots': HOOK_FAILURE,
   'workspace roots that do not exist': SESSION_UNUSABLE,
   'a cwd outside the workspace roots': SESSION_OUTSIDE,
   'a Cwd inside the workspace paths': { document: 'none', audit: 'allow' },
@@ -324,7 +334,7 @@ const OUTCOMES: Readonly<Record<string, HookOutcome>> = {
     audit: 'deny',
     ruleId: 'git.reset-hard',
   },
-  'a blank workspace path': FAILED_CLOSED,
+  'a blank workspace path': HOOK_FAILURE,
   'a blank Cwd': MALFORMED,
   'a destructive line sent to a background task': {
     document: 'deny',
@@ -383,8 +393,19 @@ const ANSWERED_OUTCOMES: Readonly<Record<string, HookOutcome>> = {
     audit: 'none',
   },
   'a read tool over a relative path': { document: 'allow', audit: 'none' },
-  'a payload without a cwd': FAILED_CLOSED,
+  'a payload without a cwd': HOOK_FAILURE,
 };
+
+const BLOCKED_IN_BOTH_MODES = new Set([
+  'a payload past the input byte limit',
+  'a payload without a tool name',
+  'a read tool input nested past the traversal limit',
+  'a command that breaches an analysis limit',
+  'a command that cannot be parsed',
+  'an undocumented key token written to a process',
+  'tool input the host truncated',
+  'a tool cwd that does not exist',
+]);
 
 export type HookHost = {
   id: string;
@@ -415,6 +436,10 @@ const DOTTED_DIRECTORY = '..cache';
 const AT_PREFIXED_FILE = '@.netrc';
 const AT_PREFIXED_DIRECTORY = '@.ssh';
 const OVERSIZED_PAYLOAD = `{"pad":"${'x'.repeat(8 * 1024 * 1024 - 9)}"}`;
+const NESTED_PAST_TRAVERSAL_LIMIT = Array.from({ length: 65 }).reduce<unknown>(
+  (inner) => ({ inner }),
+  'x',
+);
 
 export function createHookFixture(prefix: string): HookFixture {
   const root = mkdtempSync(join(process.env.CC_SAFETY_NET_TEST_TMPDIR ?? tmpdir(), prefix));
@@ -1425,6 +1450,14 @@ function commonRows(spec: HostSpec, fixture: HookFixture): Omit<HookRow, 'expect
         cwd: fixture.project,
       }),
     },
+    {
+      name: 'a read tool input nested past the traversal limit',
+      stdin: payload({
+        tool: 'Read',
+        args: { file_path: 'README.md', options: NESTED_PAST_TRAVERSAL_LIMIT },
+        cwd: fixture.project,
+      }),
+    },
     { name: 'a payload without a cwd', stdin: commandPayload('git status') },
     ...(spec.cwdFromProcess
       ? []
@@ -1460,21 +1493,52 @@ function commonRows(spec: HostSpec, fixture: HookFixture): Omit<HookRow, 'expect
   ];
 }
 
-function outcomeFor(spec: HostSpec, name: string): HookOutcome {
+function declaredOutcome(spec: HostSpec, name: string): HookOutcome {
   const outcome =
     (spec.answersEveryCall === true ? ANSWERED_OUTCOMES[name] : undefined) ?? OUTCOMES[name];
   if (outcome === undefined) throw new Error(`no declared outcome for hook row: ${name}`);
+  return outcome;
+}
+
+function blockedOutcome(spec: HostSpec, outcome: HookOutcome): HookOutcome {
   if (spec.denyExitCode === undefined || outcome.document !== 'deny') return outcome;
   return { ...outcome, stderr: (outcome.stderr ?? 0) + 1, exitCode: spec.denyExitCode };
+}
+
+function defaultOutcome(spec: HostSpec, outcome: HookOutcome): HookOutcome {
+  if (!outcome.failsOpen) return blockedOutcome(spec, outcome);
+  return {
+    document: spec.answersEveryCall ? 'allow' : 'none',
+    audit: outcome.audit === 'deny' ? 'allow' : 'none',
+    ruleId: outcome.ruleId,
+    stderr: 1,
+    failsOpen: true,
+  };
 }
 
 export const HOOK_HOSTS: readonly HookHost[] = HOST_SPECS.map((spec) => ({
   id: spec.id,
   flag: spec.flag,
   ported: spec.ported,
-  rows: (fixture: HookFixture) =>
-    [...commonRows(spec, fixture), ...(spec.extraRows?.(fixture) ?? [])].map((row) => ({
-      ...row,
-      expected: outcomeFor(spec, row.name),
-    })),
+  rows: (fixture: HookFixture) => {
+    const rows = [...commonRows(spec, fixture), ...(spec.extraRows?.(fixture) ?? [])];
+    return [
+      ...rows.map((row) => ({
+        ...row,
+        expected: defaultOutcome(spec, declaredOutcome(spec, row.name)),
+      })),
+      ...rows
+        .filter(
+          (row) => declaredOutcome(spec, row.name).failsOpen || BLOCKED_IN_BOTH_MODES.has(row.name),
+        )
+        .map((row) => ({
+          ...row,
+          env: { ...row.env, [BLOCK_ON_HOOK_FAILURE]: '1' },
+          expected: blockedOutcome(spec, {
+            ...declaredOutcome(spec, row.name),
+            failsOpen: undefined,
+          }),
+        })),
+    ];
+  },
 }));

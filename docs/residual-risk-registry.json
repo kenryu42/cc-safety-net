@@ -215,6 +215,18 @@
         "date": "2026-12-07",
         "sources": ["Maintainer decision on issue #403, recorded in PR #410"]
       }
+    },
+    {
+      "id": "RR-17",
+      "title": "A Hook That Fails Lets the Call Run",
+      "boundary": "hook-failure-fails-open",
+      "affected_modes": ["standard", "strict", "paranoid"],
+      "strict_fixture": null,
+      "adjudication": {
+        "kind": "design",
+        "date": "2026-12-14",
+        "sources": ["Maintainer decision on the hook-failure fail-open change"]
+      }
     }
   ]
 }

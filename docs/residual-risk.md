@@ -346,3 +346,20 @@ still follows the script, but nothing nested inside Node or Python code does, in
 or `perl -e` command.
 
 Adjudicated 2026-12-07. Source: maintainer decision on issue #403, recorded in PR #410.
+
+### RR-17: A Hook That Fails Lets the Call Run
+
+When CC Safety Net cannot reach a verdict on a tool call, a command-hook integration allows the
+call by default. That covers an unexpected error anywhere in the hook, including a crash while
+analyzing one specific command, hook input it cannot read, and a session working directory or
+workspace root that is unusable or outside the workspace. It prints one stderr line naming what
+failed and, where the session is known, writes one audit entry with decision `allow` and the
+failure's rule id. A command whose text crashes the analyzer therefore runs unchecked: a crash on
+one command cannot be told apart from a broken install that crashes on every call, and blocking
+every call drives users to uninstall. `CC_SAFETY_NET_BLOCK_ON_HOOK_FAILURE=1` restores the block.
+Verdicts about the call itself keep blocking either way: input past an analysis or size limit,
+`analysis.strict-unparseable`, `tool-call.malformed`, and a requested working directory that is
+unusable or outside the workspace. When the hook process never starts or the host kills it at its
+timeout, the host decides, and the variable cannot change that.
+
+Adjudicated 2026-12-14. Source: maintainer decision on the hook-failure fail-open change.

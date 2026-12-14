@@ -303,6 +303,7 @@ export function isolatedEnv(home: string, level?: SafetyLevel, env: Record<strin
     CC_SAFETY_NET_PARANOID_RM: '',
     CC_SAFETY_NET_PARANOID_INTERPRETERS: '',
     CC_SAFETY_NET_WORKTREE: '',
+    CC_SAFETY_NET_BLOCK_ON_HOOK_FAILURE: '',
     ...env,
   });
 }

@@ -79,7 +79,7 @@ function resolveGrokBuildContext(
 ): ToolCallContext | null {
   const requestedRoot = requestedGrokBuildRoot(input);
   if (!requestedRoot) {
-    outputFailedClosed(outputDeny, toolInput, toolName);
+    outputFailedClosed(outputDeny, toolInput, toolName, 'unreadable hook input');
     return null;
   }
   const root = firstTrustedRoot([requestedRoot], environment.paths);
