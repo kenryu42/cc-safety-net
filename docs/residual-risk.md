@@ -354,19 +354,21 @@ command-hook integrations and in the in-process plugins for OpenCode, Pi, OpenCl
 DeepSeek Harness. That covers an unexpected error anywhere in the hook or plugin, including a crash
 while analyzing one specific command, hook input or a host event it cannot read, a host that gives
 no workspace, and a session working directory or workspace root that is unusable or outside the
-workspace. It prints a stderr notice naming what failed; an unexpected error also prints the raw
-`CC Safety Net error:` line before it. It writes one audit entry with decision `allow` and the
-failure's rule id when it knows the session: a plugin whenever the host names one, a command hook
-when its input was parsed and names a session and the failure happens while handling the tool
-call. Input that cannot be parsed, an error before the input is parsed, and an error in the hook
-runner outside the tool-call handling leave only stderr. A command whose text crashes the analyzer
-therefore runs unchecked: a crash on one command cannot be told apart from a broken install that
-crashes on every call, and blocking every call drives users to uninstall.
-`CC_SAFETY_NET_BLOCK_ON_HOOK_FAILURE=1` restores the block. Verdicts about the call itself keep
-blocking either way: input past an analysis or size limit, `analysis.strict-unparseable`,
-`tool-call.malformed`, a requested working directory that is unusable or outside the workspace, an
-OpenClaw `exec` on a host other than Gateway, and a plugin call the host already cancelled. When
-the hook process never starts, the host kills it at its timeout, or a host fails to load the
-plugin, the host decides, and the variable cannot change that.
+workspace. It prints a stderr notice naming what failed. An error caught by the outermost handler
+also prints the raw `CC Safety Net error:` line before it; a crash inside the analyzer prints only
+the notice, plus its cause with `CC_SAFETY_NET_DEBUG=1` on every host but OpenCode. It writes one
+audit entry with decision `allow` and the failure's rule id when it knows the session: a plugin
+whenever the host names one, a command hook when its input was parsed and names a session and the
+failure happens while handling the tool call. Input that cannot be parsed, an error before the
+input is parsed, and an error in the hook runner outside the tool-call handling leave only stderr.
+A command whose text crashes the analyzer therefore runs unchecked: a crash on one command cannot
+be told apart from a broken install that crashes on every call, and blocking every call drives
+users to uninstall. `CC_SAFETY_NET_BLOCK_ON_HOOK_FAILURE=1` restores the block. Verdicts about the
+call itself keep blocking either way: input past an analysis or size limit,
+`analysis.strict-unparseable`, `tool-call.malformed`, a requested working directory that is
+unusable or outside the workspace, an OpenClaw `exec` whose `host` is neither `auto` nor `gateway`,
+and a plugin call the host already cancelled. When the hook process never starts, the host kills it
+at its timeout, or a host fails to load the plugin, the host decides, and the variable cannot
+change that.
 
 Adjudicated 2026-12-14. Source: maintainer decision on the hook-failure fail-open change.
