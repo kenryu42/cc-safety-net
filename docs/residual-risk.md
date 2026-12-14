@@ -349,9 +349,9 @@ Adjudicated 2026-12-07. Source: maintainer decision on issue #403, recorded in P
 
 ### RR-17: A Hook That Fails Lets the Call Run
 
-When CC Safety Net cannot reach a verdict on a tool call, it allows the call by default, both in
-command-hook integrations and in the in-process plugins for OpenCode, Pi, OpenClaw, Amp, and
-DeepSeek Harness. That covers an unexpected error anywhere in the hook or plugin, including a crash
+When CC Safety Net cannot reach a verdict on a tool call, it allows the call by default in
+command-hook integrations, in the in-process plugins for OpenCode, Pi, OpenClaw, Amp, and DeepSeek
+Harness, and in the Hermes Agent plugin. That covers an unexpected error anywhere in the hook or plugin, including a crash
 while analyzing one specific command, hook input or a host event it cannot read, a host that gives
 no workspace, and a session working directory or workspace root that is unusable or outside the
 workspace. It prints a stderr notice naming what failed. An error caught by the outermost handler
@@ -361,6 +361,9 @@ audit entry with decision `allow` and the failure's rule id when it knows the se
 whenever the host names one, a command hook when its input was parsed and names a session and the
 failure happens while handling the tool call. Input that cannot be parsed, an error before the
 input is parsed, and an error in the hook runner outside the tool-call handling leave only stderr.
+The Hermes Agent plugin also allows the call, with only the stderr notice, when its analyzer is not
+on PATH or cannot start, runs past 20 seconds, exits non-zero, or prints output it cannot read, and
+when Hermes' own directory lookup is missing.
 A command whose text crashes the analyzer therefore runs unchecked: a crash on one command cannot
 be told apart from a broken install that crashes on every call, and blocking every call drives
 users to uninstall. `CC_SAFETY_NET_BLOCK_ON_HOOK_FAILURE=1` restores the block. Verdicts about the

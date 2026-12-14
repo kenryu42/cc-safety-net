@@ -1,3 +1,4 @@
+import { ENV_FLAGS } from '@/core/policy/env';
 import { managedHookCommands } from '@/hosts/managed-command';
 
 export const HERMES_AGENT_PLUGIN_NAME = 'cc-safety-net';
@@ -5,7 +6,7 @@ export const HERMES_AGENT_PLUGIN_NAME = 'cc-safety-net';
 export const HERMES_AGENT_MANAGED_HEADER =
   '# cc-safety-net managed Hermes Agent plugin. Do not edit. Reinstall with: npx -y cc-safety-net install --hermes-agent';
 
-const ANALYSIS_TIMEOUT_SECONDS = 30;
+const ANALYSIS_TIMEOUT_SECONDS = 20;
 
 function header(version: string): string {
   return `${HERMES_AGENT_MANAGED_HEADER}\n# version: ${version}\n`;
@@ -27,7 +28,8 @@ function buildPluginSource(version: string): string {
 Registers pre_tool_call and forwards the tool call to the packaged CC Safety Net
 adapter (cc-safety-net hook --hermes-agent) over JSON stdin. The adapter prints nothing
 when the call is allowed and an {"action": "block", ...} directive when it is denied.
-Every transport and analysis failure is returned as a block that names its cause.
+When the check itself cannot run or answer, the call is allowed with a warning on stderr,
+or blocked with its cause named when ${ENV_FLAGS.blockOnHookFailure.name} is set.
 """
 
 import json
@@ -35,6 +37,7 @@ import os
 import shutil
 import signal
 import subprocess
+import sys
 
 HOOK_EVENT = "pre_tool_call"
 SUPPORTED_TOOLS = ("patch", "read_file", "terminal", "write_file")
@@ -43,10 +46,18 @@ ANALYZER = [${managedHookCommands['hermes-agent']
     .map((word) => `"${word}"`)
     .join(', ')}]
 TIMEOUT_SECONDS = ${ANALYSIS_TIMEOUT_SECONDS}
+BLOCK_ON_HOOK_FAILURE = "${ENV_FLAGS.blockOnHookFailure.name}"
+NOTICE_PREFIX = "CC Safety Net"
 
 
-def _block(detail):
-    return {"action": "block", "message": "CC Safety Net failed closed: " + detail}
+def _hook_failure(detail):
+    if os.environ.get(BLOCK_ON_HOOK_FAILURE, "").lower() in ("1", "true"):
+        return {"action": "block", "message": "CC Safety Net failed closed: " + detail}
+    sys.stderr.write(
+        "CC Safety Net: could not check this tool call (%s); allowing it. Set %s=1 to block instead.\\n"
+        % (detail.rstrip("."), BLOCK_ON_HOOK_FAILURE)
+    )
+    return None
 
 
 def _terminal_cwd(task_id):
@@ -89,16 +100,16 @@ def _pre_tool_call(tool_name="", args=None, session_id="", task_id="", **_):
 
     executable = shutil.which(ANALYZER[0])
     if executable is None:
-        return _block(ANALYZER[0] + " was not found on PATH.")
+        return _hook_failure(ANALYZER[0] + " was not found on PATH.")
 
     try:
         cwd = _terminal_cwd(task_id) if tool_name == "terminal" else _file_tool_cwd(task_id)
     except OSError as error:
-        return _block("the working directory could not be resolved (%s)." % error)
+        return _hook_failure("the working directory could not be resolved (%s)." % error)
     except ImportError as error:
         # Without Hermes' own directory lookup we cannot tell which directory the call acts in,
         # and analysing the wrong one clears every path-scoped protection.
-        return _block(
+        return _hook_failure(
             "the Hermes %s directory could not be read (%s). Update cc-safety-net and "
             "reinstall the plugin with: npx -y cc-safety-net install --hermes-agent."
             % ("session" if tool_name == "terminal" else "file tool", error)
@@ -140,10 +151,10 @@ def _pre_tool_call(tool_name="", args=None, session_id="", task_id="", **_):
             **launch_options,
         )
     except OSError as error:
-        return _block("analysis could not start (%s)." % error)
+        return _hook_failure("analysis could not start (%s)." % error)
 
     try:
-        stdout, _ = process.communicate(payload, timeout=TIMEOUT_SECONDS)
+        stdout, stderr = process.communicate(payload, timeout=TIMEOUT_SECONDS)
     except subprocess.TimeoutExpired:
         try:
             if os.name == "nt":
@@ -172,25 +183,28 @@ def _pre_tool_call(tool_name="", args=None, session_id="", task_id="", **_):
             process.communicate(timeout=1)
         except (OSError, subprocess.SubprocessError):
             pass
-        return _block("analysis timed out after %ss." % TIMEOUT_SECONDS)
+        return _hook_failure("analysis timed out after %ss." % TIMEOUT_SECONDS)
 
     if process.returncode != 0:
-        return _block("analysis exited with status %s." % process.returncode)
+        return _hook_failure("analysis exited with status %s." % process.returncode)
 
     directive = (stdout or "").strip()
     if not directive:
+        sys.stderr.writelines(
+            line for line in (stderr or "").splitlines(True) if line.startswith(NOTICE_PREFIX)
+        )
         return None
 
     try:
         parsed = json.loads(directive)
     except ValueError:
-        return _block("analysis returned unreadable output.")
+        return _hook_failure("analysis returned unreadable output.")
 
     if isinstance(parsed, dict) and parsed.get("action") == "block":
         message = parsed.get("message")
         if isinstance(message, str) and message:
             return parsed
-    return _block("analysis returned an unexpected directive.")
+    return _hook_failure("analysis returned an unexpected directive.")
 
 
 def register(ctx):
