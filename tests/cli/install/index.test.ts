@@ -1,4 +1,4 @@
-import { afterEach, expect, test } from 'bun:test';
+import { afterEach, expect, jest, test } from 'bun:test';
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { AMP_MANAGED_HEADER } from '@/hosts/amp/artifact';
@@ -855,6 +855,47 @@ test('DeepSeek Harness without Desktop adds the bundle to the web profile throug
     exitCode: 0,
     lines: ['Uninstalled DeepSeek Harness integration', ''],
     log: ['npx -y @deepseek-ai/dsh@latest plugin --profile web remove cc-safety-net\t<root>'],
+  });
+});
+
+const twoMinutesIntoTheCommand = async <T>(start: () => Promise<T>) => {
+  jest.useFakeTimers();
+  const pending = start();
+  await Bun.spawn([process.execPath, '-e', 'setTimeout(() => {}, 500)']).exited;
+  jest.advanceTimersByTime(120_001);
+  jest.useRealTimers();
+  return pending;
+};
+
+test('a DeepSeek Harness command still running after two minutes is left to finish', async () => {
+  const installed = await twoMinutesIntoTheCommand(() =>
+    flow({
+      invoke: 'install',
+      args: ['--deepseek-harness'],
+      seedTmp: { 'web-profile/package.json': dshManifest(['cc-safety-net']) },
+      script: dshWebAdd('<root>/tmp/web-profile').map((entry) => ({ ...entry, delayMs: 1200 })),
+    }),
+  );
+  expect(installed).toMatchObject({
+    exitCode: 0,
+    lines: [
+      'Installed DeepSeek Harness integration',
+      'Added cc-safety-net to the DeepSeek Harness web profile.',
+      '',
+    ],
+  });
+
+  const removed = await twoMinutesIntoTheCommand(() =>
+    flow({
+      invoke: 'uninstall',
+      args: ['--deepseek-harness'],
+      script: [{ command: 'npx', delayMs: 1200 }],
+      seed: { [DSH_WEB_PROFILE]: dshManifest(['cc-safety-net']) },
+    }),
+  );
+  expect(removed).toMatchObject({
+    exitCode: 0,
+    lines: ['Uninstalled DeepSeek Harness integration', ''],
   });
 });
 
