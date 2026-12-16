@@ -814,7 +814,15 @@ const dshManifest = (bundles: readonly string[]) =>
 const dshWebAdd = (seedDir: string) => [
   {
     command: 'npx',
-    args: ['-y', '@deepseek-ai/dsh', 'plugin', '--profile', 'web', 'add', 'cc-safety-net@dev'],
+    args: [
+      '-y',
+      '@deepseek-ai/dsh@latest',
+      'plugin',
+      '--profile',
+      'web',
+      'add',
+      'cc-safety-net@dev',
+    ],
     seedDir,
     seedInto: '<home>/.dsh/profiles/web',
   },
@@ -834,7 +842,7 @@ test('DeepSeek Harness without Desktop adds the bundle to the web profile throug
       'Added cc-safety-net to the DeepSeek Harness web profile.',
       '',
     ],
-    log: ['npx -y @deepseek-ai/dsh plugin --profile web add cc-safety-net@dev\t<root>'],
+    log: ['npx -y @deepseek-ai/dsh@latest plugin --profile web add cc-safety-net@dev\t<root>'],
   });
 
   const removed = await flow({
@@ -846,7 +854,7 @@ test('DeepSeek Harness without Desktop adds the bundle to the web profile throug
   expect(removed).toMatchObject({
     exitCode: 0,
     lines: ['Uninstalled DeepSeek Harness integration', ''],
-    log: ['npx -y @deepseek-ai/dsh plugin --profile web remove cc-safety-net\t<root>'],
+    log: ['npx -y @deepseek-ai/dsh@latest plugin --profile web remove cc-safety-net\t<root>'],
   });
 });
 

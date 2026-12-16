@@ -16,7 +16,7 @@ const WEB_MANIFEST = '.dsh/profiles/web/package.json';
 const MAC_CLI = 'DeepSeek Harness.app/Contents/Resources/runtime/cli/bin/dsh';
 const WINDOWS_CLI = 'AppData/Local/Programs/DeepSeek Harness/resources/runtime/cli/bin/dsh.cmd';
 const MAC_LOCK = 'Library/Application Support/@deepseek-ai/dsh-desktop/SingletonLock';
-const NPX_DSH = ['npx', '-y', '@deepseek-ai/dsh'] as const;
+const NPX_DSH = ['npx', '-y', '@deepseek-ai/dsh@latest'] as const;
 const PINNED = `cc-safety-net@${getPackageVersion()}` as const;
 const RUNNING =
   'Quit DeepSeek Harness Desktop, then run this command again: Desktop plugins can only change while it is closed.';

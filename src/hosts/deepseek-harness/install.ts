@@ -16,7 +16,7 @@ import { getPackageVersion } from '@/hosts/system-info';
 type DesktopLocation = { platform?: NodeJS.Platform; systemApplications?: string };
 
 const PACKAGE_NAME = 'cc-safety-net';
-const NPX_DSH = ['npx', '-y', '@deepseek-ai/dsh'] as const;
+const NPX_DSH = ['npx', '-y', '@deepseek-ai/dsh@latest'] as const;
 const DESKTOP_APP_NAME = 'DeepSeek Harness';
 const DESKTOP_USER_DATA = ['@deepseek-ai', 'dsh-desktop'] as const;
 const DESKTOP_RUNNING =
