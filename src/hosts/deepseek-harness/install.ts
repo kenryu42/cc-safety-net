@@ -1,7 +1,7 @@
 import { existsSync, readlinkSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Environment } from '@/core/environment';
-import { DEEPSEEK_HARNESS_NPM_PROBE } from '@/hosts/catalog';
+import { DEEPSEEK_HARNESS_INSTALLER_NPX_SPEC, DEEPSEEK_HARNESS_NPM_PROBE } from '@/hosts/catalog';
 import {
   getDeepSeekHarnessProfilesDir,
   listInstalledDeepSeekHarnessProfiles,
@@ -16,7 +16,7 @@ import { getPackageVersion } from '@/hosts/system-info';
 type DesktopLocation = { platform?: NodeJS.Platform; systemApplications?: string };
 
 const PACKAGE_NAME = 'cc-safety-net';
-const NPX_DSH = ['npx', '-y', '@deepseek-ai/dsh@latest'] as const;
+const NPX_DSH = ['npx', '-y', DEEPSEEK_HARNESS_INSTALLER_NPX_SPEC] as const;
 const DESKTOP_APP_NAME = 'DeepSeek Harness';
 const DESKTOP_USER_DATA = ['@deepseek-ai', 'dsh-desktop'] as const;
 const DESKTOP_RUNNING =

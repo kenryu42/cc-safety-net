@@ -3,7 +3,7 @@ import { existsSync, statSync } from 'node:fs';
 import { delimiter, extname, join } from 'node:path';
 import { stripVTControlCharacters } from 'node:util';
 
-import { installIntegrationMetadata } from '@/hosts/catalog';
+import { DEEPSEEK_HARNESS_INSTALLER_NPX_PROBE, installIntegrationMetadata } from '@/hosts/catalog';
 import type { SystemInfo } from '@/hosts/doctor-types';
 
 declare const __PKG_VERSION__: string | undefined;
@@ -188,7 +188,13 @@ export async function getSystemInfo(
   const versionProbes = Promise.all(
     installIntegrationMetadata.map(
       async (integration) =>
-        [integration.id, parseVersion(await fetcher([...integration.probeCommand]))] as const,
+        [
+          integration.id,
+          parseVersion(await fetcher([...integration.probeCommand])) ??
+            (integration.id === 'deepseek-harness'
+              ? parseVersion(await fetcher([...DEEPSEEK_HARNESS_INSTALLER_NPX_PROBE]))
+              : null),
+        ] as const,
     ),
   );
   const [
