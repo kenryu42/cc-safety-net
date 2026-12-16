@@ -12,7 +12,7 @@ import {
   type PluginToolCallHost,
 } from '@/hosts/hook/plugin-adapter';
 
-export const OPENCLAW_EXEC_TOOL = 'exec';
+const OPENCLAW_EXEC_TOOL = 'exec';
 
 const PROVEN_EXEC_HOSTS = new Set(['auto', 'gateway']);
 

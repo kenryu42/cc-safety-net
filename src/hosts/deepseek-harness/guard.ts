@@ -41,7 +41,7 @@ type DeepSeekHarnessContext = {
   on: (event: 'tools/post-execute', listener: DeepSeekHarnessPostExecuteListener) => () => void;
 };
 
-export const DEEPSEEK_HARNESS_COMMAND_TOOLS = new Map<string, CommandToolKind>([
+const DEEPSEEK_HARNESS_COMMAND_TOOLS = new Map<string, CommandToolKind>([
   ['bash', 'posix'],
   ['pwsh', 'powershell'],
 ]);

@@ -28,7 +28,7 @@ interface GrokBuildHookInput {
 
 type GrokBuildHookOutput = { decision: 'allow' } | { decision: 'deny'; reason: string };
 
-export const GROK_BUILD_COMMAND_TOOLS = new Map<string, CommandToolKind>([
+const GROK_BUILD_COMMAND_TOOLS = new Map<string, CommandToolKind>([
   ['run_terminal_command', 'auto'],
   ['run_terminal_cmd', 'auto'],
   ['monitor', 'auto'],

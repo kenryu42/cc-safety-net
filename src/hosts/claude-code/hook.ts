@@ -9,7 +9,7 @@ import {
 } from '@/hosts/hook/constants';
 import { type PreToolUseHookInput, runPreToolUseHook } from '@/hosts/hook/pre-tool-use';
 
-export const CLAUDE_CODE_COMMAND_TOOLS = new Map<string, CommandToolKind>([
+const CLAUDE_CODE_COMMAND_TOOLS = new Map<string, CommandToolKind>([
   ['Bash', 'posix'],
   ['PowerShell', 'powershell'],
   ['Monitor', 'posix'],

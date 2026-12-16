@@ -36,7 +36,7 @@ type PiToolCallEvent = {
   input?: Record<string, unknown>;
 };
 
-export const PI_COMMAND_TOOL_ADAPTERS = new Map<string, CommandToolKind>([
+const PI_COMMAND_TOOL_ADAPTERS = new Map<string, CommandToolKind>([
   ['bash', 'posix'],
   ['powershell', 'powershell'],
 ]);
