@@ -134,6 +134,12 @@ export function printHelp(): void {
     ),
   );
   lines.push(
+    formatEnvironmentVariable(
+      `${ENV_FLAGS.blockOnHookFailure.name}=1`,
+      'Block a tool call when CC Safety Net fails before reaching a verdict',
+    ),
+  );
+  lines.push(
     formatEnvironmentVariable('CC_SAFETY_NET_HOME', 'Override rule config home directory'),
   );
   lines.push('');

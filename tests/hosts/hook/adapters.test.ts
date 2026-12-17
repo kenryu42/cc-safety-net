@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { REASON_COMMAND_ANALYSIS_LIMIT } from '@/core/budget';
 import { captureHookRun, clearAuditLogs, readAuditEntries } from '../../helpers/hook-capture';
 import {
+  BLOCK_ON_HOOK_FAILURE,
   createHookFixture,
   HOOK_HOSTS,
   type HookHost,
@@ -88,12 +89,19 @@ function rowNamed(host: HookHost, name: string): HookRow {
 
 const debugStage = (line: string) => line.replace(/^(CC Safety Net debug: [^:]+: ).*$/s, '$1');
 
+const FAIL_OPEN_NOTICE =
+  /^CC Safety Net: could not check this tool call \(.+\); allowing it\. Set CC_SAFETY_NET_BLOCK_ON_HOOK_FAILURE=1 to block instead\.$/;
+
+const modeOf = (row: HookRow) =>
+  row.env?.[BLOCK_ON_HOOK_FAILURE] === '1' ? ` with ${BLOCK_ON_HOOK_FAILURE}=1` : '';
+
 for (const host of HOOK_HOSTS) {
   for (const row of host.rows(fixture)) {
-    test(`${host.id}: ${row.name}`, async () => {
+    test(`${host.id}: ${row.name}${modeOf(row)}`, async () => {
       const ported = await runSide(host, row);
       expect(ported.stdout).toHaveLength(row.expected.document === 'none' ? 0 : 1);
       expect(ported.stderr.map(debugStage)).toHaveLength(row.expected.stderr ?? 0);
+      if (row.expected.failsOpen) expect(ported.stderr.at(-1)).toMatch(FAIL_OPEN_NOTICE);
       expect(ported.exitCode).toBe(row.expected.exitCode ?? 0);
       expect(ported.audit.map((line) => line.entry.decision)).toEqual(
         row.expected.audit === 'none' ? [] : [row.expected.audit],
@@ -130,7 +138,8 @@ for (const host of HOOK_HOSTS) {
 
 test('a session directory that no longer exists is named as the working directory', async () => {
   const host = HOOK_HOSTS[0] as HookHost;
-  const ported = await runSide(host, rowNamed(host, 'a cwd that does not exist'));
+  const row = rowNamed(host, 'a cwd that does not exist');
+  const ported = await runSide(host, { ...row, env: { [BLOCK_ON_HOOK_FAILURE]: '1' } });
   const message = JSON.parse(ported.stdout[0] as string).hookSpecificOutput
     .permissionDecisionReason as string;
 

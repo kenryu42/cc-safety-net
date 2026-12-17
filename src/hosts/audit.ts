@@ -110,6 +110,7 @@ export function writeIntegrationDenialAudit(
     shape?: string;
     toolName?: string;
     cwd?: string | null;
+    decision?: 'allow' | 'deny';
   },
 ): void {
   let sessionId: string | undefined;
@@ -127,7 +128,7 @@ export function writeIntegrationDenialAudit(
     denial.reason,
     options.cwd ?? null,
     {
-      decision: 'deny',
+      decision: options.decision ?? 'deny',
       agent: options.agent,
       shape: options.shape,
       toolName: options.toolName ?? denial.toolName,

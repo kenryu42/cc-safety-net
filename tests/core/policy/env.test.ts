@@ -277,8 +277,9 @@ describe('the environment variables that resolve safety capabilities', () => {
       'debug CC_SAFETY_NET_DEBUG (no legacy name)',
       'auditScope CC_SAFETY_NET_AUDIT_SCOPE (no legacy name)',
       'projectTightenOnly CC_SAFETY_NET_PROJECT_TIGHTEN_ONLY (no legacy name)',
+      'blockOnHookFailure CC_SAFETY_NET_BLOCK_ON_HOOK_FAILURE (no legacy name)',
     ]);
-    expect(ENV_NAMES).toHaveLength(14);
+    expect(ENV_NAMES).toHaveLength(15);
   });
 
   test.each(RESOLVED.map((row) => [row.behavior, row] as const))('%s', (_behavior, row) => {

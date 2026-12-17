@@ -101,7 +101,7 @@ function resolveAntigravityContext(
 ): ToolCallContext | null {
   const workspacePaths = requestedWorkspacePaths(input, environment.home);
   if (!workspacePaths[0]) {
-    outputFailedClosed(outputDeny, toolInput, toolName);
+    outputFailedClosed(outputDeny, toolInput, toolName, 'unreadable hook input');
     return null;
   }
   const configRoots = workspacePaths.flatMap((root) => {
@@ -155,7 +155,7 @@ function resolveAntigravityContext(
   if (containedCwd) {
     const configCwd = mostSpecificContainingRoot(containedCwd, configRoots);
     if (!configCwd) {
-      outputFailedClosed(outputDeny, toolInput, toolName);
+      outputFailedClosed(outputDeny, toolInput, toolName, 'an unexpected error');
       return null;
     }
     return { configCwd, executionCwd: containedCwd };

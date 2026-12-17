@@ -52,6 +52,11 @@ const ENV_VARS: Array<{
     description: 'Ignore project policy settings that weaken the user policy',
     defaultBehavior: 'off',
   },
+  {
+    flag: ENV_FLAGS.blockOnHookFailure,
+    description: 'Block a tool call when CC Safety Net fails before reaching a verdict',
+    defaultBehavior: 'off (allow and report on stderr)',
+  },
 ];
 
 export function getEnvironmentInfo(environment: Environment): EnvVarInfo[] {

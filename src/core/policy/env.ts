@@ -24,6 +24,7 @@ export const ENV_FLAGS = {
   debug: { name: 'CC_SAFETY_NET_DEBUG' },
   auditScope: { name: 'CC_SAFETY_NET_AUDIT_SCOPE' },
   projectTightenOnly: { name: 'CC_SAFETY_NET_PROJECT_TIGHTEN_ONLY' },
+  blockOnHookFailure: { name: 'CC_SAFETY_NET_BLOCK_ON_HOOK_FAILURE' },
 } as const satisfies Record<string, EnvFlag>;
 
 const SAFETY_LEVELS: PolicySafetyLevel[] = ['standard', 'strict', 'paranoid'];
@@ -68,6 +69,10 @@ export function resolveAuditScope(value: string | undefined): 'all' | 'blocked' 
 
 export function shouldRecordAllowedCommands(env: ReadonlyMap<string, string>): boolean {
   return resolveAuditScope(getEnvFlagValue(ENV_FLAGS.auditScope, env)) === 'all';
+}
+
+export function blocksOnHookFailure(env: ReadonlyMap<string, string>): boolean {
+  return envTruthy(ENV_FLAGS.blockOnHookFailure, env);
 }
 
 export function deriveEffectiveSafetyLevel(

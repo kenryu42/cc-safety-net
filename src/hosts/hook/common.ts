@@ -2,12 +2,18 @@ import {
   createFailedClosedDenial,
   formatAskPrompt,
   formatDenial,
+  formatHookFailureNotice,
   formatIntegrationError,
   type IntegrationDenial,
   projectGuardDenial,
 } from '@/core/denial';
 import { createProcessEnvironment, type Environment } from '@/core/environment';
-import { ENV_FLAGS, envTruthy, shouldRecordAllowedCommands } from '@/core/policy/env';
+import {
+  blocksOnHookFailure,
+  ENV_FLAGS,
+  envTruthy,
+  shouldRecordAllowedCommands,
+} from '@/core/policy/env';
 import { getCommandFromToolInput, ToolInputLimitError } from '@/core/tool-input';
 import {
   cwdProblem,
@@ -26,7 +32,7 @@ import type { CommandToolKind, ToolCallContext, ToolRoute } from '@/gate/invocat
 import { createToolInvocation } from '@/gate/invocation';
 import { type GuardDependencies, GuardEvaluationError, type GuardStage } from '@/gate/pipeline';
 import { writeIntegrationDenialAudit } from '@/hosts/audit';
-import { evaluateRuntimeGuard } from '@/hosts/runtime';
+import { evaluateRuntimeGuard, isAnalysisCrash } from '@/hosts/runtime';
 
 type HookDenyOutput = (denial: IntegrationDenial) => void;
 
@@ -37,6 +43,7 @@ type HookAdapter<T> = {
   canPromptPerson?: (input: T) => boolean;
   outputAsk?: (denial: IntegrationDenial) => void;
   outputAllow?: () => void;
+  failOpen: boolean;
   guardDependencies?: Partial<GuardDependencies>;
   isSupported: (input: T) => boolean;
   handOff?: (input: object) => Promise<void> | undefined;
@@ -57,7 +64,10 @@ type HookAdapter<T> = {
   getSessionId: (input: T) => string | undefined;
 };
 
-type ConfiguredHookAdapter<T> = Omit<HookAdapter<T>, 'outputDeny' | 'outputAsk' | 'outputAllow'> & {
+type ConfiguredHookAdapter<T> = Omit<
+  HookAdapter<T>,
+  'outputDeny' | 'outputAsk' | 'outputAllow' | 'failOpen'
+> & {
   createDenyOutput: (message: string) => object;
   createAskOutput?: (message: string) => object;
   createAllowOutput?: () => object;
@@ -135,27 +145,30 @@ async function readHookInput<T>(outputDeny: HookDenyOutput): Promise<T | undefin
             reason: `CC Safety Net cannot check this tool call because its input is larger than ${HOOK_INPUT_MAX_BYTES / (1024 * 1024)} MiB. Split it into smaller calls.`,
             intent: 'use_alternative',
           }
-        : { reason: 'Failed to parse hook input JSON.' },
+        : { reason: 'Failed to parse hook input JSON.', hookFailure: 'unreadable hook input' },
     );
     return undefined;
   }
 
   if (!inputText) {
-    outputDeny({ reason: 'Missing hook input JSON.' });
+    outputDeny({ reason: 'Missing hook input JSON.', hookFailure: 'unreadable hook input' });
     return undefined;
   }
 
   return parseHookJson<T>(inputText, outputDeny, 'Failed to parse hook input JSON.');
 }
 
-async function runHookAdapter<T>(adapter: HookAdapter<T>, parsedInput?: T): Promise<void> {
-  const environment = createProcessEnvironment();
+async function runHookAdapter<T>(
+  adapter: HookAdapter<T>,
+  environment: Environment,
+  parsedInput?: T,
+): Promise<void> {
   const input = parsedInput ?? (await readHookInput<T>(adapter.outputDeny));
   if (input === undefined) {
     return;
   }
   if (!input || typeof input !== 'object' || Array.isArray(input)) {
-    outputFailedClosed(adapter.outputDeny);
+    adapter.outputDeny(createFailedClosedDenial({ hookFailure: 'unreadable hook input' }));
     return;
   }
 
@@ -176,89 +189,102 @@ async function runHookAdapter<T>(adapter: HookAdapter<T>, parsedInput?: T): Prom
       shape,
       toolName,
       cwd: denial.cwd ?? auditCwd,
+      decision: adapter.failOpen && denial.hookFailure ? 'allow' : 'deny',
     });
     adapter.outputDeny(denial);
   };
 
-  const toolNameInput = adapter.getToolName(input);
-  if (typeof toolNameInput !== 'string' || toolNameInput.trim() === '') {
-    outputMalformedToolCall((denial) => outputPreflightDeny(denial), getRawHookToolInput(input));
-    return;
-  }
-  const toolName = toolNameInput;
-  const outputToolPreflightDeny = (denial: IntegrationDenial): void =>
-    outputPreflightDeny(denial, toolName);
-
-  let toolInputResult: ToolInputResult;
   try {
-    toolInputResult = adapter.getToolInput(input, toolName, outputToolPreflightDeny, environment);
-  } catch (error) {
-    if (!(error instanceof ToolInputLimitError)) throw error;
-    outputFailedClosed(outputToolPreflightDeny, undefined, toolName);
-    return;
-  }
-  if (!toolInputResult.ok) return;
-
-  const context = adapter.getContext(
-    input,
-    toolInputResult.input,
-    toolName,
-    outputToolPreflightDeny,
-    environment,
-  );
-  if (!context) return;
-
-  let command: string | undefined;
-  try {
-    command = getCommandFromToolInput(toolInputResult.input);
-  } catch (error) {
-    if (!(error instanceof ToolInputLimitError)) throw error;
-    outputFailedClosed(outputToolPreflightDeny, undefined, toolName);
-    return;
-  }
-  const invocation = createToolInvocation(
-    toolName,
-    toolInputResult.input,
-    toolInputResult.route,
-    context,
-    command ?? null,
-  );
-  try {
-    const evaluation = evaluateRuntimeGuard(environment, invocation, {
-      guard: {
-        auditAllowed: shouldRecordAllowedCommands(environment.env),
-        dependencies: adapter.guardDependencies,
-      },
-      audit: { agent, shape, getSessionId: () => adapter.getSessionId(input) },
-    });
-    const denial = projectGuardDenial(evaluation, {
-      includeEvidence: true,
-      toolName: evaluation.stage === 'command-analysis' ? undefined : toolName,
-    });
-    if (denial) {
-      if (
-        denial.unverifiedByStandardMode &&
-        adapter.outputAsk &&
-        adapter.canPromptPerson?.(input)
-      ) {
-        adapter.outputAsk(denial);
-        return;
-      }
-      adapter.outputDeny(denial);
+    const toolNameInput = adapter.getToolName(input);
+    if (typeof toolNameInput !== 'string' || toolNameInput.trim() === '') {
+      outputMalformedToolCall((denial) => outputPreflightDeny(denial), getRawHookToolInput(input));
       return;
     }
-    adapter.outputAllow?.();
-  } catch (error) {
-    if (!(error instanceof GuardEvaluationError)) {
-      throw error;
+    const toolName = toolNameInput;
+    const outputToolPreflightDeny = (denial: IntegrationDenial): void =>
+      outputPreflightDeny(denial, toolName);
+
+    let toolInputResult: ToolInputResult;
+    try {
+      toolInputResult = adapter.getToolInput(input, toolName, outputToolPreflightDeny, environment);
+    } catch (error) {
+      if (!(error instanceof ToolInputLimitError)) throw error;
+      outputFailedClosed(outputToolPreflightDeny, undefined, toolName);
+      return;
     }
-    logHookGuardError(error, environment.env);
-    const denial = projectGuardDenial(error.evaluation, {
-      includeEvidence: true,
-      toolName: error.evaluation.stage === 'command-analysis' ? undefined : toolName,
-    });
-    if (denial) adapter.outputDeny(denial);
-    return;
+    if (!toolInputResult.ok) return;
+
+    const context = adapter.getContext(
+      input,
+      toolInputResult.input,
+      toolName,
+      outputToolPreflightDeny,
+      environment,
+    );
+    if (!context) return;
+
+    let command: string | undefined;
+    try {
+      command = getCommandFromToolInput(toolInputResult.input);
+    } catch (error) {
+      if (!(error instanceof ToolInputLimitError)) throw error;
+      outputFailedClosed(outputToolPreflightDeny, undefined, toolName);
+      return;
+    }
+    const invocation = createToolInvocation(
+      toolName,
+      toolInputResult.input,
+      toolInputResult.route,
+      context,
+      command ?? null,
+    );
+    try {
+      const evaluation = evaluateRuntimeGuard(environment, invocation, {
+        guard: {
+          auditAllowed: shouldRecordAllowedCommands(environment.env),
+          dependencies: adapter.guardDependencies,
+        },
+        audit: {
+          agent,
+          shape,
+          getSessionId: () => adapter.getSessionId(input),
+          failOpen: adapter.failOpen,
+        },
+      });
+      const denial = projectGuardDenial(evaluation, {
+        includeEvidence: true,
+        toolName: evaluation.stage === 'command-analysis' ? undefined : toolName,
+      });
+      if (denial) {
+        if (
+          denial.unverifiedByStandardMode &&
+          adapter.outputAsk &&
+          adapter.canPromptPerson?.(input)
+        ) {
+          adapter.outputAsk(denial);
+          return;
+        }
+        adapter.outputDeny(denial);
+        return;
+      }
+      adapter.outputAllow?.();
+    } catch (error) {
+      if (!(error instanceof GuardEvaluationError)) {
+        throw error;
+      }
+      logHookGuardError(error, environment.env);
+      const denial = projectGuardDenial(error.evaluation, {
+        includeEvidence: true,
+        toolName: error.evaluation.stage === 'command-analysis' ? undefined : toolName,
+      });
+      if (!denial) return;
+      adapter.outputDeny(
+        isAnalysisCrash(error) ? { ...denial, hookFailure: 'an unexpected error' } : denial,
+      );
+    }
+  } catch (error) {
+    console.error('CC Safety Net error:', error);
+    outputPreflightDeny(createFailedClosedDenial({ hookFailure: 'an unexpected error' }));
   }
 }
 
@@ -302,7 +328,8 @@ export async function runConfiguredHookAdapter<T>(
   adapter: ConfiguredHookAdapter<T>,
   parsedInput?: T,
 ): Promise<void> {
-  const outputDeny: HookDenyOutput = (denial) => outputHookDeny(adapter, denial);
+  const environment = createProcessEnvironment();
+  const failOpen = !blocksOnHookFailure(environment.env);
   const createAskOutput = adapter.createAskOutput;
   const outputAsk = createAskOutput
     ? (denial: IntegrationDenial) =>
@@ -312,11 +339,23 @@ export async function runConfiguredHookAdapter<T>(
   const outputAllow = createAllowOutput
     ? () => console.log(JSON.stringify(createAllowOutput()))
     : undefined;
+  const outputDeny: HookDenyOutput = (denial) => {
+    if (!failOpen || !denial.hookFailure) {
+      outputHookDeny(adapter, denial);
+      return;
+    }
+    console.error(formatHookFailureNotice(denial.hookFailure));
+    outputAllow?.();
+  };
 
   try {
-    await runHookAdapter<T>({ ...adapter, outputDeny, outputAsk, outputAllow }, parsedInput);
+    await runHookAdapter<T>(
+      { ...adapter, outputDeny, outputAsk, outputAllow, failOpen },
+      environment,
+      parsedInput,
+    );
   } catch (error) {
     console.error('CC Safety Net error:', error);
-    outputDeny(createFailedClosedDenial());
+    outputDeny(createFailedClosedDenial({ hookFailure: 'an unexpected error' }));
   }
 }

@@ -19,6 +19,7 @@ type RuntimeAuditOptions = {
   agent: string;
   shape?: string;
   getSessionId: () => string | undefined;
+  failOpen?: boolean;
 };
 
 export function evaluateRuntimeGuard(
@@ -38,7 +39,11 @@ export function evaluateRuntimeGuard(
       error.evaluation,
       options,
       !(error.cause instanceof ToolInputLimitError),
-      { stage: error.stage, errorCode: classifyAuditError(error.cause) },
+      {
+        stage: error.stage,
+        errorCode: classifyAuditError(error.cause),
+        allowed: options.audit.failOpen === true && isAnalysisCrash(error),
+      },
     );
     throw error;
   }
@@ -50,23 +55,28 @@ function writeRuntimeAudit(
   evaluation: GuardEvaluation,
   options: { guard?: Omit<GuardOptions, 'environment'>; audit: RuntimeAuditOptions },
   includeInvocationCommand = true,
-  failure?: { stage: AuditFailureStage; errorCode: AuditErrorCode },
+  failure?: { stage: AuditFailureStage; errorCode: AuditErrorCode; allowed: boolean },
 ): void {
+  const audit = projectGuardAudit(
+    evaluation.promotedInvocation ?? invocation,
+    evaluation,
+    options.guard?.auditAllowed ?? false,
+    includeInvocationCommand,
+    failure,
+  );
   writeGuardAudit(
     environment,
-    projectGuardAudit(
-      evaluation.promotedInvocation ?? invocation,
-      evaluation,
-      options.guard?.auditAllowed ?? false,
-      includeInvocationCommand,
-      failure,
-    ),
+    audit && failure?.allowed ? { ...audit, decision: 'allow' } : audit,
     options.audit.getSessionId,
     {
       agent: options.audit.agent,
       shape: options.audit.shape,
     },
   );
+}
+
+export function isAnalysisCrash(error: GuardEvaluationError): boolean {
+  return classifyAuditError(error.cause) === 'unexpected-error';
 }
 
 function classifyAuditError(cause: unknown): AuditErrorCode {

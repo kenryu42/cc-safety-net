@@ -47,8 +47,6 @@ type Row = {
   input: (fixture: Fixture) => string | Uint8Array;
   env?: Record<string, string | undefined>;
   breaks?: 'analyzer' | 'context';
-  contains?: string;
-  lines: number;
 };
 
 function runPorted(row: Row) {
@@ -83,21 +81,22 @@ const shellPayload = (fixture: Fixture, command: string) =>
     tool_input: { command },
   });
 
+const BLOCKING = { CC_SAFETY_NET_BLOCK_ON_HOOK_FAILURE: '1' };
+const UNEXPECTED_ERROR_NOTICE =
+  'CC Safety Net: could not check this tool call (an unexpected error); allowing it. Set CC_SAFETY_NET_BLOCK_ON_HOOK_FAILURE=1 to block instead.';
+const ANALYZER_DEBUG = `CC Safety Net debug: hook analysis failed: ${ANALYZER_FAILURE}`;
+
 const ROWS: readonly Row[] = [
   {
     name: 'an analyzer that fails',
     input: (fixture) => shellPayload(fixture, 'echo analyzed'),
     breaks: 'analyzer',
-    contains: 'failed closed',
-    lines: 1,
   },
   {
     name: 'an analyzer that fails with debug output on',
     input: (fixture) => shellPayload(fixture, 'echo analyzed'),
     env: { CC_SAFETY_NET_DEBUG: '1' },
     breaks: 'analyzer',
-    contains: 'failed closed',
-    lines: 1,
   },
 ];
 
@@ -122,6 +121,7 @@ function environmentFor(row: Row) {
     CC_SAFETY_NET_AUDIT_HOME: join(fixture.home, 'audit-ported'),
     CC_SAFETY_NET_AUDIT_SCOPE: undefined,
     CC_SAFETY_NET_DEBUG: undefined,
+    CC_SAFETY_NET_BLOCK_ON_HOOK_FAILURE: undefined,
     ...row.env,
   };
 }
@@ -133,38 +133,61 @@ async function runSide(row: Row) {
   return { ...captured, entries: readAuditEntries(join(fixture.home, 'audit-ported')) };
 }
 
-describe('one payload through both runners', () => {
+describe('an analyzer that crashes', () => {
   for (const row of ROWS) {
-    test(row.name, async () => {
+    const debug = row.env?.CC_SAFETY_NET_DEBUG === '1' ? [ANALYZER_DEBUG] : [];
+
+    test(`${row.name} allows the call, says so on stderr, and audits it as allowed`, async () => {
       const ported = await runSide(row);
 
-      expect(ported.entries).toHaveLength(row.lines);
-      expect(ported.stdout.join('\n')).toContain(row.contains ?? '');
+      expect(ported.stdout).toStrictEqual([JSON.stringify({ allow: true })]);
+      expect(ported.stderr).toStrictEqual([...debug, UNEXPECTED_ERROR_NOTICE]);
+      expect(ported.entries.map(({ entry }) => [entry.decision, entry.ruleId])).toStrictEqual([
+        ['allow', 'analysis.failed-closed'],
+      ]);
+    });
+
+    test(`${row.name} denies when blocking on hook failure is on`, async () => {
+      const ported = await runSide({ ...row, env: { ...row.env, ...BLOCKING } });
+
       expect(ported.stdout).toHaveLength(1);
-      expect(ported.stderr).toEqual(
-        row.env?.CC_SAFETY_NET_DEBUG === '1'
-          ? [`CC Safety Net debug: hook analysis failed: ${ANALYZER_FAILURE}`]
-          : [],
-      );
+      expect(ported.stdout[0]).toContain('failed closed');
+      expect(ported.stderr).toStrictEqual(debug);
+      expect(ported.entries.map(({ entry }) => [entry.decision, entry.ruleId])).toStrictEqual([
+        ['deny', 'analysis.failed-closed'],
+      ]);
     });
   }
 });
 
-test('an adapter that throws denies in the host format instead of escaping the runner', async () => {
-  const row: Row = {
-    name: 'context',
-    input: (current) => shellPayload(current, 'git status'),
-    breaks: 'context',
-    lines: 0,
-  };
+const contextRow: Row = {
+  name: 'context',
+  input: (current) => shellPayload(current, 'git status'),
+  breaks: 'context',
+};
 
-  const ported = await runSide(row);
+test('an adapter that throws allows the call in the host format and audits it as allowed', async () => {
+  const ported = await runSide(contextRow);
+  expect(ported.stdout).toStrictEqual([JSON.stringify({ allow: true })]);
+  expect(ported.stderr[0]).toStartWith('CC Safety Net error:');
+  expect(ported.stderr[0]).toContain(CONTEXT_FAILURE);
+  expect(ported.stderr.slice(1)).toStrictEqual([UNEXPECTED_ERROR_NOTICE]);
+  expect(ported.entries.map(({ entry }) => [entry.decision, entry.ruleId])).toStrictEqual([
+    ['allow', 'analysis.failed-closed'],
+  ]);
+});
+
+test('an adapter that throws denies in the host format and audits it when blocking on hook failure is on', async () => {
+  const ported = await runSide({ ...contextRow, env: BLOCKING });
   expect(ported.stdout).toStrictEqual([
     JSON.stringify({ deny: formatDenial(createFailedClosedDenial()) }),
   ]);
   expect(ported.stderr[0]).toStartWith('CC Safety Net error:');
   expect(ported.stderr[0]).toContain(CONTEXT_FAILURE);
-  expect(ported.entries).toStrictEqual([]);
+  expect(ported.stderr).toHaveLength(1);
+  expect(ported.entries.map(({ entry }) => [entry.decision, entry.ruleId])).toStrictEqual([
+    ['deny', 'analysis.failed-closed'],
+  ]);
 });
 
 const SCRIPT_TEXT = [
@@ -180,7 +203,6 @@ test('a denial for a script read from disk names its file and line, never its te
     name: 'script',
     input: (current) => shellPayload(current, 'sh scripts/evil.sh'),
     env: { CC_SAFETY_NET_LEVEL: 'strict' },
-    lines: 1,
   };
 
   const ported = await runSide(row);

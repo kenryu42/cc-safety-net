@@ -1,5 +1,6 @@
 import { REASON_SAFETY_NET_FAILED_CLOSED } from './budget';
 import type { BlockIntent, Decision } from './decision';
+import { ENV_FLAGS } from './policy/env';
 import { redactSecrets } from './redaction';
 
 export interface FormatBlockedMessageInput {
@@ -53,6 +54,11 @@ export function formatBlockedMessage(input: FormatBlockedMessageInput): string {
     .join('\n\n');
 }
 
+export type HookFailure =
+  | 'an unexpected error'
+  | 'unreadable hook input'
+  | 'an unusable session working directory';
+
 export type IntegrationDenial = {
   reason: string;
   ruleId?: string;
@@ -64,6 +70,7 @@ export type IntegrationDenial = {
 
   configWarning?: string;
   unverifiedByStandardMode?: true;
+  hookFailure?: HookFailure;
 };
 
 export function projectGuardDenial(
@@ -88,7 +95,7 @@ export function projectGuardDenial(
 }
 
 export function createFailedClosedDenial(
-  options: Pick<IntegrationDenial, 'command' | 'segment' | 'toolName'> = {},
+  options: Pick<IntegrationDenial, 'command' | 'segment' | 'toolName' | 'hookFailure'> = {},
 ): IntegrationDenial {
   return {
     reason: REASON_SAFETY_NET_FAILED_CLOSED,
@@ -97,7 +104,12 @@ export function createFailedClosedDenial(
     command: options.command,
     segment: options.segment ?? options.command,
     toolName: options.toolName,
+    ...(options.hookFailure ? { hookFailure: options.hookFailure } : {}),
   };
+}
+
+export function formatHookFailureNotice(failure: HookFailure): string {
+  return `CC Safety Net: could not check this tool call (${failure}); allowing it. Set ${ENV_FLAGS.blockOnHookFailure.name}=1 to block instead.`;
 }
 
 export function createMalformedToolCallDenial(
@@ -121,12 +133,14 @@ const CWD_DENIALS = {
         "CC Safety Net cannot check tool calls because the session's working directory or workspace root no longer exists, is inaccessible, is not a directory, or uses an unsupported path form. Ask the user to restart the session from an existing directory.",
       intent: 'hard_stop',
       ruleId: 'cwd.session-unusable',
+      hookFailure: 'an unusable session working directory',
     },
     'outside-workspace': {
       reason:
         "CC Safety Net cannot check tool calls because the session's working directory is outside its workspace roots. Ask the user to restart the session from a directory inside the workspace.",
       intent: 'hard_stop',
       ruleId: 'cwd.session-outside-workspace',
+      hookFailure: 'an unusable session working directory',
     },
   },
   requested: {
@@ -145,7 +159,7 @@ const CWD_DENIALS = {
   },
 } as const satisfies Record<
   string,
-  Record<string, { reason: string; intent: BlockIntent; ruleId: string }>
+  Record<string, { reason: string; intent: BlockIntent; ruleId: string; hookFailure?: HookFailure }>
 >;
 
 export type CwdProblem = keyof (typeof CWD_DENIALS)['session'];

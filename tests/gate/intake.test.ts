@@ -158,7 +158,9 @@ describe('parsing the hook document', () => {
     const denials: IntegrationDenial[] = [];
     const parsed: unknown = parseHookJson(row.text, (denial) => denials.push(denial), 'bad json');
     expect(parsed).toEqual(row.parsed);
-    expect(denials).toEqual(row.denied ? [{ reason: 'bad json' }] : []);
+    expect(denials).toEqual(
+      row.denied ? [{ reason: 'bad json', hookFailure: 'unreadable hook input' }] : [],
+    );
   });
 });
 
@@ -372,6 +374,7 @@ describe('the execution directory a hook call reports', () => {
         command: 'echo hi',
         segment: 'echo hi',
         toolName: 'Bash',
+        hookFailure: 'unreadable hook input',
       },
     ]);
   });
@@ -391,6 +394,7 @@ describe('the execution directory a hook call reports', () => {
         command: 'echo hi',
         cwd: cwd(),
         toolName: 'Bash',
+        hookFailure: 'an unusable session working directory',
       },
     ]);
   });
