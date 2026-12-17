@@ -2,7 +2,7 @@ import { describe, expect, spyOn, test } from 'bun:test';
 import { join } from 'node:path';
 import { withEnv } from '../helpers';
 import { clearAuditLogs, readAuditEntries } from './hook-capture';
-import { type HookFixture, hostEnv } from './hook-hosts';
+import { BLOCK_ON_HOOK_FAILURE, type HookFixture, hostEnv } from './hook-hosts';
 
 export async function captureInProcessCall<T>(
   fixture: HookFixture,
@@ -51,12 +51,74 @@ export function describeDifferential<Row extends { name: string }, Outcome>(
   });
 }
 
-export function expectFallbackDeny(
-  ported: { returned: unknown; stderr: string[]; entries: unknown[] },
-  expected: { denial: unknown; failure: string },
+const FAIL_OPEN_NOTICE =
+  /^CC Safety Net: could not check this tool call \(.+\); allowing it\. Set CC_SAFETY_NET_BLOCK_ON_HOOK_FAILURE=1 to block instead\.$/;
+
+const BLOCKING = { [BLOCK_ON_HOOK_FAILURE]: '1' };
+
+type CapturedCall = {
+  returned: unknown;
+  stderr: string[];
+  entries: { entry: Record<string, unknown> }[];
+};
+
+export type HostCallRow = {
+  name: string;
+  env?: Record<string, string | undefined>;
+  contains?: string;
+  blocked: boolean;
+  lines: number;
+  failsOpen?: true;
+  blocksInBothModes?: true;
+};
+
+export function describeHostCalls<Row extends HostCallRow, Outcome extends CapturedCall>(
+  title: string,
+  rows: readonly Row[],
+  run: (row: Row) => Promise<Outcome>,
+  check: (row: Row, outcome: Outcome) => void,
 ): void {
-  expect(ported.returned).toStrictEqual(expected.denial);
-  expect(ported.stderr[0]).toStartWith('CC Safety Net error:');
-  expect(ported.stderr[0]).toContain(expected.failure);
-  expect(ported.entries).toStrictEqual([]);
+  const expanded = rows.flatMap((row) => {
+    const blocking = {
+      ...row,
+      name: `${row.name} with ${BLOCK_ON_HOOK_FAILURE}=1`,
+      env: { ...row.env, ...BLOCKING },
+      failsOpen: undefined,
+    };
+    if (row.failsOpen) return [{ ...row, blocked: false, contains: undefined }, blocking];
+    return row.blocksInBothModes ? [row, blocking] : [row];
+  });
+  describeDifferential(title, expanded, run, (row, outcome) => {
+    check(row, outcome);
+    expect(outcome.stderr.some((line) => FAIL_OPEN_NOTICE.test(line))).toBe(row.failsOpen === true);
+    if (!row.failsOpen) return;
+    expect(outcome.stderr.at(-1)).toMatch(FAIL_OPEN_NOTICE);
+    for (const { entry } of outcome.entries) {
+      expect(entry.decision).toBe('allow');
+      expect(entry.ruleId).toMatch(/^(analysis\.failed-closed|cwd\.session-)/);
+    }
+  });
+}
+
+export async function expectUnexpectedErrorAnswered(
+  call: (env: Record<string, string | undefined>) => Promise<CapturedCall>,
+  expected: { allow: unknown; denial: unknown; failure: string; audited: boolean },
+): Promise<void> {
+  const allowed = await call({});
+  const blocked = await call(BLOCKING);
+  for (const outcome of [allowed, blocked]) {
+    expect(outcome.stderr[0]).toStartWith('CC Safety Net error:');
+    expect(outcome.stderr[0]).toContain(expected.failure);
+  }
+  expect(allowed.returned).toStrictEqual(expected.allow);
+  expect(allowed.stderr).toHaveLength(2);
+  expect(allowed.stderr[1]).toMatch(FAIL_OPEN_NOTICE);
+  expect(blocked.returned).toStrictEqual(expected.denial);
+  expect(blocked.stderr).toHaveLength(1);
+  expect(allowed.entries.map(({ entry }) => entry.decision)).toEqual(
+    expected.audited ? ['allow'] : [],
+  );
+  expect(blocked.entries.map(({ entry }) => entry.decision)).toEqual(
+    expected.audited ? ['deny'] : [],
+  );
 }

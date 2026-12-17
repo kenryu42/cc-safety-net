@@ -49,7 +49,7 @@ export function createOpenCodeV2Plugin() {
                 expandHomeWorkdir: true,
                 tool: event.tool,
                 sessionID: event.sessionID,
-                ...getOpenCodeV2ToolCall(event.tool, event.input, shell),
+                read: () => getOpenCodeV2ToolCall(event.tool, event.input, shell),
               }),
             catch: (error) =>
               new Tool.Error({ message: error instanceof Error ? error.message : String(error) }),

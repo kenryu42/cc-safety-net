@@ -22,7 +22,7 @@ import { Tool } from '@opencode/schema/tool';
 import { Effect } from 'effect';
 import { createOpenCodeV2Plugin } from '@/hosts/opencode/v2';
 import { createHookFixture, type HookFixture } from '../../helpers/hook-hosts';
-import { captureInProcessCall } from '../../helpers/in-process';
+import { captureInProcessCall, expectUnexpectedErrorAnswered } from '../../helpers/in-process';
 
 let fixture: HookFixture;
 beforeEach(() => {
@@ -93,11 +93,19 @@ function event(tool: string, input: unknown): ToolHooks['execute.before'] {
 }
 
 function callTool(runtime: ReturnType<typeof host>, tool: string, input: unknown) {
-  return captureInProcessCall(fixture, {}, () =>
+  return callEvent(runtime, event(tool, input));
+}
+
+function callEvent(
+  runtime: ReturnType<typeof host>,
+  toolEvent: ToolHooks['execute.before'],
+  env: Record<string, string | undefined> = {},
+) {
+  return captureInProcessCall(fixture, env, () =>
     Effect.runPromise(
       Effect.scoped(
         runtime.register.pipe(
-          Effect.andThen(() => Effect.forEach(runtime.tools, (hook) => hook(event(tool, input)))),
+          Effect.andThen(() => Effect.forEach(runtime.tools, (hook) => hook(toolEvent))),
           Effect.as('executed'),
           Effect.catchTag('Tool.Error', (error) => Effect.succeed(error)),
         ),
@@ -139,6 +147,26 @@ test.each([
     expect(result.entries[0]?.entry).toMatchObject({ sessionId: 'ses_v2-test', decision: 'deny' });
   },
 );
+
+test('v2 answers a tool event it cannot read without escaping the hook', async () => {
+  const failure = 'injected tool event failure';
+  const unreadable = Object.defineProperty(event('shell', {}), 'input', {
+    get: () => {
+      throw new Error(failure);
+    },
+  });
+  await expectUnexpectedErrorAnswered(
+    async (env) => {
+      const outcome = await callEvent(host(), unreadable, env);
+      return {
+        ...outcome,
+        returned:
+          outcome.returned instanceof Tool.Error ? outcome.returned.message : outcome.returned,
+      };
+    },
+    { allow: 'executed', denial: failure, failure, audited: true },
+  );
+});
 
 test('v2 records effective cwd', async () => {
   const runtime = host();

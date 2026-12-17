@@ -6,11 +6,12 @@ import {
   createFailedClosedDenial,
   createMalformedToolCallDenial,
   formatDenial,
+  formatHookFailureNotice,
   type IntegrationDenial,
   projectGuardDenial,
 } from '@/core/denial';
-import { createProcessEnvironment } from '@/core/environment';
-import { shouldRecordAllowedCommands } from '@/core/policy/env';
+import { createProcessEnvironment, type Environment } from '@/core/environment';
+import { blocksOnHookFailure, shouldRecordAllowedCommands } from '@/core/policy/env';
 import { isDeclaredWithoutCwdArgument } from '@/core/policy/scope-policy';
 import {
   getCommandFromToolInput,
@@ -24,14 +25,10 @@ import {
   type ToolCallContext,
   type ToolRoute,
 } from '@/gate/invocation';
-import {
-  type GuardDependencies,
-  type GuardEvaluation,
-  GuardEvaluationError,
-} from '@/gate/pipeline';
+import { type GuardDependencies, GuardEvaluationError } from '@/gate/pipeline';
 import { writeIntegrationDenialAudit } from '@/hosts/audit';
 import { loadBuiltinCommands } from '@/hosts/opencode/builtin-commands/commands';
-import { evaluateRuntimeGuard } from '@/hosts/runtime';
+import { evaluateRuntimeGuard, isAnalysisCrash } from '@/hosts/runtime';
 
 type CCSafetyNetPluginInput = PluginInput & {
   homeDir?: string;
@@ -68,8 +65,13 @@ export function createCCSafetyNetPlugin(guardDependencies: Partial<GuardDependen
           homeDir,
           tool: input.tool,
           sessionID: input.sessionID,
-          toolInput: output.args,
-          route: getOpenCodeToolRoute(input.tool, resolveOpenCodeShellRoute(currentConfig?.shell)),
+          read: () => ({
+            toolInput: output.args,
+            route: getOpenCodeToolRoute(
+              input.tool,
+              resolveOpenCodeShellRoute(currentConfig?.shell),
+            ),
+          }),
           guardDependencies,
         });
       },
@@ -77,105 +79,127 @@ export function createCCSafetyNetPlugin(guardDependencies: Partial<GuardDependen
   }) satisfies Plugin;
 }
 
-export function evaluateOpenCodeTool({
-  configCwd,
-  homeDir,
-  expandHomeWorkdir = false,
-  tool,
-  sessionID,
-  toolInput,
-  route,
-  guardDependencies = {},
-}: {
+type OpenCodeToolCall = {
   configCwd: string;
   homeDir?: string;
   expandHomeWorkdir?: boolean;
   tool: string;
   sessionID: string;
-  toolInput: unknown;
-  route: ToolRoute;
+  read: () => { toolInput: unknown; route: ToolRoute };
   guardDependencies?: Partial<GuardDependencies>;
-}): void {
+};
+
+export function evaluateOpenCodeTool(call: OpenCodeToolCall): void {
   const environment =
-    homeDir === undefined
+    call.homeDir === undefined
       ? createProcessEnvironment()
-      : { ...createProcessEnvironment(), home: homeDir };
-  const throwPreflightDenial = (
+      : { ...createProcessEnvironment(), home: call.homeDir };
+  const failOpen = !blocksOnHookFailure(environment.env);
+  const denial = findOpenCodeDenial(call, environment, failOpen);
+  if (!denial) return;
+  if (!failOpen || !denial.hookFailure) throwBlocked(denial);
+  console.error(formatHookFailureNotice(denial.hookFailure));
+}
+
+function findOpenCodeDenial(
+  {
+    configCwd,
+    expandHomeWorkdir = false,
+    tool,
+    sessionID,
+    read,
+    guardDependencies = {},
+  }: OpenCodeToolCall,
+  environment: Environment,
+  failOpen: boolean,
+): IntegrationDenial | undefined {
+  const preflightDenial = (
     denial: IntegrationDenial,
     toolName?: string,
     cwd: string | null = configCwd,
-  ): never => {
+  ) => {
     writeIntegrationDenialAudit(environment, denial, () => sessionID, {
       agent: 'opencode',
       toolName,
       cwd,
+      decision: failOpen && denial.hookFailure ? 'allow' : 'deny',
     });
-    throwBlocked(denial);
+    return denial;
   };
-  if (typeof tool !== 'string' || tool.trim() === '') {
-    throwPreflightDenial(createMalformedToolCallDenial());
-  }
-
-  let command: string | undefined;
   try {
-    command = getCommandFromToolInput(toolInput);
-  } catch (error) {
-    if (!(error instanceof ToolInputLimitError)) throw error;
-    throwPreflightDenial(createFailedClosedDenial({ toolName: tool }), tool);
-  }
-  if (!isUsableDirectory(configCwd)) {
-    throwPreflightDenial(
-      createCwdDenial(
-        { directory: 'session', problem: 'unusable', cwd: configCwd },
-        { command, toolName: tool },
-      ),
-      tool,
-    );
-    return;
-  }
-  const executionCwd = resolveOpenCodeExecutionCwd(
-    configCwd,
-    toolInput,
-    expandHomeWorkdir ? environment.home : undefined,
-    () => route.kind === 'unknown' && isDeclaredWithoutCwdArgument(environment, configCwd, tool),
-  );
-  if (executionCwd === null) {
-    throwPreflightDenial(createMalformedToolCallDenial({ command, toolName: tool }), tool);
-    return;
-  }
-  if (typeof executionCwd !== 'string') {
-    throwPreflightDenial(
-      createCwdDenial(executionCwd, { command, toolName: tool }),
-      tool,
-      executionCwd.cwd,
-    );
-    return;
-  }
-  const context: ToolCallContext = { configCwd, executionCwd };
-  const invocation = createToolInvocation(tool, toolInput, route, context, command ?? null);
-  try {
-    const evaluation = evaluateRuntimeGuard(environment, invocation, {
-      guard: {
-        auditAllowed: shouldRecordAllowedCommands(environment.env),
-        dependencies: guardDependencies,
-      },
-      audit: {
-        agent: 'opencode',
-        getSessionId: () => sessionID,
-      },
-    });
-    throwGuardDenial(evaluation);
-  } catch (error) {
-    if (!(error instanceof GuardEvaluationError)) throw error;
-    if (
-      error.stage === 'policy-protection' ||
-      error.stage === 'config-load' ||
-      error.stage === 'secret-protection'
-    ) {
-      throw error.cause;
+    if (typeof tool !== 'string' || tool.trim() === '') {
+      return preflightDenial(createMalformedToolCallDenial());
     }
-    throwGuardDenial(error.evaluation);
-    return;
+    const toolCall = read();
+
+    let command: string | undefined;
+    try {
+      command = getCommandFromToolInput(toolCall.toolInput);
+    } catch (error) {
+      if (!(error instanceof ToolInputLimitError)) throw error;
+      return preflightDenial(createFailedClosedDenial({ toolName: tool }), tool);
+    }
+    if (!isUsableDirectory(configCwd)) {
+      return preflightDenial(
+        createCwdDenial(
+          { directory: 'session', problem: 'unusable', cwd: configCwd },
+          { command, toolName: tool },
+        ),
+        tool,
+      );
+    }
+    const executionCwd = resolveOpenCodeExecutionCwd(
+      configCwd,
+      toolCall.toolInput,
+      expandHomeWorkdir ? environment.home : undefined,
+      () =>
+        toolCall.route.kind === 'unknown' &&
+        isDeclaredWithoutCwdArgument(environment, configCwd, tool),
+    );
+    if (executionCwd === null) {
+      return preflightDenial(createMalformedToolCallDenial({ command, toolName: tool }), tool);
+    }
+    if (typeof executionCwd !== 'string') {
+      return preflightDenial(
+        createCwdDenial(executionCwd, { command, toolName: tool }),
+        tool,
+        executionCwd.cwd,
+      );
+    }
+    const context: ToolCallContext = { configCwd, executionCwd };
+    const evaluation = evaluateRuntimeGuard(
+      environment,
+      createToolInvocation(tool, toolCall.toolInput, toolCall.route, context, command ?? null),
+      {
+        guard: {
+          auditAllowed: shouldRecordAllowedCommands(environment.env),
+          dependencies: guardDependencies,
+        },
+        audit: { agent: 'opencode', getSessionId: () => sessionID, failOpen },
+      },
+    );
+    return projectGuardDenial(evaluation, { includeEvidence: true });
+  } catch (error) {
+    if (error instanceof GuardEvaluationError) {
+      if (failOpen && isAnalysisCrash(error)) {
+        return createFailedClosedDenial({ hookFailure: 'an unexpected error' });
+      }
+      if (
+        error.stage === 'policy-protection' ||
+        error.stage === 'config-load' ||
+        error.stage === 'secret-protection'
+      ) {
+        throw error.cause;
+      }
+      return projectGuardDenial(error.evaluation, { includeEvidence: true });
+    }
+    const denial = preflightDenial(
+      createFailedClosedDenial({ hookFailure: 'an unexpected error' }),
+      tool,
+    );
+    console.error('CC Safety Net error:', error);
+    if (!failOpen) throw error;
+    return denial;
   }
 }
 
@@ -246,11 +270,6 @@ export function normalizeOpenCodeWindowsWorkdir(workdir: string): string {
     .replace(/^\/mnt\/([a-zA-Z])(?:[\\/]|$)/, (_, drive: string) => `${drive.toUpperCase()}:/`);
 
   return normalized;
-}
-
-function throwGuardDenial(evaluation: GuardEvaluation): void {
-  const denial = projectGuardDenial(evaluation, { includeEvidence: true });
-  if (denial) throwBlocked(denial);
 }
 
 function throwBlocked(denial: IntegrationDenial): never {

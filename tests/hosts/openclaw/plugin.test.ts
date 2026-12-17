@@ -4,8 +4,9 @@ import { createOpenClawBeforeToolCallHandler as portedHandler } from '@/hosts/op
 import { createHookFixture, type HookFixture } from '../../helpers/hook-hosts';
 import {
   captureInProcessCall,
-  describeDifferential,
-  expectFallbackDeny,
+  describeHostCalls,
+  type HostCallRow,
+  expectUnexpectedErrorAnswered,
 } from '../../helpers/in-process';
 
 const AGENT = 'agent-1';
@@ -25,16 +26,11 @@ type Ctx = {
   abortSignal?: AbortSignal;
 };
 
-type Row = {
-  name: string;
+type Row = HostCallRow & {
   event: (fixture: HookFixture) => unknown;
   ctx?: (fixture: HookFixture) => Ctx;
   workspace?: 'throws' | 'missing';
   breaks?: boolean;
-  env?: Record<string, string | undefined>;
-  contains?: string;
-  blocked: boolean;
-  lines: number;
 };
 
 const failingAnalyzer = (): never => {
@@ -98,6 +94,7 @@ const ROWS: readonly Row[] = [
   },
   {
     name: 'the sandbox exec host',
+    blocksInBothModes: true,
     event: () => exec({ command: 'git status', host: 'sandbox' }),
     contains: 'Command: git status',
     blocked: true,
@@ -118,6 +115,7 @@ const ROWS: readonly Row[] = [
   },
   {
     name: 'a workdir outside the workspace',
+    blocksInBothModes: true,
     event: (fixture) => exec({ command: 'git status', workdir: fixture.outside }),
     contains: cwdReason('requested', 'outside-workspace'),
     blocked: true,
@@ -157,6 +155,7 @@ const ROWS: readonly Row[] = [
   },
   {
     name: 'an event that is null',
+    failsOpen: true,
     event: () => null,
     contains: FAILED_CLOSED_RULE,
     blocked: true,
@@ -178,6 +177,7 @@ const ROWS: readonly Row[] = [
   },
   {
     name: 'a blank command',
+    blocksInBothModes: true,
     event: () => exec({ command: '   ' }),
     contains: MALFORMED_RULE,
     blocked: true,
@@ -185,6 +185,7 @@ const ROWS: readonly Row[] = [
   },
   {
     name: 'a context without an agent id',
+    failsOpen: true,
     event: () => exec({ command: 'git status' }),
     ctx: () => ({ toolName: 'exec', sessionId: SESSION }),
     contains: FAILED_CLOSED_RULE,
@@ -193,6 +194,7 @@ const ROWS: readonly Row[] = [
   },
   {
     name: 'a workspace lookup that throws',
+    failsOpen: true,
     event: () => exec({ command: 'git status' }),
     workspace: 'throws',
     blocked: true,
@@ -200,6 +202,7 @@ const ROWS: readonly Row[] = [
   },
   {
     name: 'a workspace that does not exist',
+    failsOpen: true,
     event: () => exec({ command: 'git status' }),
     workspace: 'missing',
     contains: cwdReason('session', 'unusable'),
@@ -208,6 +211,7 @@ const ROWS: readonly Row[] = [
   },
   {
     name: 'a tool call that was already cancelled',
+    blocksInBothModes: true,
     event: () => exec({ command: 'rm -rf /' }),
     ctx: () => ({
       toolName: 'exec',
@@ -220,6 +224,7 @@ const ROWS: readonly Row[] = [
   },
   {
     name: 'an analyzer that fails',
+    failsOpen: true,
     event: () => exec({ command: 'echo analyzed' }),
     breaks: true,
     contains: 'Command: echo analyzed',
@@ -228,6 +233,7 @@ const ROWS: readonly Row[] = [
   },
   {
     name: 'an analyzer that fails with debug output on',
+    failsOpen: true,
     event: () => exec({ command: 'echo analyzed' }),
     breaks: true,
     env: { CC_SAFETY_NET_DEBUG: '1' },
@@ -259,30 +265,25 @@ function runSide(row: Row) {
   );
 }
 
-describeDifferential(
-  'one OpenClaw tool call through both handlers',
-  ROWS,
-  runSide,
-  (row, agreed) => {
-    expect(agreed.entries).toHaveLength(row.lines);
-    expect(agreed.returned?.blockReason ?? '').toContain(row.contains ?? '');
-    expect(agreed.returned === undefined).toBe(!row.blocked);
-    if (row.env?.CC_SAFETY_NET_DEBUG === '1') {
-      expect(agreed.stderr).toStrictEqual([
-        `CC Safety Net debug: openclaw before_tool_call analysis failed: ${ANALYZER_FAILURE}`,
-      ]);
-    }
-    if (row.name === 'a safe command recorded as an allow') {
-      expect(agreed.entries[0]?.entry).toMatchObject({
-        decision: 'allow',
-        agent: 'openclaw',
-        command: 'git status',
-      });
-    }
-  },
-);
+describeHostCalls('one OpenClaw tool call through both handlers', ROWS, runSide, (row, agreed) => {
+  expect(agreed.entries).toHaveLength(row.lines);
+  expect(agreed.returned?.blockReason ?? '').toContain(row.contains ?? '');
+  expect(agreed.returned === undefined).toBe(!row.blocked);
+  if (row.env?.CC_SAFETY_NET_DEBUG === '1') {
+    expect(agreed.stderr[0]).toBe(
+      `CC Safety Net debug: openclaw before_tool_call analysis failed: ${ANALYZER_FAILURE}`,
+    );
+  }
+  if (row.name === 'a safe command recorded as an allow') {
+    expect(agreed.entries[0]?.entry).toMatchObject({
+      decision: 'allow',
+      agent: 'openclaw',
+      command: 'git status',
+    });
+  }
+});
 
-test('a host context that throws blocks in OpenClaw form instead of escaping the handler', async () => {
+test('a host context that throws is answered in OpenClaw form instead of escaping the handler', async () => {
   const hostile = {
     toolName: 'exec',
     agentId: AGENT,
@@ -291,16 +292,19 @@ test('a host context that throws blocks in OpenClaw form instead of escaping the
       throw new Error(CONTEXT_FAILURE);
     },
   };
-  expectFallbackDeny(
-    await captureInProcessCall(fixture, {}, () =>
-      portedHandler(createFakeApi(fixture, undefined).api)(
-        exec({ command: 'git status' }),
-        hostile,
+  await expectUnexpectedErrorAnswered(
+    (env) =>
+      captureInProcessCall(fixture, env, () =>
+        portedHandler(createFakeApi(fixture, undefined).api)(
+          exec({ command: 'git status' }),
+          hostile,
+        ),
       ),
-    ),
     {
+      allow: undefined,
       denial: { block: true, blockReason: formatDenial(createFailedClosedDenial()) },
       failure: CONTEXT_FAILURE,
+      audited: true,
     },
   );
 });

@@ -14,7 +14,13 @@ import {
   declareRemoteAndPlainCommandTools,
   type HookFixture,
 } from '../../helpers/hook-hosts';
-import { auditHomeFor, captureInProcessCall, describeDifferential } from '../../helpers/in-process';
+import {
+  auditHomeFor,
+  captureInProcessCall,
+  describeHostCalls,
+  type HostCallRow,
+  expectUnexpectedErrorAnswered,
+} from '../../helpers/in-process';
 
 const SESSION = 'opencode-1';
 const POLICY_FAILURE = 'boom';
@@ -23,17 +29,12 @@ const MALFORMED_RULE = 'Rule: tool-call.malformed';
 const cwdReason = (directory: 'session' | 'requested') =>
   createCwdDenial({ directory, problem: 'unusable', cwd: '' }).reason;
 
-type Row = {
-  name: string;
+type Row = HostCallRow & {
   tool?: string;
   args: (fixture: HookFixture) => unknown;
   directory?: (fixture: HookFixture) => string;
   shell?: string;
   breaks?: 'analyzer' | 'policy';
-  env?: Record<string, string | undefined>;
-  contains?: string;
-  blocked: boolean;
-  lines: number;
 };
 
 const failingAnalyzer = (): never => {
@@ -79,6 +80,7 @@ const ROWS: readonly Row[] = [
   },
   {
     name: 'a workdir that does not exist',
+    blocksInBothModes: true,
     args: () => ({ command: 'git status', workdir: 'missing' }),
     contains: cwdReason('requested'),
     blocked: true,
@@ -100,6 +102,7 @@ const ROWS: readonly Row[] = [
   },
   {
     name: 'a bash call with a blank command',
+    blocksInBothModes: true,
     args: () => ({ command: '   ' }),
     contains: MALFORMED_RULE,
     blocked: true,
@@ -122,6 +125,7 @@ const ROWS: readonly Row[] = [
   },
   {
     name: 'a tool input whose command is an accessor',
+    blocksInBothModes: true,
     args: () => Object.defineProperty({}, 'command', { get: () => 'git status', enumerable: true }),
     contains: 'Rule: analysis.failed-closed',
     blocked: true,
@@ -129,6 +133,7 @@ const ROWS: readonly Row[] = [
   },
   {
     name: 'a project directory that is a regular file',
+    failsOpen: true,
     args: () => ({ command: 'git status' }),
     directory: (fixture) => fixture.file,
     contains: cwdReason('session'),
@@ -137,6 +142,7 @@ const ROWS: readonly Row[] = [
   },
   {
     name: 'a project directory that no longer exists',
+    failsOpen: true,
     args: () => ({ command: 'git status' }),
     directory: (fixture) => fixture.missing,
     contains: cwdReason('session'),
@@ -160,6 +166,7 @@ const ROWS: readonly Row[] = [
   },
   {
     name: 'an analyzer that fails',
+    failsOpen: true,
     args: () => ({ command: 'echo analyzed' }),
     breaks: 'analyzer',
     contains: 'Command: echo analyzed',
@@ -168,6 +175,7 @@ const ROWS: readonly Row[] = [
   },
   {
     name: 'a policy load that fails',
+    failsOpen: true,
     args: () => ({ command: 'git status' }),
     breaks: 'policy',
     contains: POLICY_FAILURE,
@@ -246,16 +254,11 @@ function runSide(row: Row) {
   return captureInProcessCall(fixture, row.env ?? {}, () => callToolExecuteBefore(row));
 }
 
-describeDifferential(
-  'one OpenCode tool call through both plugins',
-  ROWS,
-  runSide,
-  (row, agreed) => {
-    expect(agreed.entries).toHaveLength(row.lines);
-    expect(agreed.thrown ?? '').toContain(row.contains ?? '');
-    expect(agreed.thrown === undefined).toBe(!row.blocked);
-  },
-);
+describeHostCalls('one OpenCode tool call through both plugins', ROWS, runSide, (row, agreed) => {
+  expect(agreed.entries).toHaveLength(row.lines);
+  expect(agreed.thrown ?? '').toContain(row.contains ?? '');
+  expect(agreed.thrown === undefined).toBe(!row.blocked);
+});
 
 test('the config hook adds the builtin command without dropping the host own', async () => {
   const config: Record<string, unknown> = { command: { own: { template: 'x' } } };
@@ -338,4 +341,27 @@ test('a tool declared without a cwd argument is not refused for a remote workdir
   expect(listed.thrown).toBeUndefined();
   expect(deleted.thrown).toContain('Rule: rm.recursive-force-outside-cwd');
   expect(plain.thrown).toContain(cwdReason('requested'));
+});
+
+test('a host whose shell setting throws is answered instead of escaping the plugin', async () => {
+  const plugin = await createPlugin(ROWS[0] as Row);
+  await plugin.config(
+    Object.defineProperty({}, 'shell', {
+      get: () => {
+        throw new Error(POLICY_FAILURE);
+      },
+    }) as never,
+  );
+  await expectUnexpectedErrorAnswered(
+    async (env) => {
+      const outcome = await captureInProcessCall(fixture, env, () =>
+        plugin['tool.execute.before'](
+          { tool: 'bash', sessionID: SESSION, callID: 'c1' } as never,
+          { args: { command: 'git status' } } as never,
+        ),
+      );
+      return { ...outcome, returned: outcome.thrown };
+    },
+    { allow: undefined, denial: POLICY_FAILURE, failure: POLICY_FAILURE, audited: true },
+  );
 });

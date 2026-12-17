@@ -9,8 +9,9 @@ import {
 import { createHookFixture, type HookFixture } from '../../helpers/hook-hosts';
 import {
   captureInProcessCall,
-  describeDifferential,
-  expectFallbackDeny,
+  describeHostCalls,
+  type HostCallRow,
+  expectUnexpectedErrorAnswered,
 } from '../../helpers/in-process';
 
 const SESSION = 'dsh-session-1';
@@ -23,15 +24,10 @@ const FAILED_CLOSED_RULE = 'Rule: analysis.failed-closed';
 const cwdReason = (directory: 'session' | 'requested') =>
   createCwdDenial({ directory, problem: 'unusable', cwd: '' }).reason;
 
-type Row = {
-  name: string;
+type Row = HostCallRow & {
   execution: (fixture: HookFixture) => unknown;
   launchCwd?: (fixture: HookFixture) => string;
   breaks?: true;
-  env?: Record<string, string | undefined>;
-  contains?: string;
-  blocked: boolean;
-  lines: number;
 };
 
 const tool =
@@ -96,6 +92,7 @@ const ROWS: readonly Row[] = [
   },
   {
     name: 'a workdir that does not exist',
+    blocksInBothModes: true,
     execution: tool('bash', { command: 'git status', workdir: 'missing' }),
     contains: cwdReason('requested'),
     blocked: true,
@@ -117,6 +114,7 @@ const ROWS: readonly Row[] = [
   },
   {
     name: 'a bash call with a blank command',
+    blocksInBothModes: true,
     execution: tool('bash', { command: '   ' }),
     contains: MALFORMED_RULE,
     blocked: true,
@@ -139,6 +137,7 @@ const ROWS: readonly Row[] = [
   },
   {
     name: 'an execution that is null',
+    failsOpen: true,
     execution: () => null,
     contains: FAILED_CLOSED_RULE,
     blocked: true,
@@ -161,6 +160,7 @@ const ROWS: readonly Row[] = [
   },
   {
     name: 'a session directory that is a regular file',
+    failsOpen: true,
     execution: tool('bash', { command: 'git status' }, (fixture) => fixture.file),
     contains: cwdReason('session'),
     blocked: true,
@@ -168,6 +168,7 @@ const ROWS: readonly Row[] = [
   },
   {
     name: 'an analyzer that fails on a command',
+    failsOpen: true,
     execution: tool('bash', { command: 'echo analyzed' }),
     breaks: true,
     contains: 'Command: echo analyzed',
@@ -176,6 +177,7 @@ const ROWS: readonly Row[] = [
   },
   {
     name: 'an analyzer that fails with debug output on',
+    failsOpen: true,
     execution: tool('bash', { command: 'echo analyzed' }),
     breaks: true,
     env: { CC_SAFETY_NET_DEBUG: '1' },
@@ -209,14 +211,14 @@ function runRow(row: Row) {
   );
 }
 
-describeDifferential('one DeepSeek Harness tool execution', ROWS, runRow, (row, outcome) => {
+describeHostCalls('one DeepSeek Harness tool execution', ROWS, runRow, (row, outcome) => {
   expect(outcome.entries).toHaveLength(row.lines);
   expect(outcome.returned ?? '').toContain(row.contains ?? '');
   expect(outcome.returned === undefined).toBe(!row.blocked);
   if (row.env?.CC_SAFETY_NET_DEBUG === '1') {
-    expect(outcome.stderr).toStrictEqual([
+    expect(outcome.stderr[0]).toBe(
       `CC Safety Net debug: deepseek-harness tool guard analysis failed: ${ANALYZER_FAILURE}`,
-    ]);
+    );
   }
   if (row.name === 'a safe bash command recorded as an allow') {
     expect(outcome.entries[0]?.entry).toMatchObject({
@@ -464,17 +466,23 @@ test('an execution that throws passes the downstream decision through untouched'
   ]);
 });
 
-test('an execution that throws blocks instead of escaping the guard', async () => {
+test('an execution that throws is answered instead of escaping the guard', async () => {
   const hostile = {
     name: 'bash',
     get arguments(): unknown {
       throw new Error(EXECUTION_FAILURE);
     },
   };
-  expectFallbackDeny(
-    await captureInProcessCall(fixture, {}, () =>
-      createDeepSeekHarnessGuardHandler()(hostile, fixture.project),
-    ),
-    { denial: formatDenial(createFailedClosedDenial()), failure: EXECUTION_FAILURE },
+  await expectUnexpectedErrorAnswered(
+    (env) =>
+      captureInProcessCall(fixture, env, () =>
+        createDeepSeekHarnessGuardHandler()(hostile, fixture.project),
+      ),
+    {
+      allow: undefined,
+      denial: formatDenial(createFailedClosedDenial()),
+      failure: EXECUTION_FAILURE,
+      audited: false,
+    },
   );
 });
