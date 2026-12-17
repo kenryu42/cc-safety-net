@@ -32,8 +32,10 @@ function _cursorDriftErrors(entries: Array<Record<string, unknown>>): string[] {
     errors.push('Multiple managed cc-safety-net hooks found; reinstall to collapse duplicates');
   }
   const entry = entries[0];
-  if (entry && entry.failClosed !== true) {
-    errors.push('Managed hook is missing "failClosed": true; reinstall to repair');
+  if (entry && entry.failClosed === true) {
+    errors.push(
+      'Managed hook sets "failClosed": true, so Cursor blocks every tool call when the hook cannot run; reinstall to repair',
+    );
   }
   if (entry && entry.timeout !== 30) {
     errors.push('Managed hook "timeout" is not 30; reinstall to repair');

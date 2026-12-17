@@ -372,6 +372,7 @@ call itself keep blocking either way: input past an analysis or size limit,
 unusable or outside the workspace, an OpenClaw `exec` whose `host` is neither `auto` nor `gateway`,
 and a plugin call the host already cancelled. When the hook process never starts, the host kills it
 at its timeout, or a host fails to load the plugin, the host decides, and the variable cannot
-change that.
+change that. The Cursor hook entry does not set `failClosed`, so Cursor runs the call in those
+cases.
 
 Adjudicated 2026-12-14. Source: maintainer decision on the hook-failure fail-open change.

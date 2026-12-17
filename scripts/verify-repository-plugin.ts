@@ -77,7 +77,6 @@ export function verifyRepositoryPlugin(): void {
           {
             command: 'node "${CURSOR_PLUGIN_ROOT}/dist/bin/cc-safety-net.js" hook --cursor',
             timeout: 30,
-            failClosed: true,
           },
         ],
       },

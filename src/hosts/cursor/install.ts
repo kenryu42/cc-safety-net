@@ -52,7 +52,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 }
 
 function canonicalCursorEntry(): CursorEntry {
-  return { command: CURSOR_HOOK_COMMAND, timeout: CURSOR_HOOK_TIMEOUT, failClosed: true };
+  return { command: CURSOR_HOOK_COMMAND, timeout: CURSOR_HOOK_TIMEOUT };
 }
 
 function isManagedCursorEntry(entry: unknown): entry is CursorEntry {
@@ -61,10 +61,9 @@ function isManagedCursorEntry(entry: unknown): entry is CursorEntry {
 
 function isCanonicalCursorEntry(entry: CursorEntry): boolean {
   return (
-    Object.keys(entry).length === 3 &&
+    Object.keys(entry).length === 2 &&
     entry.command === CURSOR_HOOK_COMMAND &&
-    entry.timeout === CURSOR_HOOK_TIMEOUT &&
-    entry.failClosed === true
+    entry.timeout === CURSOR_HOOK_TIMEOUT
   );
 }
 

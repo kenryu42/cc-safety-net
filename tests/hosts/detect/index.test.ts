@@ -44,7 +44,7 @@ const CONFIGURED: TreeSpec = {
   ...openclawFiles(),
   '.openclaw/openclaw.json': '{"plugins":{"entries":{"cc-safety-net":{"enabled":true}}}}',
   '.cursor/hooks.json':
-    '{"version":1,"hooks":{"preToolUse":[{"command":"npx -y cc-safety-net hook --cursor","timeout":30,"failClosed":true}]}}',
+    '{"version":1,"hooks":{"preToolUse":[{"command":"npx -y cc-safety-net hook --cursor","timeout":30}]}}',
   '.gemini/config/hooks.json':
     '{"cc-safety-net":{"enabled":true,"PreToolUse":[{"hooks":[{"type":"command","command":"npx -y cc-safety-net hook --agy-cli","timeout":30}]}]}}',
   [DEVIN_CONFIG]:
