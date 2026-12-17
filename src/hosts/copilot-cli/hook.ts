@@ -15,7 +15,7 @@ interface CopilotCliHookOutput {
   permissionDecisionReason?: string;
 }
 
-export const COPILOT_CLI_COMMAND_TOOLS = new Map<string, CommandToolKind>([
+const COPILOT_CLI_COMMAND_TOOLS = new Map<string, CommandToolKind>([
   ['bash', 'auto'],
   ['Bash', 'auto'],
   ['powershell', 'powershell'],

@@ -42,10 +42,8 @@ interface AntigravityCliHookOutput {
   reason: string;
 }
 
-export const ANTIGRAVITY_CLI_COMMAND_TOOLS = new Map<string, CommandToolKind>([
-  ['run_command', 'auto'],
-]);
-export const ANTIGRAVITY_TASK_TOOL = 'manage_task';
+const ANTIGRAVITY_CLI_COMMAND_TOOLS = new Map<string, CommandToolKind>([['run_command', 'auto']]);
+const ANTIGRAVITY_TASK_TOOL = 'manage_task';
 const ANTIGRAVITY_PATH_KEYS = new Set([
   'absolutepath',
   'directorypath',

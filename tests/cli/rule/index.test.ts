@@ -155,8 +155,6 @@ describe('help', () => {
 });
 
 const NOT_DECLARABLE = 'and is already analyzed. Built-in tools cannot be declared.';
-const shellToolRefusal = (name: string) =>
-  `Error: "${name}" is a built-in shell tool of Claude Code, Codex, DeepSeek Harness, GitHub Copilot CLI, Grok Build, Kimi Code, OpenCode and Pi, ${NOT_DECLARABLE}`;
 const fileToolRefusal = (name: string) =>
   `Error: "${name}" is a built-in file tool, ${NOT_DECLARABLE}`;
 const NAME_RULE = 'non-empty, at most 256 characters, no whitespace or control characters';
@@ -188,7 +186,7 @@ const usageErrors: [readonly string[], string][] = [
   [['tool', 'list', 'extra'], 'Unexpected rule tool argument: extra'],
   [['tool', 'add'], 'rule tool add requires a tool name'],
   [['tool', 'remove'], 'rule tool remove requires a tool name'],
-  [['tool', 'add', 'ops_bash', 'bash'], shellToolRefusal('bash')],
+  [['tool', 'add', 'ops_bash', 'read'], fileToolRefusal('read')],
   [
     ['tool', 'add', 'bad name', 'read'],
     `Error: "bad name" is not a tool name: ${NAME_RULE}.\n${fileToolRefusal('read')}`,
@@ -210,9 +208,6 @@ const usageErrors: [readonly string[], string][] = [
   ],
   [['add', 'team', '--project'], 'Unknown option for rule add: --project'],
   [['wrapper', 'add', 'rtk', '--cwd-arg', 'dir'], 'Unknown option for rule wrapper: --cwd-arg'],
-  [['tool', 'add', 'bash'], shellToolRefusal('bash')],
-  [['tool', 'add', 'Bash'], shellToolRefusal('Bash')],
-  [['tool', 'add', 'bash', '--project'], shellToolRefusal('bash')],
   [['tool', 'add', 'read'], fileToolRefusal('read')],
   [['tool', 'add', 'read', '--project'], fileToolRefusal('read')],
   [['tool', 'add', 'bad name'], `Error: "bad name" is not a tool name: ${NAME_RULE}.`],
@@ -888,6 +883,22 @@ describe('tool', () => {
       rulesConfig(['team'], { command_tools: ['ops_bash'] }),
     );
     expect(holds(outcome, 'home/.cc-safety-net')).toBeFalse();
+  }, 60_000);
+
+  test('a name another agent has built in as its shell tool is declared', async () => {
+    const outcome = await rule(['tool', 'add', 'shell']);
+    expect(outcome.stderr).toBe('');
+    expect(outcome.exitCode).toBe(0);
+    expect(outcome.stdout).toBe(`Added command tool: shell\nScope: user (${USER_CONFIG})\n`);
+    expect(fileAt(outcome, `${U}/rule.json`)).toBe(rulesConfig([], { command_tools: ['shell'] }));
+  }, 60_000);
+
+  test('a built-in shell tool name is declared in the project config too', async () => {
+    const outcome = await rule(['tool', 'add', 'Bash', '--project']);
+    expect(outcome.stderr).toBe('');
+    expect(outcome.exitCode).toBe(0);
+    expect(outcome.stdout).toBe(`Added command tool: Bash\nScope: project (${PROJECT_CONFIG})\n`);
+    expect(fileAt(outcome, `${P}/rule.json`)).toBe(rulesConfig([], { command_tools: ['Bash'] }));
   }, 60_000);
 
   test('--cwd-arg records the working-directory argument name', async () => {

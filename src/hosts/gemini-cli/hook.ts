@@ -24,9 +24,7 @@ interface GeminiHookOutput {
   systemMessage: string;
 }
 
-export const GEMINI_CLI_COMMAND_TOOLS = new Map<string, CommandToolKind>([
-  ['run_shell_command', 'auto'],
-]);
+const GEMINI_CLI_COMMAND_TOOLS = new Map<string, CommandToolKind>([['run_shell_command', 'auto']]);
 
 function getGeminiCliToolRoute(toolName: string) {
   return getToolRoute(toolName, GEMINI_CLI_COMMAND_TOOLS);

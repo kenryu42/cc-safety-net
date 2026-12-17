@@ -38,7 +38,7 @@ const POWERSHELL_EXECUTABLES = new Set(['powershell', 'pwsh']);
 
 const OPENCODE_REFUSED_SHELLS = new Set(['fish', 'nu']);
 
-export const OPENCODE_COMMAND_TOOL = 'bash';
+const OPENCODE_COMMAND_TOOL = 'bash';
 
 export const OPENCODE_V2_COMMAND_TOOL = 'shell';
 

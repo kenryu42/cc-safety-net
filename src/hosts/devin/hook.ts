@@ -10,8 +10,8 @@ type DevinHookInput = {
   session_id?: unknown;
 };
 
-export const DEVIN_COMMAND_TOOLS = new Map<string, CommandToolKind>([['exec', 'auto']]);
-export const DEVIN_PROCESS_INPUT_TOOL = 'write_to_process';
+const DEVIN_COMMAND_TOOLS = new Map<string, CommandToolKind>([['exec', 'auto']]);
+const DEVIN_PROCESS_INPUT_TOOL = 'write_to_process';
 
 const LINE_ENDING_KEY = /<(CR|LF)>/g;
 const LINE_EDITING_KEY = /<(ESC|BS|UP|DOWN|LEFT|RIGHT|C-[a-z])>/g;

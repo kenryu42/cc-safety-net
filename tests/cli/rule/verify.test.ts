@@ -155,7 +155,7 @@ describe('rule verify', () => {
     expect(configContent(outcome.tree, USER_RULES_CONFIG)).toContain(`{\n  "$schema": "https:`);
   });
 
-  test('a built-in tool declared by hand in either scope fails verification', () => {
+  test('a built-in file tool declared by hand fails verification, a shell tool name does not', () => {
     const outcome = verifyBothWays({
       [USER_RULES_CONFIG]: JSON.stringify({ version: 1, command_tools: ['bash', 'ops_bash'] }),
       [PROJECT_RULES_CONFIG]: JSON.stringify({
@@ -165,11 +165,7 @@ describe('rule verify', () => {
     });
     expect(outcome.code).toBe(1);
     expect(outcome.report).toContain(
-      [
-        `✗ User config: ${posix.join('<root>', 'home', '.cc-safety-net', 'rules', 'rule.json')}`,
-        '  Errors:',
-        '    1. "bash" is a built-in shell tool of Claude Code, Codex, DeepSeek Harness, GitHub Copilot CLI, Grok Build, Kimi Code, OpenCode and Pi, and is already analyzed. Built-in tools cannot be declared.',
-      ].join('\n'),
+      `✓ User config: ${posix.join('<root>', 'home', '.cc-safety-net', 'rules', 'rule.json')}`,
     );
     expect(outcome.report).toContain(
       [
