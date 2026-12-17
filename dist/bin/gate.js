@@ -1532,7 +1532,7 @@ function parseHookJson(inputText, outputDeny, strictReason) {
   try {
     return JSON.parse(inputText);
   } catch {
-    outputDeny({ reason: strictReason });
+    outputDeny({ reason: strictReason, hookFailure: "unreadable hook input" });
     return;
   }
 }
@@ -1543,7 +1543,7 @@ function getToolRoute(toolName, commandTools) {
 function resolveStandardHookContext(cwdInput, toolInput, toolName, outputDeny, paths, processCwd) {
   const requestedCwd = cwdInput === undefined ? processCwd : cwdInput;
   if (typeof requestedCwd !== "string" || requestedCwd.trim() === "") {
-    outputFailedClosed(outputDeny, toolInput, toolName);
+    outputFailedClosed(outputDeny, toolInput, toolName, "unreadable hook input");
     return null;
   }
   const cwd = firstTrustedRoot([requestedCwd], paths);
@@ -1556,8 +1556,8 @@ function resolveStandardHookContext(cwdInput, toolInput, toolName, outputDeny, p
   });
   return null;
 }
-function outputFailedClosed(outputDeny, toolInput, toolName) {
-  outputDeny(import_denial.createFailedClosedDenial({ command: readableCommand(toolInput), toolName }));
+function outputFailedClosed(outputDeny, toolInput, toolName, hookFailure) {
+  outputDeny(import_denial.createFailedClosedDenial({ command: readableCommand(toolInput), toolName, hookFailure }));
 }
 function outputMalformedToolCall(outputDeny, toolInput, toolName) {
   outputDeny(import_denial.createMalformedToolCallDenial({ command: readableCommand(toolInput), toolName }));

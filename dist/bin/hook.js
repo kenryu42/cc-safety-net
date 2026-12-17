@@ -39,23 +39,13 @@ var __export = (target, all) => {
 // src/bin/hook.ts
 var exports_hook = {};
 __export(exports_hook, {
-  ANTIGRAVITY_CLI_COMMAND_TOOLS: () => ANTIGRAVITY_CLI_COMMAND_TOOLS,
-  ANTIGRAVITY_TASK_TOOL: () => ANTIGRAVITY_TASK_TOOL,
-  CLAUDE_CODE_COMMAND_TOOLS: () => CLAUDE_CODE_COMMAND_TOOLS,
-  CODEX_COMMAND_TOOLS: () => CODEX_COMMAND_TOOLS,
-  COPILOT_CLI_COMMAND_TOOLS: () => COPILOT_CLI_COMMAND_TOOLS,
   CURSOR_AGENT_PROBE: () => CURSOR_AGENT_PROBE,
-  CURSOR_COMMAND_TOOLS: () => CURSOR_COMMAND_TOOLS,
+  DEEPSEEK_HARNESS_INSTALLER_NPX_PROBE: () => DEEPSEEK_HARNESS_INSTALLER_NPX_PROBE,
+  DEEPSEEK_HARNESS_INSTALLER_NPX_SPEC: () => DEEPSEEK_HARNESS_INSTALLER_NPX_SPEC,
   DEEPSEEK_HARNESS_NPM_PROBE: () => DEEPSEEK_HARNESS_NPM_PROBE,
-  DEVIN_COMMAND_TOOLS: () => DEVIN_COMMAND_TOOLS,
-  DEVIN_PROCESS_INPUT_TOOL: () => DEVIN_PROCESS_INPUT_TOOL,
-  DROID_COMMAND_TOOLS: () => DROID_COMMAND_TOOLS,
-  GEMINI_CLI_COMMAND_TOOLS: () => GEMINI_CLI_COMMAND_TOOLS,
   GEMINI_CLI_HOOK_EVENT: () => GEMINI_CLI_HOOK_EVENT,
-  GROK_BUILD_COMMAND_TOOLS: () => GROK_BUILD_COMMAND_TOOLS,
-  HERMES_AGENT_COMMAND_TOOLS: () => HERMES_AGENT_COMMAND_TOOLS,
   HERMES_AGENT_HOOK_EVENT: () => HERMES_AGENT_HOOK_EVENT,
-  KIMI_CODE_COMMAND_TOOLS: () => KIMI_CODE_COMMAND_TOOLS,
+  PRE_SKILL_SHELL_COMMAND_HOOK_EVENT: () => PRE_SKILL_SHELL_COMMAND_HOOK_EVENT,
   PRE_TOOL_USE_HOOK_EVENT: () => PRE_TOOL_USE_HOOK_EVENT,
   detectClaudeShapeAgent: () => detectClaudeShapeAgent,
   doctorIntegrationOrder: () => doctorIntegrationOrder,
@@ -71,6 +61,7 @@ __export(exports_hook, {
   getToolCwdHookContext: () => getToolCwdHookContext,
   installIntegrationMetadata: () => installIntegrationMetadata,
   integrationDisplayNames: () => integrationDisplayNames,
+  isAnalysisCrash: () => isAnalysisCrash,
   parseCommandArgs: () => parseCommandArgs,
   projectGuardAudit: () => projectGuardAudit,
   pruneExpiredAuditLogs: () => pruneExpiredAuditLogs,
@@ -169,6 +160,10 @@ function reportCommandArgErrors(errors) {
     console.error(error);
   return errors.length > 0;
 }
+
+// src/entries/bin.ts
+var import_denial2 = require("./core.js");
+var import_env2 = require("./core.js");
 
 // src/hosts/antigravity-cli/hook.ts
 var import_node_path3 = require("node:path");
@@ -290,7 +285,7 @@ function rmdirQuietly(dir) {
 }
 
 // src/audit/writer.ts
-var AUDIT_LOG_VERSION = "2.9.6";
+var AUDIT_LOG_VERSION = "2.10.0";
 var COMMAND_MAX_LENGTH = 1e4;
 var SEGMENT_MAX_LENGTH = 2000;
 var TOOL_NAME_MAX_LENGTH = 256;
@@ -442,7 +437,7 @@ function writeIntegrationDenialAudit(environment, denial, getSessionId, options)
   if (typeof sessionId !== "string" || !sessionId.trim())
     return;
   writeAuditLog(environment, sessionId, denial.command ?? "", denial.segment ?? denial.command ?? "", denial.reason, options.cwd ?? null, {
-    decision: "deny",
+    decision: options.decision ?? "deny",
     agent: options.agent,
     shape: options.shape,
     toolName: options.toolName ?? denial.toolName,
@@ -464,15 +459,23 @@ function evaluateRuntimeGuard(environment, invocation, options) {
   } catch (error) {
     if (!(error instanceof import_pipeline.GuardEvaluationError))
       throw error;
-    writeRuntimeAudit(environment, invocation, error.evaluation, options, !(error.cause instanceof import_tool_input.ToolInputLimitError), { stage: error.stage, errorCode: classifyAuditError(error.cause) });
+    writeRuntimeAudit(environment, invocation, error.evaluation, options, !(error.cause instanceof import_tool_input.ToolInputLimitError), {
+      stage: error.stage,
+      errorCode: classifyAuditError(error.cause),
+      allowed: options.audit.failOpen === true && isAnalysisCrash(error)
+    });
     throw error;
   }
 }
 function writeRuntimeAudit(environment, invocation, evaluation, options, includeInvocationCommand = true, failure) {
-  writeGuardAudit(environment, projectGuardAudit(evaluation.promotedInvocation ?? invocation, evaluation, options.guard?.auditAllowed ?? false, includeInvocationCommand, failure), options.audit.getSessionId, {
+  const audit = projectGuardAudit(evaluation.promotedInvocation ?? invocation, evaluation, options.guard?.auditAllowed ?? false, includeInvocationCommand, failure);
+  writeGuardAudit(environment, audit && failure?.allowed ? { ...audit, decision: "allow" } : audit, options.audit.getSessionId, {
     agent: options.audit.agent,
     shape: options.audit.shape
   });
+}
+function isAnalysisCrash(error) {
+  return classifyAuditError(error.cause) === "unexpected-error";
 }
 function classifyAuditError(cause) {
   if (cause instanceof import_budget.AnalysisLimit)
@@ -530,23 +533,22 @@ async function readHookInput(outputDeny) {
     outputDeny(error instanceof import_intake.HookInputTooLargeError ? {
       reason: `CC Safety Net cannot check this tool call because its input is larger than ${import_intake.HOOK_INPUT_MAX_BYTES / (1024 * 1024)} MiB. Split it into smaller calls.`,
       intent: "use_alternative"
-    } : { reason: "Failed to parse hook input JSON." });
+    } : { reason: "Failed to parse hook input JSON.", hookFailure: "unreadable hook input" });
     return;
   }
   if (!inputText) {
-    outputDeny({ reason: "Missing hook input JSON." });
+    outputDeny({ reason: "Missing hook input JSON.", hookFailure: "unreadable hook input" });
     return;
   }
   return import_intake.parseHookJson(inputText, outputDeny, "Failed to parse hook input JSON.");
 }
-async function runHookAdapter(adapter, parsedInput) {
-  const environment = import_environment.createProcessEnvironment();
+async function runHookAdapter(adapter, environment, parsedInput) {
   const input = parsedInput ?? await readHookInput(adapter.outputDeny);
   if (input === undefined) {
     return;
   }
   if (!input || typeof input !== "object" || Array.isArray(input)) {
-    import_intake.outputFailedClosed(adapter.outputDeny);
+    adapter.outputDeny(import_denial.createFailedClosedDenial({ hookFailure: "unreadable hook input" }));
     return;
   }
   const handedOff = adapter.handOff?.(input);
@@ -563,74 +565,85 @@ async function runHookAdapter(adapter, parsedInput) {
       agent,
       shape,
       toolName,
-      cwd: denial.cwd ?? auditCwd
+      cwd: denial.cwd ?? auditCwd,
+      decision: adapter.failOpen && denial.hookFailure ? "allow" : "deny"
     });
     adapter.outputDeny(denial);
   };
-  const toolNameInput = adapter.getToolName(input);
-  if (typeof toolNameInput !== "string" || toolNameInput.trim() === "") {
-    import_intake.outputMalformedToolCall((denial) => outputPreflightDeny(denial), getRawHookToolInput(input));
-    return;
-  }
-  const toolName = toolNameInput;
-  const outputToolPreflightDeny = (denial) => outputPreflightDeny(denial, toolName);
-  let toolInputResult;
   try {
-    toolInputResult = adapter.getToolInput(input, toolName, outputToolPreflightDeny, environment);
-  } catch (error) {
-    if (!(error instanceof import_tool_input2.ToolInputLimitError))
-      throw error;
-    import_intake.outputFailedClosed(outputToolPreflightDeny, undefined, toolName);
-    return;
-  }
-  if (!toolInputResult.ok)
-    return;
-  const context = adapter.getContext(input, toolInputResult.input, toolName, outputToolPreflightDeny, environment);
-  if (!context)
-    return;
-  let command;
-  try {
-    command = import_tool_input2.getCommandFromToolInput(toolInputResult.input);
-  } catch (error) {
-    if (!(error instanceof import_tool_input2.ToolInputLimitError))
-      throw error;
-    import_intake.outputFailedClosed(outputToolPreflightDeny, undefined, toolName);
-    return;
-  }
-  const invocation = import_invocation.createToolInvocation(toolName, toolInputResult.input, toolInputResult.route, context, command ?? null);
-  try {
-    const evaluation = evaluateRuntimeGuard(environment, invocation, {
-      guard: {
-        auditAllowed: import_env.shouldRecordAllowedCommands(environment.env),
-        dependencies: adapter.guardDependencies
-      },
-      audit: { agent, shape, getSessionId: () => adapter.getSessionId(input) }
-    });
-    const denial = import_denial.projectGuardDenial(evaluation, {
-      includeEvidence: true,
-      toolName: evaluation.stage === "command-analysis" ? undefined : toolName
-    });
-    if (denial) {
-      if (denial.unverifiedByStandardMode && adapter.outputAsk && adapter.canPromptPerson?.(input)) {
-        adapter.outputAsk(denial);
-        return;
-      }
-      adapter.outputDeny(denial);
+    const toolNameInput = adapter.getToolName(input);
+    if (typeof toolNameInput !== "string" || toolNameInput.trim() === "") {
+      import_intake.outputMalformedToolCall((denial) => outputPreflightDeny(denial), getRawHookToolInput(input));
       return;
     }
-    adapter.outputAllow?.();
-  } catch (error) {
-    if (!(error instanceof import_pipeline2.GuardEvaluationError)) {
-      throw error;
+    const toolName = toolNameInput;
+    const outputToolPreflightDeny = (denial) => outputPreflightDeny(denial, toolName);
+    let toolInputResult;
+    try {
+      toolInputResult = adapter.getToolInput(input, toolName, outputToolPreflightDeny, environment);
+    } catch (error) {
+      if (!(error instanceof import_tool_input2.ToolInputLimitError))
+        throw error;
+      import_intake.outputFailedClosed(outputToolPreflightDeny, undefined, toolName);
+      return;
     }
-    logHookGuardError(error, environment.env);
-    const denial = import_denial.projectGuardDenial(error.evaluation, {
-      includeEvidence: true,
-      toolName: error.evaluation.stage === "command-analysis" ? undefined : toolName
-    });
-    if (denial)
-      adapter.outputDeny(denial);
-    return;
+    if (!toolInputResult.ok)
+      return;
+    const context = adapter.getContext(input, toolInputResult.input, toolName, outputToolPreflightDeny, environment);
+    if (!context)
+      return;
+    let command;
+    try {
+      command = import_tool_input2.getCommandFromToolInput(toolInputResult.input);
+    } catch (error) {
+      if (!(error instanceof import_tool_input2.ToolInputLimitError))
+        throw error;
+      import_intake.outputFailedClosed(outputToolPreflightDeny, undefined, toolName);
+      return;
+    }
+    const invocation = import_invocation.createToolInvocation(toolName, toolInputResult.input, toolInputResult.route, context, command ?? null);
+    try {
+      const evaluation = evaluateRuntimeGuard(environment, invocation, {
+        guard: {
+          auditAllowed: import_env.shouldRecordAllowedCommands(environment.env),
+          dependencies: adapter.guardDependencies
+        },
+        audit: {
+          agent,
+          shape,
+          getSessionId: () => adapter.getSessionId(input),
+          failOpen: adapter.failOpen
+        }
+      });
+      const denial = import_denial.projectGuardDenial(evaluation, {
+        includeEvidence: true,
+        toolName: evaluation.stage === "command-analysis" ? undefined : toolName
+      });
+      if (denial) {
+        if (denial.unverifiedByStandardMode && adapter.outputAsk && adapter.canPromptPerson?.(input)) {
+          adapter.outputAsk(denial);
+          return;
+        }
+        adapter.outputDeny(denial);
+        return;
+      }
+      adapter.outputAllow?.();
+    } catch (error) {
+      if (!(error instanceof import_pipeline2.GuardEvaluationError)) {
+        throw error;
+      }
+      logHookGuardError(error, environment.env);
+      const denial = import_denial.projectGuardDenial(error.evaluation, {
+        includeEvidence: true,
+        toolName: error.evaluation.stage === "command-analysis" ? undefined : toolName
+      });
+      if (!denial)
+        return;
+      adapter.outputDeny(isAnalysisCrash(error) ? { ...denial, hookFailure: "an unexpected error" } : denial);
+    }
+  } catch (error) {
+    console.error("CC Safety Net error:", error);
+    outputPreflightDeny(import_denial.createFailedClosedDenial({ hookFailure: "an unexpected error" }));
   }
 }
 function logHookGuardError(error, env) {
@@ -674,16 +687,25 @@ function getHookAuditCwd(input) {
   return typeof commandCwd === "string" ? commandCwd : null;
 }
 async function runConfiguredHookAdapter(adapter, parsedInput) {
-  const outputDeny = (denial) => outputHookDeny(adapter, denial);
+  const environment = import_environment.createProcessEnvironment();
+  const failOpen = !import_env.blocksOnHookFailure(environment.env);
   const createAskOutput = adapter.createAskOutput;
   const outputAsk = createAskOutput ? (denial) => console.log(JSON.stringify(createAskOutput(import_denial.formatAskPrompt(denial)))) : undefined;
   const createAllowOutput = adapter.createAllowOutput;
   const outputAllow = createAllowOutput ? () => console.log(JSON.stringify(createAllowOutput())) : undefined;
+  const outputDeny = (denial) => {
+    if (!failOpen || !denial.hookFailure) {
+      outputHookDeny(adapter, denial);
+      return;
+    }
+    console.error(import_denial.formatHookFailureNotice(denial.hookFailure));
+    outputAllow?.();
+  };
   try {
-    await runHookAdapter({ ...adapter, outputDeny, outputAsk, outputAllow }, parsedInput);
+    await runHookAdapter({ ...adapter, outputDeny, outputAsk, outputAllow, failOpen }, environment, parsedInput);
   } catch (error) {
     console.error("CC Safety Net error:", error);
-    outputDeny(import_denial.createFailedClosedDenial());
+    outputDeny(import_denial.createFailedClosedDenial({ hookFailure: "an unexpected error" }));
   }
 }
 
@@ -691,9 +713,7 @@ async function runConfiguredHookAdapter(adapter, parsedInput) {
 function getAntigravityHooksPath(homeDir) {
   return import_node_path3.join(homeDir, ".gemini", "config", "hooks.json");
 }
-var ANTIGRAVITY_CLI_COMMAND_TOOLS = new Map([
-  ["run_command", "auto"]
-]);
+var ANTIGRAVITY_CLI_COMMAND_TOOLS = new Map([["run_command", "auto"]]);
 var ANTIGRAVITY_TASK_TOOL = "manage_task";
 var ANTIGRAVITY_PATH_KEYS = new Set([
   "absolutepath",
@@ -736,7 +756,7 @@ async function runAntigravityCliHook(parsedInput) {
 function resolveAntigravityContext(input, toolInput, toolName, outputDeny, environment) {
   const workspacePaths = requestedWorkspacePaths(input, environment.home);
   if (!workspacePaths[0]) {
-    import_intake2.outputFailedClosed(outputDeny, toolInput, toolName);
+    import_intake2.outputFailedClosed(outputDeny, toolInput, toolName, "unreadable hook input");
     return null;
   }
   const configRoots = workspacePaths.flatMap((root) => {
@@ -784,7 +804,7 @@ function resolveAntigravityContext(input, toolInput, toolName, outputDeny, envir
   if (containedCwd) {
     const configCwd = mostSpecificContainingRoot(containedCwd, configRoots);
     if (!configCwd) {
-      import_intake2.outputFailedClosed(outputDeny, toolInput, toolName);
+      import_intake2.outputFailedClosed(outputDeny, toolInput, toolName, "an unexpected error");
       return null;
     }
     return { configCwd, executionCwd: containedCwd };
@@ -845,6 +865,14 @@ var DEEPSEEK_HARNESS_NPM_PROBE = [
   "--offline",
   "--no-install",
   "@deepseek-ai/dsh",
+  "--version"
+];
+var DEEPSEEK_HARNESS_INSTALLER_NPX_SPEC = "@deepseek-ai/dsh@latest";
+var DEEPSEEK_HARNESS_INSTALLER_NPX_PROBE = [
+  "npx",
+  "--offline",
+  "--no-install",
+  DEEPSEEK_HARNESS_INSTALLER_NPX_SPEC,
   "--version"
 ];
 var CURSOR_AGENT_PROBE = ["cursor-agent", "--version"];
@@ -1116,6 +1144,7 @@ function detectClaudeShapeAgent(transcriptPath, environment) {
 
 // src/hosts/hook/constants.ts
 var PRE_TOOL_USE_HOOK_EVENT = "PreToolUse";
+var PRE_SKILL_SHELL_COMMAND_HOOK_EVENT = "PreSkillShellCommand";
 var GEMINI_CLI_HOOK_EVENT = "BeforeTool";
 var HERMES_AGENT_HOOK_EVENT = "pre_tool_call";
 
@@ -1143,7 +1172,7 @@ async function runPreToolUseHook(options) {
       })
     } : {},
     handOff: options.handOff,
-    isSupported: (input) => input.hook_event_name === PRE_TOOL_USE_HOOK_EVENT,
+    isSupported: (input) => (options.events ?? [PRE_TOOL_USE_HOOK_EVENT]).includes(input.hook_event_name),
     getToolName: (input) => input.tool_name,
     getToolInput: (input, toolName, _outputDeny, environment) => ({
       ok: true,
@@ -1172,8 +1201,9 @@ function getClaudeCodeToolRoute(toolName, toolInput, environment) {
 async function runClaudeCodeHook() {
   await runPreToolUseHook({
     agent: "claude-code",
+    events: [PRE_TOOL_USE_HOOK_EVENT, PRE_SKILL_SHELL_COMMAND_HOOK_EVENT],
     getAgent: (input, environment) => detectClaudeShapeAgent(input.transcript_path, environment),
-    canPromptPerson: (input) => PERMISSION_MODES_THAT_PROMPT_ON_ASK.includes(input.permission_mode ?? ""),
+    canPromptPerson: (input) => input.hook_event_name !== PRE_SKILL_SHELL_COMMAND_HOOK_EVENT && PERMISSION_MODES_THAT_PROMPT_ON_ASK.includes(input.permission_mode ?? ""),
     getToolRoute: getClaudeCodeToolRoute,
     handOff: (input) => ("toolCall" in input) && typeof input.toolCall === "object" && input.toolCall !== null && !Array.isArray(input.toolCall) && !("tool_name" in input) ? runAntigravityCliHook(input) : undefined
   });
@@ -1215,7 +1245,10 @@ async function runCopilotCliHook() {
         return { ok: true, input: input.toolArgs, route };
       }
       if (typeof input.toolArgs !== "string") {
-        outputDeny({ reason: "Failed to parse toolArgs JSON." });
+        outputDeny({
+          reason: "Failed to parse toolArgs JSON.",
+          hookFailure: "unreadable hook input"
+        });
         return { ok: false };
       }
       const isRawPatch = route.kind === "patch" && input.toolArgs.trimStart().startsWith("*** Begin Patch");
@@ -1262,7 +1295,7 @@ async function runCursorHook() {
 function resolveCursorContext(input, toolInput, toolName, outputDeny, environment) {
   const requestedRoots = requestedCursorRoots(input);
   if (!requestedRoots[0]) {
-    import_intake7.outputFailedClosed(outputDeny, toolInput, toolName);
+    import_intake7.outputFailedClosed(outputDeny, toolInput, toolName, "unreadable hook input");
     return null;
   }
   const roots = requestedRoots.flatMap((root) => {
@@ -1394,9 +1427,7 @@ async function runDroidHook() {
 // src/hosts/gemini-cli/hook.ts
 var import_node_path5 = require("node:path");
 var import_intake10 = require("./gate.js");
-var GEMINI_CLI_COMMAND_TOOLS = new Map([
-  ["run_shell_command", "auto"]
-]);
+var GEMINI_CLI_COMMAND_TOOLS = new Map([["run_shell_command", "auto"]]);
 function getGeminiCliToolRoute(toolName) {
   return import_intake10.getToolRoute(toolName, GEMINI_CLI_COMMAND_TOOLS);
 }
@@ -1483,7 +1514,7 @@ async function runGrokBuildHook() {
 function resolveGrokBuildContext(input, toolInput, toolName, outputDeny, environment) {
   const requestedRoot = requestedGrokBuildRoot(input);
   if (!requestedRoot) {
-    import_intake11.outputFailedClosed(outputDeny, toolInput, toolName);
+    import_intake11.outputFailedClosed(outputDeny, toolInput, toolName, "unreadable hook input");
     return null;
   }
   const root = import_intake11.firstTrustedRoot([requestedRoot], environment.paths);
@@ -1629,5 +1660,14 @@ async function main() {
 }
 main().catch((error) => {
   console.error("CC Safety Net error:", error);
-  process.exit(1);
+  const commandName = process.argv[2];
+  if (commandName?.toLowerCase() !== "hook" && !findLegacyTopLevelHookIntegration(commandName)) {
+    process.exit(1);
+  }
+  if (import_env2.blocksOnHookFailure(new Map(Object.entries(process.env).flatMap(([name, value]) => value === undefined ? [] : [[name, value]])))) {
+    console.error(import_denial2.formatDenial(import_denial2.createFailedClosedDenial()));
+    process.exit(2);
+  }
+  console.error(import_denial2.formatHookFailureNotice("an unexpected error"));
+  process.exit(0);
 });

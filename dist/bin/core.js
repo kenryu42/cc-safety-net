@@ -78,6 +78,7 @@ __export(exports_core, {
   USER_POLICY_FIELDS: () => USER_POLICY_FIELDS,
   assertBareRulebookName: () => assertBareRulebookName,
   assertValidRulebook: () => assertValidRulebook,
+  blocksOnHookFailure: () => blocksOnHookFailure,
   clampAuditRetentionDays: () => clampAuditRetentionDays,
   collectCustomRuleNames: () => collectCustomRuleNames,
   createBudget: () => createBudget,
@@ -108,6 +109,7 @@ __export(exports_core, {
   formatAskPrompt: () => formatAskPrompt,
   formatBlockedMessage: () => formatBlockedMessage,
   formatDenial: () => formatDenial,
+  formatHookFailureNotice: () => formatHookFailureNotice,
   formatIntegrationError: () => formatIntegrationError,
   formatIssues: () => formatIssues,
   getAllowPathHomeConflictError: () => getAllowPathHomeConflictError,
@@ -802,7 +804,8 @@ var ENV_FLAGS = {
   worktree: { name: "CC_SAFETY_NET_WORKTREE", legacyName: "SAFETY_NET_WORKTREE" },
   debug: { name: "CC_SAFETY_NET_DEBUG" },
   auditScope: { name: "CC_SAFETY_NET_AUDIT_SCOPE" },
-  projectTightenOnly: { name: "CC_SAFETY_NET_PROJECT_TIGHTEN_ONLY" }
+  projectTightenOnly: { name: "CC_SAFETY_NET_PROJECT_TIGHTEN_ONLY" },
+  blockOnHookFailure: { name: "CC_SAFETY_NET_BLOCK_ON_HOOK_FAILURE" }
 };
 var SAFETY_LEVELS = ["standard", "strict", "paranoid"];
 function maxSafetyLevel(policyLevel, envLevel) {
@@ -836,6 +839,9 @@ function resolveAuditScope(value) {
 }
 function shouldRecordAllowedCommands(env) {
   return resolveAuditScope(getEnvFlagValue(ENV_FLAGS.auditScope, env)) === "all";
+}
+function blocksOnHookFailure(env) {
+  return envTruthy(ENV_FLAGS.blockOnHookFailure, env);
 }
 function deriveEffectiveSafetyLevel(values) {
   if (values.failClosed && values.paranoidRm && values.paranoidInterpreters)
@@ -2851,8 +2857,12 @@ function createFailedClosedDenial(options = {}) {
     intent: "stop_and_explain",
     command: options.command,
     segment: options.segment ?? options.command,
-    toolName: options.toolName
+    toolName: options.toolName,
+    ...options.hookFailure ? { hookFailure: options.hookFailure } : {}
   };
+}
+function formatHookFailureNotice(failure) {
+  return `CC Safety Net: could not check this tool call (${failure}); allowing it. Set ${ENV_FLAGS.blockOnHookFailure.name}=1 to block instead.`;
 }
 function createMalformedToolCallDenial(options = {}) {
   return {
@@ -2869,12 +2879,14 @@ var CWD_DENIALS = {
     unusable: {
       reason: "CC Safety Net cannot check tool calls because the session's working directory or workspace root no longer exists, is inaccessible, is not a directory, or uses an unsupported path form. Ask the user to restart the session from an existing directory.",
       intent: "hard_stop",
-      ruleId: "cwd.session-unusable"
+      ruleId: "cwd.session-unusable",
+      hookFailure: "an unusable session working directory"
     },
     "outside-workspace": {
       reason: "CC Safety Net cannot check tool calls because the session's working directory is outside its workspace roots. Ask the user to restart the session from a directory inside the workspace.",
       intent: "hard_stop",
-      ruleId: "cwd.session-outside-workspace"
+      ruleId: "cwd.session-outside-workspace",
+      hookFailure: "an unusable session working directory"
     }
   },
   requested: {
