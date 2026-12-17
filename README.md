@@ -56,6 +56,11 @@ CC Safety Net (Coding CLI Safety Net) blocks destructive commands and access to 
   <img src="https://ccsafetynet.com/go/sidrune/view?from=readme" alt="" width="1" height="1">
 </p>
 
+<p>
+  <a href="https://ccsafetynet.com/go/aiaimark?from=readme"><img alt="Aiaimark: High-performance AI API platform for developers and enterprises." src="./.github/assets/aiaimark-banner.png" width="720"></a>
+  <img src="https://ccsafetynet.com/go/aiaimark/view?from=readme" alt="" width="1" height="1">
+</p>
+
 </details>
 
 ## How it works
