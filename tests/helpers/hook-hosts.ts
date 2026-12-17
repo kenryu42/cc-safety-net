@@ -123,6 +123,12 @@ const OUTCOMES: Readonly<Record<string, HookOutcome>> = {
     audit: 'deny',
     stderr: 1,
   },
+  'a denied command a skill runs while loading': {
+    document: 'deny',
+    audit: 'deny',
+    ruleId: 'git.reset-hard',
+  },
+  'an allowed command a skill runs while loading': { document: 'none', audit: 'allow' },
   'a denied PowerShell command': {
     document: 'deny',
     audit: 'deny',
@@ -624,6 +630,17 @@ const HOST_SPECS: readonly HostSpec[] = [
     unsupportedEvent: 'PostToolUse',
     build: claudeShaped('PreToolUse'),
     extraRows: (fixture) => [
+      {
+        name: 'a denied command a skill runs while loading',
+        stdin: claudePayload(fixture, {
+          hook_event_name: 'PreSkillShellCommand',
+          tool_input: { command: 'git reset --hard' },
+        }),
+      },
+      {
+        name: 'an allowed command a skill runs while loading',
+        stdin: claudePayload(fixture, { hook_event_name: 'PreSkillShellCommand' }),
+      },
       {
         name: 'a denied PowerShell command',
         stdin: claudePayload(fixture, {

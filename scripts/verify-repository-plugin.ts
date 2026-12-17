@@ -14,6 +14,7 @@ export function verifyRepositoryPlugin(): void {
   const pkg = JSON.parse(readFileSync('package.json', 'utf8')) as { version: string };
   const plugin = JSON.parse(readFileSync('.claude-plugin/plugin.json', 'utf8')) as {
     version: string;
+    hooks?: string;
   };
   const codexPlugin = JSON.parse(readFileSync('.codex-plugin/plugin.json', 'utf8')) as {
     version: string;
@@ -31,6 +32,9 @@ export function verifyRepositoryPlugin(): void {
   ) {
     throw new Error('Package and plugin versions disagree');
   }
+  if (plugin.hooks !== './hooks/claude-code.json') {
+    throw new Error('Claude plugin hook path drifted');
+  }
   if (codexPlugin.hooks !== './hooks/codex.json') {
     throw new Error('Codex plugin hook path drifted');
   }
@@ -40,12 +44,23 @@ export function verifyRepositoryPlugin(): void {
   if (codexPlugin.interface.websiteURL !== 'https://ccsafetynet.com') {
     throw new Error('Codex plugin website drifted');
   }
-  const hooks = JSON.parse(readFileSync('hooks/hooks.json', 'utf8')) as {
-    hooks: { PreToolUse: Array<{ hooks: Array<{ command: string }> }> };
+  const claudeHook = {
+    hooks: [
+      {
+        type: 'command',
+        command: 'node "${CLAUDE_PLUGIN_ROOT}/dist/bin/cc-safety-net.js" hook --coding-cli',
+      },
+    ],
   };
-  const command = hooks.hooks.PreToolUse[0]?.hooks[0]?.command;
-  if (command !== 'node "${CLAUDE_PLUGIN_ROOT}/dist/bin/cc-safety-net.js" hook --coding-cli') {
-    throw new Error('Claude plugin hook target drifted');
+  if (
+    !Bun.deepEquals(JSON.parse(readFileSync('hooks/hooks.json', 'utf8')), {
+      hooks: { PreToolUse: [claudeHook] },
+    }) ||
+    !Bun.deepEquals(JSON.parse(readFileSync('hooks/claude-code.json', 'utf8')), {
+      hooks: { PreToolUse: [claudeHook], PreSkillShellCommand: [claudeHook] },
+    })
+  ) {
+    throw new Error('Claude plugin hook config drifted');
   }
   const codexHooks = JSON.parse(readFileSync('hooks/codex.json', 'utf8')) as {
     hooks: { PreToolUse: Array<{ hooks: Array<{ command: string }> }> };
@@ -76,6 +91,7 @@ export function verifyRepositoryPlugin(): void {
   run(['git', 'ls-files', '--error-unmatch', '.codex-plugin/plugin.json']);
   run(['git', 'ls-files', '--error-unmatch', '.cursor-plugin/plugin.json']);
   run(['git', 'ls-files', '--error-unmatch', 'hooks/hooks.json']);
+  run(['git', 'ls-files', '--error-unmatch', 'hooks/claude-code.json']);
   run(['git', 'ls-files', '--error-unmatch', 'hooks/codex.json']);
   run(['git', 'ls-files', '--error-unmatch', 'hooks/cursor.json']);
   run(['git', 'ls-files', '--error-unmatch', codexPlugin.interface.logo.slice(2)]);

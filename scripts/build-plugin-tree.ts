@@ -14,6 +14,7 @@ const COPIED_PATHS = [
   'LICENSE',
   'assets/logo.png',
   'hooks/hooks.json',
+  'hooks/claude-code.json',
   'hooks/codex.json',
   'hooks/cursor.json',
   'skills/cc-safety-net',

@@ -21,6 +21,7 @@ const ONE_LITERAL_PER_DENYING_RULE = [
 const VERBATIM_MANIFESTS = [
   'kimi.plugin.json',
   'hooks/hooks.json',
+  'hooks/claude-code.json',
   'hooks/codex.json',
   'hooks/cursor.json',
 ];
@@ -102,6 +103,7 @@ describe('the plugin tree', () => {
       'dist/bin/hook.js',
       'dist/bin/package.json',
       'hooks.json',
+      'hooks/claude-code.json',
       'hooks/codex.json',
       'hooks/cursor.json',
       'hooks/hooks.json',
