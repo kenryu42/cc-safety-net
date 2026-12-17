@@ -105,6 +105,7 @@ type NativeInstallPlan = {
   cleanupCommands?: readonly NativeCommand[];
   afterInstall?: () => Promise<void>;
   update?: boolean;
+  timeoutMs?: number;
 };
 type InstallTargetSelection = readonly InstallTarget[] | null | 'update';
 
@@ -143,6 +144,7 @@ type NativeInstallDefinition = {
     | ((environment: Environment) => {
         commands: readonly NativeCommand[];
         afterUninstall?: () => void;
+        timeoutMs?: number;
       });
   beforeInstall?: (environment: Environment) => void;
   postInstallMessage?: string;
@@ -534,7 +536,7 @@ async function installNativeTarget(
     typeof definition.installCommands === 'function'
       ? await definition.installCommands(environment, codexPluginListOutput)
       : { commands: definition.installCommands };
-  await runNativeCommands(plan.commands);
+  await runNativeCommands(plan.commands, { timeoutMs: plan.timeoutMs });
   await runNativeCleanupCommands(plan.cleanupCommands ?? []);
   await plan.afterInstall?.();
   return [
@@ -557,7 +559,7 @@ async function uninstallNativeTarget(
     typeof definition.uninstallCommands === 'function'
       ? definition.uninstallCommands(environment)
       : { commands: definition.uninstallCommands };
-  await runNativeCommands(plan.commands);
+  await runNativeCommands(plan.commands, { timeoutMs: plan.timeoutMs });
   plan.afterUninstall?.();
   return `Uninstalled ${getIntegrationDisplayName(target)} integration`;
 }

@@ -75,8 +75,11 @@ export function runNativeCommand(
   });
 }
 
-export async function runNativeCommands(commands: readonly NativeCommand[]): Promise<void> {
-  for (const command of commands) await runNativeCommand(command);
+export async function runNativeCommands(
+  commands: readonly NativeCommand[],
+  options?: { timeoutMs?: number },
+): Promise<void> {
+  for (const command of commands) await runNativeCommand(command, options);
 }
 
 export async function runNativeCleanupCommands(commands: readonly NativeCommand[]): Promise<void> {

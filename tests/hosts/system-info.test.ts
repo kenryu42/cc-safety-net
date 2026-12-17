@@ -156,6 +156,18 @@ describe('the system report', () => {
     expect(info.platform).toBe(`${process.platform} ${process.arch}`);
   });
 
+  test('reads the DeepSeek Harness version from the npx cache the installer fills when the plain spec has none', async () => {
+    const info = await getSystemInfo(
+      () => false,
+      async (args) =>
+        args.join(' ') === 'npx --offline --no-install @deepseek-ai/dsh@latest --version'
+          ? '0.3.0-rc.2'
+          : null,
+    );
+
+    expect(info.versions['deepseek-harness']).toBe('0.3.0-rc.2');
+  });
+
   test.each([
     [
       '2.0.19 with a cc-safety-net entry',

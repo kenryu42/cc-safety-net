@@ -27,6 +27,16 @@ export const DEEPSEEK_HARNESS_NPM_PROBE = [
   '--version',
 ] as const;
 
+export const DEEPSEEK_HARNESS_INSTALLER_NPX_SPEC = '@deepseek-ai/dsh@latest';
+
+export const DEEPSEEK_HARNESS_INSTALLER_NPX_PROBE = [
+  'npx',
+  '--offline',
+  '--no-install',
+  DEEPSEEK_HARNESS_INSTALLER_NPX_SPEC,
+  '--version',
+] as const;
+
 export const CURSOR_AGENT_PROBE = ['cursor-agent', '--version'] as const;
 
 const catalog = [
