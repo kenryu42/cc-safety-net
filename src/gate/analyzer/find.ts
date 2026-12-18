@@ -257,7 +257,7 @@ function nameFilterExcludesGitMetadata(
   );
 }
 
-const FIND_PRIMARIES_THAT_NEVER_WIDEN = new Set([
+export const FIND_PRIMARIES_THAT_NEVER_WIDEN = new Set([
   '-a',
   '-and',
   '-depth',

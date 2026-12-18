@@ -2321,6 +2321,121 @@ bun test tests/gate/secret/secret-protection.test.ts 2>&1 | grep -E "expect\\(|p
         expected: null,
       },
       {
+        name: 'a negated -name pattern is what {} can never be',
+        command: "find . -type f ! -name '.env' -exec shasum -a 256 {} +",
+        expected: null,
+      },
+      {
+        name: 'the same after a negated -path test',
+        command: "find . -type f -not -path './.git/*' ! -name '.env' -exec shasum -a 256 {} +",
+        expected: null,
+      },
+      {
+        name: 'the same through NUL-framed output into an xargs reader',
+        command: "find . -type f ! -name '.env' -print0 | xargs -0 shasum -a 256",
+        expected: null,
+      },
+      {
+        name: 'a text-framed xargs reader can split a file name into the excluded one',
+        command: 'find . -type f ! -name .env | xargs cat',
+        expected: env('.env'),
+      },
+      {
+        name: 'an xargs option beside -0 can change where the names come from',
+        command: 'find . -type f ! -name .env -print0 | xargs -0 -a names cat',
+        expected: env('.env'),
+      },
+      {
+        name: 'NUL output into an xargs that splits on whitespace',
+        command: 'find . -type f ! -name .env -print0 | xargs cat',
+        expected: env('.env'),
+      },
+      {
+        name: 'a negated -name glob that does not match the name it was derived from',
+        command: "find . -type f ! -name '.env?' -exec cat {} +",
+        expected: env('.env?'),
+      },
+      {
+        name: 'a negated -name with a trailing space excludes a different file',
+        command: "find . -type f ! -name '.env ' -exec cat {} +",
+        expected: env('.env '),
+      },
+      {
+        name: 'a directory reaching a recursive reader carries the excluded file',
+        command: 'find . ! -name .env -exec grep -R needle {} +',
+        expected: env('.env'),
+      },
+      {
+        name: 'a negated -type f selects no regular file',
+        command: 'find . ! -type f ! -name .env -exec grep -R needle {} +',
+        expected: env('.env'),
+      },
+      {
+        name: 'a negated -path glob is not read as an exclusion',
+        command: "find . -type f -not -path '*/.env' -exec cat {} +",
+        expected: env('*/.env'),
+      },
+      {
+        name: 'a negated -path that never matches the ./ prefixed path',
+        command: 'find . -type f ! -path .env -exec cat {} +',
+        expected: env('.env'),
+      },
+      {
+        name: 'a negated -name holding a slash matches no entry',
+        command: "find . ! -name '*/.env' -exec cat {} +",
+        expected: env('*/.env'),
+      },
+      {
+        name: 'a negated -name in another case leaves the lower-case file',
+        command: 'find . ! -name .ENV -exec cat {} +',
+        expected: env('.ENV'),
+      },
+      {
+        name: 'an output action before the negation already emitted the name',
+        command: 'find . -type f -print0 ! -name .env | xargs -0 cat',
+        expected: env('.env'),
+      },
+      {
+        name: 'an earlier -exec already read the name',
+        command: 'find . -exec cat {} \\; ! -name .env -exec shasum {} +',
+        expected: env('.env'),
+      },
+      {
+        name: 'a negated directory name still walks into the directory',
+        command: 'cd ~ && find . -type f ! -name .ssh -exec cat {} +',
+        expected: ssh('.ssh/*'),
+      },
+      {
+        name: 'a double negation is a positive match',
+        command: 'find . ! ! -name .env -exec cat {} +',
+        expected: env('.env'),
+      },
+      {
+        name: 'a later positive match of the excluded name still reads it',
+        command: 'find . ! -name .env -name .env -exec cat {} +',
+        expected: env('.env'),
+      },
+      {
+        name: 'an -o alternative runs the body on the excluded name',
+        command: 'find . ! -name .env -o -exec cat {} +',
+        expected: env('.env'),
+      },
+      {
+        name: 'a negated group around a negation is a positive match',
+        command: 'find . ! \\( ! -name .env \\) -exec cat {} +',
+        expected: env('.env'),
+      },
+      {
+        name: 'a ! consumed as the -files0-from value negates nothing',
+        command: 'find -files0-from ! -name .env -exec cat {} +',
+        expected: env('.env'),
+      },
+      {
+        name: 'a ! consumed as the -D debug option value negates nothing',
+        command: 'find -D ! -name .env -exec cat {} +',
+        expected: env('.env'),
+      },
+      {
         name: 'an ordinary search root',
         command: `find ${repo} -maxdepth 1`,
         expected: null,
