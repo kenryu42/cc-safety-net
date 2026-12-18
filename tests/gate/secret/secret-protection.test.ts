@@ -2331,9 +2331,24 @@ bun test tests/gate/secret/secret-protection.test.ts 2>&1 | grep -E "expect\\(|p
         expected: null,
       },
       {
-        name: 'the same when the find output reaches an xargs reader',
+        name: 'a negated -name whose output reaches an xargs reader stays a read',
         command: "find . -type f ! -name '.env' -print0 | xargs -0 shasum -a 256",
-        expected: null,
+        expected: env('.env'),
+      },
+      {
+        name: 'a negated -name glob that does not match the name it was derived from',
+        command: "find . -type f ! -name '.env?' -exec cat {} +",
+        expected: env('.env?'),
+      },
+      {
+        name: 'a directory reaching a recursive reader carries the excluded file',
+        command: 'find . ! -name .env -exec grep -R needle {} +',
+        expected: env('.env'),
+      },
+      {
+        name: 'a negated -type f selects no regular file',
+        command: 'find . ! -type f ! -name .env -exec grep -R needle {} +',
+        expected: env('.env'),
       },
       {
         name: 'a negated -path glob is not read as an exclusion',
@@ -2367,7 +2382,7 @@ bun test tests/gate/secret/secret-protection.test.ts 2>&1 | grep -E "expect\\(|p
       },
       {
         name: 'a negated directory name still walks into the directory',
-        command: 'cd ~ && find . ! -name .ssh -exec cat {} +',
+        command: 'cd ~ && find . -type f ! -name .ssh -exec cat {} +',
         expected: ssh('.ssh/*'),
       },
       {

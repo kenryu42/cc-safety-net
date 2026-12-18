@@ -1149,14 +1149,11 @@ function extractPipeCarrierPathTargets(
 ): SecretCandidate[] {
   const stripped = effectiveArgv(producer, environment);
   if (xargsReadsPipeInputAsPath(consumer, store, options, environment, cwd, budget)) {
-    const producerCommand = basename(stripped[0] ?? '').toLowerCase();
-    const producerArgs = stripped.slice(1);
-    const excludedNames =
-      producerCommand === 'find' ? findExcludedNameIndexes(producerArgs) : new Set<number>();
-    const namesListedByMetadataProducer = isMetadataOnlyArgv(producerCommand, producerArgs)
-      ? producerArgs.flatMap((token, index) =>
-          token.startsWith('-') ? [] : [excludedNames.has(index) ? entriesUnder(token) : token],
-        )
+    const namesListedByMetadataProducer = isMetadataOnlyArgv(
+      basename(stripped[0] ?? '').toLowerCase(),
+      stripped.slice(1),
+    )
+      ? stripped.slice(1).filter((token) => !token.startsWith('-'))
       : [];
     return [...extractDisplayCommandOperands(stripped), ...namesListedByMetadataProducer].map(
       (target) => ({ target, cwd }),
@@ -1523,6 +1520,7 @@ function findExcludedNameIndexes(tokens: readonly string[]): Set<number> {
   if (tokens.some((token) => FIND_COMPOUND_EXPRESSION_TOKENS.has(token))) return excluded;
   let negations = 0;
   let index = 0;
+  let selectsOnlyRegularFiles = false;
   while (index < tokens.length) {
     const token = tokens[index] ?? '';
     if (token === '!' || token === '-not') {
@@ -1532,16 +1530,18 @@ function findExcludedNameIndexes(tokens: readonly string[]): Set<number> {
     }
     const onlyNarrowsTheMatch =
       FIND_MATCH_PATH_PRIMARIES.has(token) || FIND_PRIMARIES_THAT_NEVER_WIDEN.has(token);
-    if (token.startsWith('-') && !onlyNarrowsTheMatch) return excluded;
-    const name = tokens[index + 1] ?? '';
-    const namesEveryEntryItExcludes = !name.includes('/') && name === name.toLowerCase();
-    if (FIND_NAME_PRIMARIES.has(token) && negations % 2 === 1 && namesEveryEntryItExcludes) {
+    if (token.startsWith('-') && !onlyNarrowsTheMatch) break;
+    const value = tokens[index + 1] ?? '';
+    const negated = negations % 2 === 1;
+    if (token === '-type' && value === 'f' && !negated) selectsOnlyRegularFiles = true;
+    const matchesTheNameItExcludes = !/[/?[\\]/.test(value) && value === value.toLowerCase();
+    if (FIND_NAME_PRIMARIES.has(token) && negated && matchesTheNameItExcludes) {
       excluded.add(index + 1);
     }
     negations = 0;
     index += 1 + getFindPrimaryArity(token);
   }
-  return excluded;
+  return selectsOnlyRegularFiles ? excluded : new Set();
 }
 
 function entriesUnder(excludedName: string): string {
