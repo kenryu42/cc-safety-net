@@ -1545,7 +1545,7 @@ function findExcludedNameIndexes(testsBeforeTheAction: readonly string[]): Set<n
     const value = testsBeforeTheAction[index + 1] ?? '';
     const negated = negations % 2 === 1;
     if (token === '-type' && value === 'f' && !negated) selectsOnlyRegularFiles = true;
-    const matchesTheNameItExcludes = !/[/?[\\]/.test(value) && value === value.toLowerCase();
+    const matchesTheNameItExcludes = /^[a-z0-9._*-]+$/.test(value);
     if (FIND_NAME_PRIMARIES.has(token) && negated && matchesTheNameItExcludes) {
       excluded.add(index + 1);
     }

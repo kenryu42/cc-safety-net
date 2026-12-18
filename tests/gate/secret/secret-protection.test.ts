@@ -2356,6 +2356,11 @@ bun test tests/gate/secret/secret-protection.test.ts 2>&1 | grep -E "expect\\(|p
         expected: env('.env?'),
       },
       {
+        name: 'a negated -name with a trailing space excludes a different file',
+        command: "find . -type f ! -name '.env ' -exec cat {} +",
+        expected: env('.env '),
+      },
+      {
         name: 'a directory reaching a recursive reader carries the excluded file',
         command: 'find . ! -name .env -exec grep -R needle {} +',
         expected: env('.env'),
