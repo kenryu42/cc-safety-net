@@ -2321,6 +2321,41 @@ bun test tests/gate/secret/secret-protection.test.ts 2>&1 | grep -E "expect\\(|p
         expected: null,
       },
       {
+        name: 'a negated -name pattern is what {} can never be',
+        command: "find . -type f ! -name '.env' -exec shasum -a 256 {} +",
+        expected: null,
+      },
+      {
+        name: 'the same through -not -path',
+        command: "find . -type f -not -path '*/.env' -exec cat {} +",
+        expected: null,
+      },
+      {
+        name: 'a double negation is a positive match',
+        command: 'find . ! ! -name .env -exec cat {} +',
+        expected: env('.env'),
+      },
+      {
+        name: 'a later positive match of the excluded name still reads it',
+        command: 'find . ! -name .env -name .env -exec cat {} +',
+        expected: env('.env'),
+      },
+      {
+        name: 'an -o alternative runs the body on the excluded name',
+        command: 'find . ! -name .env -o -exec cat {} +',
+        expected: env('.env'),
+      },
+      {
+        name: 'a negated group around a negation is a positive match',
+        command: 'find . ! \\( ! -name .env \\) -exec cat {} +',
+        expected: env('.env'),
+      },
+      {
+        name: 'a ! consumed as the -files0-from value negates nothing',
+        command: 'find -files0-from ! -name .env -exec cat {} +',
+        expected: env('.env'),
+      },
+      {
         name: 'an ordinary search root',
         command: `find ${repo} -maxdepth 1`,
         expected: null,

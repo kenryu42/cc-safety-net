@@ -18,6 +18,7 @@ import {
 import { advanceQuoteScanState, normalizeCommandToken, parseShellArgv } from '@/core/shell/tokens';
 import type { EnvironmentContext } from '@/gate/analysis';
 import { extractAwkSystemCommands } from '@/gate/analyzer/awk';
+import { getFindExecCommand, getFindPrimaryArity, isFindExecPrimary } from '@/gate/analyzer/find';
 import { closingParenthesis, firstArgumentHasName } from '@/gate/analyzer/interpreters';
 import { readPowerShellScript } from '@/gate/analyzer/powershell-wrapper';
 import {
@@ -54,6 +55,7 @@ const PATH_ROOT_COMMANDS = new Set(['find']);
 const SHELL_RESERVED_WORDS = new Set(['!', 'do', 'elif', 'else', 'if', 'then', 'until', 'while']);
 const FIND_EXEC_PRIMARIES = new Set(['-exec', '-execdir']);
 const FIND_EXEC_TERMINATORS = new Set([';', '+']);
+const FIND_COMPOUND_EXPRESSION_TOKENS = new Set(['(', ')', '-o', '-or', ',']);
 const FIND_NON_METADATA_ARGS = new Set([
   '-delete',
   '-files0-from',
@@ -1146,11 +1148,12 @@ function extractPipeCarrierPathTargets(
 ): SecretCandidate[] {
   const stripped = effectiveArgv(producer, environment);
   if (xargsReadsPipeInputAsPath(consumer, store, options, environment, cwd, budget)) {
-    const namesListedByMetadataProducer = isMetadataOnlyArgv(
-      basename(stripped[0] ?? '').toLowerCase(),
-      stripped.slice(1),
-    )
-      ? stripped.slice(1).filter((token) => !token.startsWith('-'))
+    const producerCommand = basename(stripped[0] ?? '').toLowerCase();
+    const producerArgs = stripped.slice(1);
+    const excludedValues =
+      producerCommand === 'find' ? findNegatedMatchValueIndexes(producerArgs) : new Set<number>();
+    const namesListedByMetadataProducer = isMetadataOnlyArgv(producerCommand, producerArgs)
+      ? producerArgs.filter((token, index) => !token.startsWith('-') && !excludedValues.has(index))
       : [];
     return [...extractDisplayCommandOperands(stripped), ...namesListedByMetadataProducer].map(
       (target) => ({ target, cwd }),
@@ -1512,6 +1515,27 @@ function curlUploadPath(path: string): string[] {
   return path === '' || path === '-' ? [] : [path];
 }
 
+function findNegatedMatchValueIndexes(tokens: readonly string[]): Set<number> {
+  const excluded = new Set<number>();
+  if (tokens.some((token) => FIND_COMPOUND_EXPRESSION_TOKENS.has(token))) return excluded;
+  let negations = 0;
+  let index = 0;
+  while (index < tokens.length) {
+    const token = tokens[index] ?? '';
+    if (token === '!' || token === '-not') {
+      negations++;
+      index++;
+      continue;
+    }
+    if (FIND_MATCH_PATH_PRIMARIES.has(token) && negations % 2 === 1) excluded.add(index + 1);
+    negations = 0;
+    index = isFindExecPrimary(token)
+      ? getFindExecCommand(tokens, index).nextIndex
+      : index + 1 + (token === '-files0-from' ? 1 : getFindPrimaryArity(token));
+  }
+  return excluded;
+}
+
 function extractFindCommandTargets(
   tokens: readonly string[],
   store: SemanticFactStore,
@@ -1530,6 +1554,7 @@ function extractFindCommandTargets(
       token === '-files0-from' && tokens[index + 1] !== undefined ? [tokens[index + 1] ?? ''] : [],
     ),
   ];
+  const excludedValues = findNegatedMatchValueIndexes(tokens);
   for (let i = 0; i < tokens.length; i++) {
     if (!FIND_EXEC_PRIMARIES.has(tokens[i] ?? '')) continue;
     const execTokens = tokens.slice(i + 1);
@@ -1547,7 +1572,7 @@ function extractFindCommandTargets(
     if (!execTargets.includes('{}')) continue;
     targets.push(
       ...tokens.slice(0, i).flatMap((token, index, expression) => {
-        if (!FIND_MATCH_PATH_PRIMARIES.has(token)) return [];
+        if (!FIND_MATCH_PATH_PRIMARIES.has(token) || excludedValues.has(index + 1)) return [];
         const value = expression[index + 1];
         return value === undefined
           ? []

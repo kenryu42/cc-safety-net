@@ -1,4 +1,4 @@
-import{te,C,Ot,u}from"../chunks/index-tv9qy6hm.js";import{se}from"../chunks/index-znx5ctps.js";import{X,De,ve,Ne}from"../chunks/index-nfm3wcsb.js";import"../chunks/index-zmcev1q2.js";var m="cc-safety-net",p="Operate CC Safety Net: explain blocks, rules, integrations, diagnostics",c="Help me with CC Safety Net.";function s(o){o.registerCommand(m,{description:p,handler:async(n,t)=>{o.sendUserMessage(f(n),t.isIdle()?void 0:{deliverAs:"followUp"})}})}function f(o){return`${se.slice(se.indexOf("# CC Safety Net")).trimEnd()}
+import{te,C,Ot,u}from"../chunks/index-1cvvgct1.js";import{se}from"../chunks/index-znx5ctps.js";import{X,De,ve,Ne}from"../chunks/index-dg9ree43.js";import"../chunks/index-mx0q7rtd.js";var m="cc-safety-net",p="Operate CC Safety Net: explain blocks, rules, integrations, diagnostics",c="Help me with CC Safety Net.";function s(o){o.registerCommand(m,{description:p,handler:async(n,t)=>{o.sendUserMessage(f(n),t.isIdle()?void 0:{deliverAs:"followUp"})}})}function f(o){return`${se.slice(se.indexOf("# CC Safety Net")).trimEnd()}
 
 ## User request
 
