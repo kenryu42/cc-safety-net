@@ -1149,11 +1149,21 @@ function extractPipeCarrierPathTargets(
 ): SecretCandidate[] {
   const stripped = effectiveArgv(producer, environment);
   if (xargsReadsPipeInputAsPath(consumer, store, options, environment, cwd, budget)) {
-    const namesListedByMetadataProducer = isMetadataOnlyArgv(
-      basename(stripped[0] ?? '').toLowerCase(),
-      stripped.slice(1),
-    )
-      ? stripped.slice(1).filter((token) => !token.startsWith('-'))
+    const producerCommand = basename(stripped[0] ?? '').toLowerCase();
+    const producerArgs = stripped.slice(1);
+    const xargsArgv = effectiveArgv(consumer, environment);
+    const namesArriveWholeFromFind =
+      producerCommand === 'find' &&
+      producerArgs.at(-1) === '-print0' &&
+      xargsArgv[1] === '-0' &&
+      !(xargsArgv[2] ?? '').startsWith('-');
+    const excludedNames = namesArriveWholeFromFind
+      ? findExcludedNameIndexes(producerArgs.slice(0, -1))
+      : new Set<number>();
+    const namesListedByMetadataProducer = isMetadataOnlyArgv(producerCommand, producerArgs)
+      ? producerArgs.flatMap((token, index) =>
+          token.startsWith('-') ? [] : [excludedNames.has(index) ? entriesUnder(token) : token],
+        )
       : [];
     return [...extractDisplayCommandOperands(stripped), ...namesListedByMetadataProducer].map(
       (target) => ({ target, cwd }),
@@ -1515,14 +1525,15 @@ function curlUploadPath(path: string): string[] {
   return path === '' || path === '-' ? [] : [path];
 }
 
-function findExcludedNameIndexes(tokens: readonly string[]): Set<number> {
+function findExcludedNameIndexes(testsBeforeTheAction: readonly string[]): Set<number> {
   const excluded = new Set<number>();
-  if (tokens.some((token) => FIND_COMPOUND_EXPRESSION_TOKENS.has(token))) return excluded;
+  if (testsBeforeTheAction.some((token) => FIND_COMPOUND_EXPRESSION_TOKENS.has(token)))
+    return excluded;
   let negations = 0;
   let index = 0;
   let selectsOnlyRegularFiles = false;
-  while (index < tokens.length) {
-    const token = tokens[index] ?? '';
+  while (index < testsBeforeTheAction.length) {
+    const token = testsBeforeTheAction[index] ?? '';
     if (token === '!' || token === '-not') {
       negations++;
       index++;
@@ -1530,8 +1541,8 @@ function findExcludedNameIndexes(tokens: readonly string[]): Set<number> {
     }
     const onlyNarrowsTheMatch =
       FIND_MATCH_PATH_PRIMARIES.has(token) || FIND_PRIMARIES_THAT_NEVER_WIDEN.has(token);
-    if (token.startsWith('-') && !onlyNarrowsTheMatch) break;
-    const value = tokens[index + 1] ?? '';
+    if (token.startsWith('-') && !onlyNarrowsTheMatch) return new Set();
+    const value = testsBeforeTheAction[index + 1] ?? '';
     const negated = negations % 2 === 1;
     if (token === '-type' && value === 'f' && !negated) selectsOnlyRegularFiles = true;
     const matchesTheNameItExcludes = !/[/?[\\]/.test(value) && value === value.toLowerCase();
@@ -1566,7 +1577,6 @@ function extractFindCommandTargets(
       token === '-files0-from' && tokens[index + 1] !== undefined ? [tokens[index + 1] ?? ''] : [],
     ),
   ];
-  const excludedNames = findExcludedNameIndexes(tokens);
   for (let i = 0; i < tokens.length; i++) {
     if (!FIND_EXEC_PRIMARIES.has(tokens[i] ?? '')) continue;
     const execTokens = tokens.slice(i + 1);
@@ -1582,6 +1592,7 @@ function extractFindCommandTargets(
     ).map((candidate) => candidate.target);
     targets.push(...execTargets.filter((target) => target !== '{}'));
     if (!execTargets.includes('{}')) continue;
+    const excludedNames = findExcludedNameIndexes(tokens.slice(0, i));
     targets.push(
       ...tokens.slice(0, i).flatMap((token, index, expression) => {
         if (!FIND_MATCH_PATH_PRIMARIES.has(token)) return [];

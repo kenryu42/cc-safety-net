@@ -2331,8 +2331,23 @@ bun test tests/gate/secret/secret-protection.test.ts 2>&1 | grep -E "expect\\(|p
         expected: null,
       },
       {
-        name: 'a negated -name whose output reaches an xargs reader stays a read',
+        name: 'the same through NUL-framed output into an xargs reader',
         command: "find . -type f ! -name '.env' -print0 | xargs -0 shasum -a 256",
+        expected: null,
+      },
+      {
+        name: 'a text-framed xargs reader can split a file name into the excluded one',
+        command: 'find . -type f ! -name .env | xargs cat',
+        expected: env('.env'),
+      },
+      {
+        name: 'an xargs option beside -0 can change where the names come from',
+        command: 'find . -type f ! -name .env -print0 | xargs -0 -a names cat',
+        expected: env('.env'),
+      },
+      {
+        name: 'NUL output into an xargs that splits on whitespace',
+        command: 'find . -type f ! -name .env -print0 | xargs cat',
         expected: env('.env'),
       },
       {
