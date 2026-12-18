@@ -2356,6 +2356,11 @@ bun test tests/gate/secret/secret-protection.test.ts 2>&1 | grep -E "expect\\(|p
         expected: env('.env'),
       },
       {
+        name: 'a ! consumed as the -D debug option value negates nothing',
+        command: 'find -D ! -name .env -exec cat {} +',
+        expected: env('.env'),
+      },
+      {
         name: 'an ordinary search root',
         command: `find ${repo} -maxdepth 1`,
         expected: null,

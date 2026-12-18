@@ -56,6 +56,7 @@ const SHELL_RESERVED_WORDS = new Set(['!', 'do', 'elif', 'else', 'if', 'then', '
 const FIND_EXEC_PRIMARIES = new Set(['-exec', '-execdir']);
 const FIND_EXEC_TERMINATORS = new Set([';', '+']);
 const FIND_COMPOUND_EXPRESSION_TOKENS = new Set(['(', ')', '-o', '-or', ',']);
+const FIND_VALUE_OPTIONS_WITHOUT_ARITY = new Set(['-D', '-files0-from']);
 const FIND_NON_METADATA_ARGS = new Set([
   '-delete',
   '-files0-from',
@@ -1531,7 +1532,7 @@ function findNegatedMatchValueIndexes(tokens: readonly string[]): Set<number> {
     negations = 0;
     index = isFindExecPrimary(token)
       ? getFindExecCommand(tokens, index).nextIndex
-      : index + 1 + (token === '-files0-from' ? 1 : getFindPrimaryArity(token));
+      : index + 1 + (FIND_VALUE_OPTIONS_WITHOUT_ARITY.has(token) ? 1 : getFindPrimaryArity(token));
   }
   return excluded;
 }
