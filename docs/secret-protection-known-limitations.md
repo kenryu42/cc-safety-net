@@ -8,7 +8,7 @@ arbitrary shell or interpreter semantics.
 ## Current Static Coverage
 
 The static parser is intended to catch direct and common-obfuscated references
-to all built-in sensitive path rules from `src/rules/secret-protection-rules.ts`
+to all built-in sensitive path rules from `src/core/rules/secret.ts`
 and configured `denyPaths`, including:
 
 - direct path operands such as `cat .env`
@@ -92,10 +92,10 @@ scans inside literal text.
 Configuration validation rejects the deny entries that would block every
 command in every workspace under the home directory: home itself, any path
 above it, and `/`, in their `~`, `$HOME`, and `${HOME}` spellings too
-(`getSecretDenyPathError` in `src/policy/allow-paths.ts`). The check
+(`getSecretDenyPathError` in `src/core/policy/allow-paths.ts`). The check
 runs at the same save-time sites as the allow-path home guard — the policy
 diagnostics in `src/core/policy/user-policy-diagnostics.ts`, the salvage repair in
-`src/policy/store.ts`, which drops rejected entries and reports them, and the
+`src/core/policy/store.ts`, which drops rejected entries and reports them, and the
 GUI deny-path list, which posts the candidate policy to `/api/policy/preview`
 and surfaces the rejection inline before the entry is added.
 
@@ -122,14 +122,14 @@ built-in rules, so every interpreter string literal is still checked against a
 deny path in every mode. Strict mode also scans inside literal text.
 
 The failure is loud, not silent. Each denial carries `Rule: secret.deny-path`
-in the hook message (`formatBlockedMessage` in `src/integrations/format.ts`), and
+in the hook message (`formatBlockedMessage` in `src/core/denial.ts`), and
 secret-protection denials use the `hard_stop` footer, which tells the agent to
 stop retrying and report the block to the user.
 
 Diagnosis from inside the session is unavailable in this state:
 
 - `cc-safety-net status` is blocked. The analyzer's carve-out for the CLI
-  (`extractSafetyNetExplainPathTargets` in `src/guards/secret-protection.ts`)
+  (`extractSafetyNetExplainPathTargets` in `src/gate/secret/secret-protection.ts`)
   recognizes only the `explain` subcommand, and `status` was added after it, so
   the literal word `status` stays an ordinary operand and resolves to
   `<cwd>/status`.

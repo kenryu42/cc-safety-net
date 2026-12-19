@@ -63,11 +63,11 @@ those only as part of a workflow below.
 2. Pass the exact command to `npx -y cc-safety-net explain` as one literal argument. Prefer an
    argv-capable tool; when invoking through a shell, shell-escape the whole command as one
    argument. Never interpolate raw command text into double quotes: `$()`, backticks, and
-   variables would expand before `explain` receives it. Add `--cwd <path>` when the decision
-   depends on the working directory, and `--shell posix` or `--shell powershell` when the blocked
-   call came from a host tool that runs that shell, such as Claude Code's `Bash` or `PowerShell`
-   tool; the default `auto` can read a command differently. Once received, `explain` analyzes the string and never
-   executes it.
+   variables would expand before `explain` receives it. `explain` judges the command from the
+   current directory; add `--cwd <path>` only when the blocked command ran somewhere else. Add
+   `--shell posix` or `--shell powershell` when the blocked call came from a host tool that runs
+   that shell, such as Claude Code's `Bash` or `PowerShell` tool; the default `auto` can read a
+   command differently. Once received, `explain` analyzes the string and never executes it.
 3. Read the trace: how the command was split, which rule matched, and the RESULT status and
    reason. `explain` exits 0 for both allowed and blocked verdicts; read the verdict from the
    output, not the exit status.
@@ -274,7 +274,7 @@ version.
    have.
 4. Read `docs/` first; `residual-risk.md` and `secret-protection-known-limitations.md` exist to
    answer whether something is a known gap. For behavior questions, continue into
-   `src/analyzer`, `src/guards`, and `src/rules`.
+   `src/gate/analyzer`, `src/gate/guards`, `src/gate/secret`, and `src/core/rules`.
 5. State in the answer which version the source came from. Treat the located source as
    read-only reference; do not edit, build, or run it.
 6. Remove a temporary checkout after the source inspection: `rm -rf -- "<source_dir>"`.
