@@ -44,6 +44,8 @@ function hasOptionLiteralPart(word: CommandWord | undefined): boolean {
   );
 }
 
+const POWERSHELL_METHOD_CALL = /(?:\.|::)[A-Za-z_]\w*\(/;
+
 export function analyzeDynamicCommandStructure(
   dialect: CommandView['dialect'],
   words: readonly CommandWord[],
@@ -54,7 +56,9 @@ export function analyzeDynamicCommandStructure(
 ): DestructiveCommandRuleMatch | null {
   const dynamicHead =
     dialect === 'powershell'
-      ? !startsPowerShellExpression(words[0]) && isDynamicExecutable(dialect, words)
+      ? (!startsPowerShellExpression(words[0]) ||
+          words.some((word) => POWERSHELL_METHOD_CALL.test(word.raw))) &&
+        isDynamicExecutable(dialect, words)
       : isDynamicExecutable(dialect, words) || (topLevel && words[0]?.provenance === 'variable');
   const dynamicExecutableMatch =
     dynamicHead && destructiveCommandRuleIsEnabled(policy, 'shell.dynamic-executable', strict)
