@@ -9,7 +9,6 @@ import {
   type CommandView,
   type CommandWord,
   isDynamicExecutable,
-  skipPowerShellAssignment,
   startsPowerShellExpression,
 } from '@/core/shell/model';
 import { normalizeCommandToken } from '@/core/shell/tokens';
@@ -53,10 +52,9 @@ export function analyzeDynamicCommandStructure(
   strict = false,
   policy?: CommandAnalysisPolicy,
 ): DestructiveCommandRuleMatch | null {
-  const invoked = dialect === 'powershell' ? skipPowerShellAssignment(words) : words;
   const dynamicHead =
     dialect === 'powershell'
-      ? !startsPowerShellExpression(invoked[0]) && isDynamicExecutable(dialect, invoked)
+      ? !startsPowerShellExpression(words[0]) && isDynamicExecutable(dialect, words)
       : isDynamicExecutable(dialect, words) || (topLevel && words[0]?.provenance === 'variable');
   const dynamicExecutableMatch =
     dynamicHead && destructiveCommandRuleIsEnabled(policy, 'shell.dynamic-executable', strict)
