@@ -83,6 +83,21 @@ export function isDynamicExecutable(
   );
 }
 
+const POWERSHELL_VALUE_OPERATOR = /^[-+*/%](?!=)/;
+
+export function isPowerShellValueStatement(command: CommandView): boolean {
+  return (
+    command.dialect === 'powershell' &&
+    /^[$"]/.test(command.words[0]?.raw ?? '') &&
+    POWERSHELL_VALUE_OPERATOR.test(command.words[1]?.raw ?? '-') &&
+    command.nested.length === 0 &&
+    command.redirections.length === 0 &&
+    !command.words.some(
+      (word) => !(word.quoted && word.provenance === 'literal') && /[({]/.test(word.raw),
+    )
+  );
+}
+
 const POWERSHELL_HERE_STRING_HEADER = /^@(['"])[ \t]*(?:\r\n|[\r\n])/;
 
 export function readPowerShellHereStringHeader(source: string, index: number) {
@@ -93,19 +108,6 @@ export function readPowerShellHereStringHeader(source: string, index: number) {
 
 function isPowerShellHereString(word: CommandWord): boolean {
   return readPowerShellHereStringHeader(word.raw, 0) !== null;
-}
-
-const POWERSHELL_ASSIGNMENT_OPERATOR = /^(?:[-+*/%]|\?\?)?=$/;
-
-export function startsPowerShellExpression(word: CommandWord | undefined): boolean {
-  return word !== undefined && (/^[$"]/.test(word.raw) || isPowerShellHereString(word));
-}
-
-export function skipPowerShellAssignment(words: readonly CommandWord[]): readonly CommandWord[] {
-  const operator = startsPowerShellExpression(words[0])
-    ? words.findIndex((word) => !word.quoted && POWERSHELL_ASSIGNMENT_OPERATOR.test(word.raw))
-    : -1;
-  return operator === -1 ? words : skipPowerShellAssignment(words.slice(operator + 1));
 }
 
 const ASSIGNMENT_PREFIX = /^[A-Za-z_][A-Za-z0-9_]*=/;

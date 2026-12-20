@@ -17,7 +17,6 @@ import {
   type CommandWord,
   getCalledCommandName,
   isDynamicExecutable,
-  skipPowerShellAssignment,
 } from '@/core/shell/model';
 import { parseCommand } from '@/core/shell/parse';
 import { getBasename, normalizeCommandToken } from '@/core/shell/tokens';
@@ -36,7 +35,6 @@ import type { CommandTraceContext } from '@/gate/trace';
 import { analysisWordText, analyzedViewWords } from './command-words';
 import { dangerousInTextMatch } from './dangerous-text';
 import { isDataOnlyQuotedAssignment } from './deferred-assignment';
-import { analyzeUnreadPowerShellExpression } from './derived-input';
 import { analyzeDeviceRedirectionMatch } from './device';
 import { isPersistentHeredocFilePath, resolveTrackedHeredocPath } from './heredoc-files';
 import {
@@ -388,20 +386,12 @@ function analyzeProgram(
       ? (extractLiteralPrintfOutput(commandPipelineSource) ??
         extractLiteralPowerShellPipelineOutput(commandPipelineSource))
       : undefined;
-    const invokedView =
-      node.dialect === 'powershell'
-        ? { ...node, words: skipPowerShellAssignment(node.words) }
-        : node;
     const successStates: AnalysisState[] = [];
     const failureStates: AnalysisState[] = [];
     for (const state of executionStates) {
-      const nestedAnalysis = analyzeCommandNestedPrograms(
-        invokedView,
-        depth,
-        options,
-        originalCwd,
-        [cloneAnalysisState(state)],
-      );
+      const nestedAnalysis = analyzeCommandNestedPrograms(node, depth, options, originalCwd, [
+        cloneAnalysisState(state),
+      ]);
       if (nestedAnalysis.result) return { result: nestedAnalysis.result, states };
 
       const commandStates =
@@ -411,7 +401,6 @@ function analyzeProgram(
       for (const commandState of commandStates) {
         const analyzedState = cloneAnalysisState(commandState);
         const result = analyzeCommandView(
-          invokedView,
           node,
           depth,
           options.trace
@@ -422,6 +411,7 @@ function analyzeProgram(
           isPipelineConnector(previousConnector),
           literalShellInput,
           remotePipelineInput,
+          isPipelineConnector(nextConnector),
         );
         if (result) return { result: { ...result, sourceOffset: node.span.start }, states };
         const functionBody = getCalledFunctionBody(node, analyzedState.functionDefinitions);
@@ -781,7 +771,6 @@ function recursionLimitAnalysis(
 
 function analyzeCommandView(
   commandView: CommandView,
-  statement: CommandView,
   depth: number,
   inheritedOptions: InternalOptions,
   originalCwd: string | undefined,
@@ -789,6 +778,7 @@ function analyzeCommandView(
   hasPipelineInput: boolean,
   literalShellInput: string | undefined,
   remotePipelineInput: boolean,
+  feedsPipeline: boolean,
 ): AnalyzeResult | null {
   const options = {
     ...inheritedOptions,
@@ -871,7 +861,7 @@ function analyzeCommandView(
   }
 
   if (
-    statement.words.length === 1 &&
+    segment.length === 1 &&
     segment[0]?.includes(' ') &&
     !isDynamicExecutable(commandView.dialect, commandView.words)
   ) {
@@ -911,21 +901,6 @@ function analyzeCommandView(
     return null;
   }
 
-  const unreadExpressionMatch = analyzeUnreadPowerShellExpression(
-    statement,
-    options.strict,
-    options.policy,
-  );
-  if (unreadExpressionMatch) {
-    options.trace?.recordSegment({
-      type: 'rule-check',
-      rule: 'analyzer/derived-input.ts:analyzeUnreadPowerShellExpression',
-      matched: true,
-      reason: unreadExpressionMatch.reason,
-    });
-    return resultFromCommandMatch(segmentStr, unreadExpressionMatch);
-  }
-
   const result = analyzeSegment(commandView.words, depth, {
     ...options,
     commandView,
@@ -938,6 +913,7 @@ function analyzeCommandView(
     hasPipelineInput,
     literalShellInput,
     remotePipelineInput,
+    feedsPipeline,
     analyzeNested: (
       nestedCommand: string,
       overrides?: AnalyzeNestedOverrides,

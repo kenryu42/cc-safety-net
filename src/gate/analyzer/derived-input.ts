@@ -5,12 +5,7 @@ import {
 import type { CommandAnalysisPolicy } from '@/core/policy/types';
 import { GIT_GLOBAL_OPTS_WITH_VALUE } from '@/core/rules/constants';
 import { destructiveCommandMatch } from '@/core/rules/destructive';
-import {
-  type CommandView,
-  type CommandWord,
-  isDynamicExecutable,
-  startsPowerShellExpression,
-} from '@/core/shell/model';
+import { type CommandView, type CommandWord, isDynamicExecutable } from '@/core/shell/model';
 import { normalizeCommandToken } from '@/core/shell/tokens';
 import type { DestructiveCommandRuleMatch, EnvironmentContext } from '@/gate/analysis';
 import {
@@ -44,30 +39,6 @@ function hasOptionLiteralPart(word: CommandWord | undefined): boolean {
   );
 }
 
-const POWERSHELL_GLUED_ASSIGNMENT = /^(?:[-+*/%]|\?\?)?=./;
-
-export function analyzeUnreadPowerShellExpression(
-  statement: CommandView,
-  strict = false,
-  policy?: CommandAnalysisPolicy,
-): DestructiveCommandRuleMatch | null {
-  const unread =
-    statement.dialect === 'powershell' &&
-    startsPowerShellExpression(statement.words[0]) &&
-    isDynamicExecutable(statement.dialect, statement.words) &&
-    statement.words.some(
-      (word) =>
-        (!(word.quoted && word.provenance === 'literal') && word.raw.includes('(')) ||
-        (!word.quoted && POWERSHELL_GLUED_ASSIGNMENT.test(word.raw)),
-    );
-  return unread && destructiveCommandRuleIsEnabled(policy, 'shell.dynamic-executable', strict)
-    ? filterDestructiveCommandMatch(
-        destructiveCommandMatch('shell.dynamic-executable', REASON_DYNAMIC_EXECUTABLE),
-        policy,
-      )
-    : null;
-}
-
 export function analyzeDynamicCommandStructure(
   dialect: CommandView['dialect'],
   words: readonly CommandWord[],
@@ -77,9 +48,8 @@ export function analyzeDynamicCommandStructure(
   policy?: CommandAnalysisPolicy,
 ): DestructiveCommandRuleMatch | null {
   const dynamicHead =
-    dialect === 'powershell'
-      ? !startsPowerShellExpression(words[0]) && isDynamicExecutable(dialect, words)
-      : isDynamicExecutable(dialect, words) || (topLevel && words[0]?.provenance === 'variable');
+    isDynamicExecutable(dialect, words) ||
+    (topLevel && dialect !== 'powershell' && words[0]?.provenance === 'variable');
   const dynamicExecutableMatch =
     dynamicHead && destructiveCommandRuleIsEnabled(policy, 'shell.dynamic-executable', strict)
       ? destructiveCommandMatch('shell.dynamic-executable', REASON_DYNAMIC_EXECUTABLE)

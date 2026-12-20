@@ -12,7 +12,7 @@ import type { CommandAnalysisPolicy } from '@/core/policy/types';
 import { AWK_INTERPRETERS, DISPLAY_COMMANDS, SHELL_WRAPPERS } from '@/core/rules/constants';
 import { checkPolicyRuleMatch } from '@/core/rules/custom';
 import { destructiveCommandMatch } from '@/core/rules/destructive';
-import type { CommandView, CommandWord } from '@/core/shell/model';
+import { type CommandView, type CommandWord, isPowerShellValueStatement } from '@/core/shell/model';
 import {
   getBasename,
   hasUnclosedQuotes,
@@ -210,14 +210,17 @@ export function analyzeSegment(
     ? child.allowTmpdirVar
     : !isTmpdirOverriddenToNonTemp(envAssignments, options.environment);
 
-  const dynamicCommandMatch = analyzeDynamicCommandStructure(
-    dialect,
-    prelude.words,
-    options.environment,
-    depth === 0,
-    options.strict,
-    options.policy,
-  );
+  const dynamicCommandMatch =
+    options.commandView && !options.feedsPipeline && isPowerShellValueStatement(options.commandView)
+      ? null
+      : analyzeDynamicCommandStructure(
+          dialect,
+          prelude.words,
+          options.environment,
+          depth === 0,
+          options.strict,
+          options.policy,
+        );
   if (dynamicCommandMatch) {
     trace?.recordSegment({
       type: 'rule-check',
