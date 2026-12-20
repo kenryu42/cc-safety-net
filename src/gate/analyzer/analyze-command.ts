@@ -251,6 +251,7 @@ function analyzeProgram(
   options: InternalOptions,
   originalCwd: string | undefined,
   initialStates: readonly AnalysisState[],
+  valuesUnused = depth === 0,
 ): ProgramAnalysis {
   let states = [...initialStates];
   let conditionalStates: ConditionalAnalysisStates | undefined;
@@ -336,9 +337,14 @@ function analyzeProgram(
       const successStates: AnalysisState[] = [];
       const failureStates: AnalysisState[] = [];
       for (const state of executionStates) {
-        const analysis = analyzeProgram(node.body, depth, options, originalCwd, [
-          cloneAnalysisState(state),
-        ]);
+        const analysis = analyzeProgram(
+          node.body,
+          depth,
+          options,
+          originalCwd,
+          [cloneAnalysisState(state)],
+          ownsPowerShellPredicate(program.nodes[nodeIndex - 1]),
+        );
         if (analysis.result) return analysis;
         successStates.push(
           ...getSuccessfulAnalysisStates(
@@ -411,7 +417,7 @@ function analyzeProgram(
           isPipelineConnector(previousConnector),
           literalShellInput,
           remotePipelineInput,
-          isPipelineConnector(nextConnector),
+          valuesUnused && !isPipelineConnector(nextConnector),
         );
         if (result) return { result: { ...result, sourceOffset: node.span.start }, states };
         const functionBody = getCalledFunctionBody(node, analyzedState.functionDefinitions);
@@ -668,9 +674,14 @@ function analyzeNestedPrograms(
   for (const target of programs) {
     const nextStates: AnalysisState[] = [];
     for (const state of states) {
-      const analysis = analyzeProgram(target.program, target.depth, options, originalCwd, [
-        cloneAnalysisState(state),
-      ]);
+      const analysis = analyzeProgram(
+        target.program,
+        target.depth,
+        options,
+        originalCwd,
+        [cloneAnalysisState(state)],
+        false,
+      );
       if (analysis.result) return analysis;
       nextStates.push(...analysis.states);
     }
@@ -769,6 +780,18 @@ function recursionLimitAnalysis(
   };
 }
 
+const POWERSHELL_PREDICATE_COMMANDS = new Set(['where-object', 'where', '?']);
+
+function ownsPowerShellPredicate(node: CommandProgram['nodes'][number] | undefined): boolean {
+  const name =
+    node?.kind === 'command' && node.dialect === 'powershell' ? node.words[0] : undefined;
+  return (
+    name?.provenance === 'literal' &&
+    !name.quoted &&
+    POWERSHELL_PREDICATE_COMMANDS.has(name.text.toLowerCase())
+  );
+}
+
 function analyzeCommandView(
   commandView: CommandView,
   depth: number,
@@ -778,7 +801,7 @@ function analyzeCommandView(
   hasPipelineInput: boolean,
   literalShellInput: string | undefined,
   remotePipelineInput: boolean,
-  feedsPipeline: boolean,
+  valueUnused: boolean,
 ): AnalyzeResult | null {
   const options = {
     ...inheritedOptions,
@@ -913,7 +936,7 @@ function analyzeCommandView(
     hasPipelineInput,
     literalShellInput,
     remotePipelineInput,
-    feedsPipeline,
+    valueUnused,
     analyzeNested: (
       nestedCommand: string,
       overrides?: AnalyzeNestedOverrides,

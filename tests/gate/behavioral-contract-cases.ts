@@ -1955,11 +1955,11 @@ export function behavioralContractCases(paths: {
     ...[
       "Get-CimInstance Win32_Process | Where-Object { $_.Name -match 'node|dsh|wincu|DeepSeek' -or $_.CommandLine -match 'wincu|computer-use|browser' } | Select-Object ProcessId, Name, CommandLine | Format-List",
       'Get-Process | Where-Object { $_.CPU -gt 10 }',
-      'Get-ChildItem | ForEach-Object { $_.FullName }',
+      'Get-Process | ? { $_.CPU -gt 10 } | Select-Object Name',
       '$x.Count',
       '"hello $name"',
     ].map((command) => ({
-      name: `allows a PowerShell expression statement that assigns nothing and feeds nothing at strict safety: ${command}`,
+      name: `allows a PowerShell value statement at the top level or as a Where-Object predicate at strict safety: ${command}`,
       command,
       options: options({ cwd: paths.cwd, shell: 'powershell', strict: true }),
       expected: { kind: 'allow' } as const,
@@ -1974,6 +1974,12 @@ export function behavioralContractCases(paths: {
       '$list.ForEach{$_}',
       '$x = Get-Process',
       '$cmd status',
+      'Get-ChildItem | ForEach-Object { $_.FullName }',
+      'Get-ChildItem | ForEach-Object { $_.FullName } | iex',
+      '& { $code } | iex',
+      '& { $code } > run.ps1',
+      'function f { $code }; f | iex',
+      'iex $($code)',
     ].map((command) => ({
       name: `blocks a PowerShell computed call, or a statement that is more than a plain value, at strict safety: ${command}`,
       command,

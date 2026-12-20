@@ -211,7 +211,7 @@ export function analyzeSegment(
     : !isTmpdirOverriddenToNonTemp(envAssignments, options.environment);
 
   const dynamicCommandMatch =
-    options.commandView && !options.feedsPipeline && isPowerShellValueStatement(options.commandView)
+    options.commandView && options.valueUnused && isPowerShellValueStatement(options.commandView)
       ? null
       : analyzeDynamicCommandStructure(
           dialect,
