@@ -5,7 +5,13 @@ import {
 import type { CommandAnalysisPolicy } from '@/core/policy/types';
 import { GIT_GLOBAL_OPTS_WITH_VALUE } from '@/core/rules/constants';
 import { destructiveCommandMatch } from '@/core/rules/destructive';
-import { type CommandView, type CommandWord, isDynamicExecutable } from '@/core/shell/model';
+import {
+  type CommandView,
+  type CommandWord,
+  isDynamicExecutable,
+  skipPowerShellAssignment,
+  startsPowerShellExpression,
+} from '@/core/shell/model';
 import { normalizeCommandToken } from '@/core/shell/tokens';
 import type { DestructiveCommandRuleMatch, EnvironmentContext } from '@/gate/analysis';
 import {
@@ -47,9 +53,11 @@ export function analyzeDynamicCommandStructure(
   strict = false,
   policy?: CommandAnalysisPolicy,
 ): DestructiveCommandRuleMatch | null {
+  const invoked = dialect === 'powershell' ? skipPowerShellAssignment(words) : words;
   const dynamicHead =
-    isDynamicExecutable(dialect, words) ||
-    (topLevel && dialect !== 'powershell' && words[0]?.provenance === 'variable');
+    dialect === 'powershell'
+      ? !startsPowerShellExpression(invoked[0]) && isDynamicExecutable(dialect, invoked)
+      : isDynamicExecutable(dialect, words) || (topLevel && words[0]?.provenance === 'variable');
   const dynamicExecutableMatch =
     dynamicHead && destructiveCommandRuleIsEnabled(policy, 'shell.dynamic-executable', strict)
       ? destructiveCommandMatch('shell.dynamic-executable', REASON_DYNAMIC_EXECUTABLE)

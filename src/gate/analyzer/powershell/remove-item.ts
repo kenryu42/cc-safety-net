@@ -7,7 +7,7 @@ import {
 import type { EffectivePolicy } from '@/core/policy/types';
 import { destructiveCommandMatch } from '@/core/rules/destructive';
 import type { DestructiveCommandRuleMatch } from '@/core/rules/types';
-import type { CommandView } from '@/core/shell/model';
+import { type CommandView, skipPowerShellAssignment } from '@/core/shell/model';
 import type { EnvironmentContext, ProtectedGitMetadata } from '@/gate/analysis';
 import {
   isProtectedGitDeleteTarget,
@@ -105,7 +105,7 @@ export function analyzePowerShellCommandViewMatch(
   options: AnalyzePowerShellRemoveItemOptions,
 ): DestructiveCommandRuleMatch | null {
   return analyzePowerShellSegment(
-    command.words.map((word) => ({
+    skipPowerShellAssignment(command.words).map((word) => ({
       kind: 'word',
       text: word.text,
       dynamic: word.provenance !== 'literal',
