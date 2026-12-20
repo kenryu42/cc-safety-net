@@ -2599,6 +2599,12 @@ bun test tests/gate/secret/secret-protection.test.ts 2>&1 | grep -E "expect\\(|p
         config: { denyPaths: [join(repo, 'notes.txt')] },
       },
       {
+        name: 'a git -C directory the command cannot name discards the ones before it',
+        command: 'git -C private -C "$DIR" add -- notes.txt',
+        expected: { target: 'notes.txt', ruleId: 'secret.deny-path' },
+        config: { denyPaths: [join(repo, 'notes.txt')] },
+      },
+      {
         name: 'a later git -C value resolves in the directory the earlier one entered',
         command: 'git -C private -C ../config status',
         expected: { target: '../config', ruleId: 'secret.deny-path' },

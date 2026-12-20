@@ -1436,7 +1436,7 @@ function extractGitOperandPathTargets(
 ): SecretCandidate[] {
   const targets: { target: string; cwd?: string }[] = [];
   const inFinalCwd = (target: string) => ({ target });
-  let gitCwd = cwd;
+  let gitCwd: string | null = cwd;
   for (let index = 0; index < tokens.length; index++) {
     const token = tokens[index] ?? '';
     if (token === '--' || !token.startsWith('-')) {
@@ -1458,19 +1458,24 @@ function extractGitOperandPathTargets(
     const value = tokens[index + 1];
     if (value === undefined) break;
 
-    const cwdBeforeChdir = gitCwd;
+    const cwdBeforeChdir = gitCwd ?? cwd;
     targets.push(
       ...(token === '-c' && value.includes('=')
         ? [value.slice(value.indexOf('=') + 1)]
         : extractOperandPathCandidates('git', value)
       ).map((target) => (token === '-C' ? { target, cwd: cwdBeforeChdir } : { target })),
     );
-    if (token === '-C' && !/[$`]/.test(value)) {
-      gitCwd = candidateAbsolutePath(value, gitCwd, environment, budget) || gitCwd;
+    if (token === '-C' && gitCwd !== null) {
+      gitCwd = /[$`]/.test(value)
+        ? null
+        : candidateAbsolutePath(value, gitCwd, environment, budget) || gitCwd;
     }
     index++;
   }
-  return targets.map((candidate) => ({ target: candidate.target, cwd: candidate.cwd ?? gitCwd }));
+  return targets.map((candidate) => ({
+    target: candidate.target,
+    cwd: candidate.cwd ?? gitCwd ?? cwd,
+  }));
 }
 
 function extractTextFlagOperandCandidates(
