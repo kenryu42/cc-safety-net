@@ -2029,6 +2029,16 @@ export function behavioralContractCases(paths: {
         "$ExecutionContext.InvokeCommand.InvokeScript('Remove-Item -Recurse -Force C:\\')",
         '$r = $sb.Invoke()',
       ].map((command) => ({ shape: 'a PowerShell expression that calls a method', command })),
+      ...[
+        '$h[$ExecutionContext.InvokeCommand.InvokeScript($env:P)] = 1',
+        '$x = 0 + $ExecutionContext.InvokeCommand.InvokeScript($env:P)',
+        "$x = 'a' + $sb.Invoke()",
+        '$x =dd if=/dev/zero of=/dev/sda',
+        '$(printf r)m -rf /',
+      ].map((command) => ({
+        shape: 'a PowerShell expression with parentheses or a glued assignment',
+        command,
+      })),
     ].map((row) => ({
       name: `blocks ${row.shape} at strict safety: ${row.command}`,
       command: row.command,

@@ -36,6 +36,7 @@ import type { CommandTraceContext } from '@/gate/trace';
 import { analysisWordText, analyzedViewWords } from './command-words';
 import { dangerousInTextMatch } from './dangerous-text';
 import { isDataOnlyQuotedAssignment } from './deferred-assignment';
+import { analyzeUnreadPowerShellExpression } from './derived-input';
 import { analyzeDeviceRedirectionMatch } from './device';
 import { isPersistentHeredocFilePath, resolveTrackedHeredocPath } from './heredoc-files';
 import {
@@ -411,7 +412,7 @@ function analyzeProgram(
         const analyzedState = cloneAnalysisState(commandState);
         const result = analyzeCommandView(
           invokedView,
-          node.words.length,
+          node,
           depth,
           options.trace
             ? { ...options, trace: withTraceSegment(options.trace, segmentIndex) }
@@ -780,7 +781,7 @@ function recursionLimitAnalysis(
 
 function analyzeCommandView(
   commandView: CommandView,
-  statementWordCount: number,
+  statement: CommandView,
   depth: number,
   inheritedOptions: InternalOptions,
   originalCwd: string | undefined,
@@ -870,7 +871,7 @@ function analyzeCommandView(
   }
 
   if (
-    statementWordCount === 1 &&
+    statement.words.length === 1 &&
     segment[0]?.includes(' ') &&
     !isDynamicExecutable(commandView.dialect, commandView.words)
   ) {
@@ -908,6 +909,21 @@ function analyzeCommandView(
     if (deferredResult) return deferredResult;
     applyShellGitContextEnvSegment(envSegment, state.shellGitContextState);
     return null;
+  }
+
+  const unreadExpressionMatch = analyzeUnreadPowerShellExpression(
+    statement,
+    options.strict,
+    options.policy,
+  );
+  if (unreadExpressionMatch) {
+    options.trace?.recordSegment({
+      type: 'rule-check',
+      rule: 'analyzer/derived-input.ts:analyzeUnreadPowerShellExpression',
+      matched: true,
+      reason: unreadExpressionMatch.reason,
+    });
+    return resultFromCommandMatch(segmentStr, unreadExpressionMatch);
   }
 
   const result = analyzeSegment(commandView.words, depth, {

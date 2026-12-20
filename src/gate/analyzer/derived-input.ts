@@ -44,7 +44,29 @@ function hasOptionLiteralPart(word: CommandWord | undefined): boolean {
   );
 }
 
-const POWERSHELL_METHOD_CALL = /(?:\.|::)[A-Za-z_]\w*\(/;
+const POWERSHELL_GLUED_ASSIGNMENT = /^(?:[-+*/%]|\?\?)?=./;
+
+export function analyzeUnreadPowerShellExpression(
+  statement: CommandView,
+  strict = false,
+  policy?: CommandAnalysisPolicy,
+): DestructiveCommandRuleMatch | null {
+  const unread =
+    statement.dialect === 'powershell' &&
+    startsPowerShellExpression(statement.words[0]) &&
+    isDynamicExecutable(statement.dialect, statement.words) &&
+    statement.words.some(
+      (word) =>
+        (!(word.quoted && word.provenance === 'literal') && word.raw.includes('(')) ||
+        (!word.quoted && POWERSHELL_GLUED_ASSIGNMENT.test(word.raw)),
+    );
+  return unread && destructiveCommandRuleIsEnabled(policy, 'shell.dynamic-executable', strict)
+    ? filterDestructiveCommandMatch(
+        destructiveCommandMatch('shell.dynamic-executable', REASON_DYNAMIC_EXECUTABLE),
+        policy,
+      )
+    : null;
+}
 
 export function analyzeDynamicCommandStructure(
   dialect: CommandView['dialect'],
@@ -56,9 +78,7 @@ export function analyzeDynamicCommandStructure(
 ): DestructiveCommandRuleMatch | null {
   const dynamicHead =
     dialect === 'powershell'
-      ? (!startsPowerShellExpression(words[0]) ||
-          words.some((word) => POWERSHELL_METHOD_CALL.test(word.raw))) &&
-        isDynamicExecutable(dialect, words)
+      ? !startsPowerShellExpression(words[0]) && isDynamicExecutable(dialect, words)
       : isDynamicExecutable(dialect, words) || (topLevel && words[0]?.provenance === 'variable');
   const dynamicExecutableMatch =
     dynamicHead && destructiveCommandRuleIsEnabled(policy, 'shell.dynamic-executable', strict)
