@@ -17,6 +17,7 @@ import {
   type CommandWord,
   getCalledCommandName,
   isDynamicExecutable,
+  skipPowerShellAssignment,
 } from '@/core/shell/model';
 import { parseCommand } from '@/core/shell/parse';
 import { getBasename, normalizeCommandToken } from '@/core/shell/tokens';
@@ -713,13 +714,14 @@ function mentionsPowerShellRemoteFetch(words: readonly CommandWord[]): boolean {
 }
 
 function getPowerShellEvaluationArgs(commandView: CommandView): CommandWord[] | undefined {
+  const words = skipPowerShellAssignment(commandView.words);
   const invoked =
-    commandView.words[0]?.provenance === 'literal' &&
-    !commandView.words[0].quoted &&
-    commandView.words[0].raw === commandView.words[0].text &&
-    (commandView.words[0].text === '&' || commandView.words[0].text === '.');
+    words[0]?.provenance === 'literal' &&
+    !words[0].quoted &&
+    words[0].raw === words[0].text &&
+    (words[0].text === '&' || words[0].text === '.');
   const commandIndex = invoked ? 1 : 0;
-  const command = commandView.words[commandIndex];
+  const command = words[commandIndex];
   if (
     command?.provenance !== 'literal' ||
     (!invoked && (command.quoted || command.raw !== command.text)) ||
@@ -728,7 +730,7 @@ function getPowerShellEvaluationArgs(commandView: CommandView): CommandWord[] | 
     return undefined;
   }
 
-  const args = commandView.words.slice(commandIndex + 1);
+  const args = words.slice(commandIndex + 1);
   return args[0] &&
     !args[0].quoted &&
     args[0].raw === args[0].text &&
