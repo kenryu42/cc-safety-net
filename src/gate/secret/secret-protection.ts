@@ -1434,12 +1434,10 @@ function extractGitOperandPathTargets(
   cwd: string,
   environment: EnvironmentContext,
 ): SecretCandidate[] {
-  const cwdAfterOptions = (count: number) =>
-    getGitExecutionContext(['git', ...tokens.slice(0, count)], cwd, environment.paths).gitCwd ??
-    cwd;
-  const gitCwd = cwdAfterOptions(tokens.length);
+  const gitCwd = getGitExecutionContext(['git', ...tokens], cwd, environment.paths).gitCwd ?? cwd;
   const inGitCwd = (target: string) => ({ target, cwd: gitCwd });
   const targets: SecretCandidate[] = [];
+  let chdirCwd: string | null = cwd;
   for (let index = 0; index < tokens.length; index++) {
     const token = tokens[index] ?? '';
     if (token === '--' || !token.startsWith('-')) {
@@ -1461,14 +1459,16 @@ function extractGitOperandPathTargets(
     const value = tokens[index + 1];
     if (value === undefined) break;
 
+    const valueCwd = token === '-C' ? (chdirCwd ?? cwd) : gitCwd;
     targets.push(
       ...(token === '-c' && value.includes('=')
         ? [value.slice(value.indexOf('=') + 1)]
         : extractOperandPathCandidates('git', value)
-      ).map((target) =>
-        token === '-C' ? { target, cwd: cwdAfterOptions(index) } : inGitCwd(target),
-      ),
+      ).map((target) => ({ target, cwd: valueCwd })),
     );
+    if (token === '-C' && chdirCwd !== null) {
+      chdirCwd = getGitExecutionContext(['git', token, value], chdirCwd, environment.paths).gitCwd;
+    }
     index++;
   }
   return targets;

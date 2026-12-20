@@ -2593,6 +2593,12 @@ bun test tests/gate/secret/secret-protection.test.ts 2>&1 | grep -E "expect\\(|p
         config: { denyPaths: [join(repo, 'notes.txt')] },
       },
       {
+        name: 'a later git -C value resolves in the directory the earlier one entered',
+        command: 'git -C private -C ../config status',
+        expected: { target: '../config', ruleId: 'secret.deny-path' },
+        config: { denyPaths: [join(repo, 'config')] },
+      },
+      {
         name: 'an unterminated quote yields no candidate here; the raw-text scanner decides it',
         command: 'cat "unclosed .env',
         expected: null,
@@ -4352,6 +4358,13 @@ describe('the policy layer over the built-in catalog', () => {
       target: '.npmrc',
       ruleId: 'secret.basename.npmrc',
     });
+  });
+
+  test('eight times the git -C options cost under 24 times the time', () => {
+    const chdirs = (count: number) => `git ${'-C . '.repeat(count)}status`;
+    for (const mode of [STANDARD, STRICT]) {
+      expect(growthAtEightfoldSize(chdirs, 1600, mode)).toBeLessThan(24);
+    }
   });
 
   test('an operand that only looks like an assignment keeps its own name', () => {
