@@ -18,7 +18,6 @@ import {
 import { advanceQuoteScanState, normalizeCommandToken, parseShellArgv } from '@/core/shell/tokens';
 import type { EnvironmentContext } from '@/gate/analysis';
 import { extractAwkSystemCommands } from '@/gate/analyzer/awk';
-import { getGitExecutionContext } from '@/gate/analyzer/git/worktree';
 import { FIND_PRIMARIES_THAT_NEVER_WIDEN, getFindPrimaryArity } from '@/gate/analyzer/find';
 import { closingParenthesis, firstArgumentHasName } from '@/gate/analyzer/interpreters';
 import { readPowerShellScript } from '@/gate/analyzer/powershell-wrapper';
@@ -950,7 +949,7 @@ function extractSegmentPathTargets(
   if (command === 'git') {
     return [
       ...preludeTargets,
-      ...extractGitOperandPathTargets(post, cwd, environment).map((candidate) =>
+      ...extractGitOperandPathTargets(post, cwd, environment, budget).map((candidate) =>
         redirectionTargets.has(candidate.target) ? here(candidate.target) : candidate,
       ),
     ];
@@ -1433,16 +1432,15 @@ function extractGitOperandPathTargets(
   tokens: readonly string[],
   cwd: string,
   environment: EnvironmentContext,
+  budget: Budget,
 ): SecretCandidate[] {
-  const gitCwd = getGitExecutionContext(['git', ...tokens], cwd, environment.paths).gitCwd ?? cwd;
-  const inGitCwd = (target: string) => ({ target, cwd: gitCwd });
-  const targets: SecretCandidate[] = [];
-  let chdirCwd: string | null = cwd;
+  const targets: { target: string; cwd?: string }[] = [];
+  const inFinalCwd = (target: string) => ({ target });
+  let gitCwd = cwd;
   for (let index = 0; index < tokens.length; index++) {
     const token = tokens[index] ?? '';
     if (token === '--' || !token.startsWith('-')) {
-      return [
-        ...targets,
+      targets.push(
         ...(GIT_MESSAGE_SUBCOMMANDS.has(token)
           ? extractTextFlagOperandCandidates(
               'git',
@@ -1451,27 +1449,28 @@ function extractGitOperandPathTargets(
               GIT_MESSAGE_FLAGS,
             )
           : extractTextFlagOperandCandidates('git', tokens.slice(index), GIT_GREP_FLAGS)
-        ).map(inGitCwd),
-      ];
+        ).map(inFinalCwd),
+      );
+      break;
     }
-    targets.push(...extractOperandPathCandidates('git', token).map(inGitCwd));
+    targets.push(...extractOperandPathCandidates('git', token).map(inFinalCwd));
     if (!GIT_GLOBAL_OPTS_WITH_VALUE.has(token)) continue;
     const value = tokens[index + 1];
     if (value === undefined) break;
 
-    const valueCwd = token === '-C' ? (chdirCwd ?? cwd) : gitCwd;
+    const cwdBeforeChdir = gitCwd;
     targets.push(
       ...(token === '-c' && value.includes('=')
         ? [value.slice(value.indexOf('=') + 1)]
         : extractOperandPathCandidates('git', value)
-      ).map((target) => ({ target, cwd: valueCwd })),
+      ).map((target) => (token === '-C' ? { target, cwd: cwdBeforeChdir } : { target })),
     );
-    if (token === '-C' && chdirCwd !== null) {
-      chdirCwd = getGitExecutionContext(['git', token, value], chdirCwd, environment.paths).gitCwd;
+    if (token === '-C' && !/[$`]/.test(value)) {
+      gitCwd = candidateAbsolutePath(value, gitCwd, environment, budget) || gitCwd;
     }
     index++;
   }
-  return targets;
+  return targets.map((candidate) => ({ target: candidate.target, cwd: candidate.cwd ?? gitCwd }));
 }
 
 function extractTextFlagOperandCandidates(

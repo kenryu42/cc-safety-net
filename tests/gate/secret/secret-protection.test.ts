@@ -2593,6 +2593,12 @@ bun test tests/gate/secret/secret-protection.test.ts 2>&1 | grep -E "expect\\(|p
         config: { denyPaths: [join(repo, 'notes.txt')] },
       },
       {
+        name: 'a git -C directory the command cannot name keeps the shell cwd',
+        command: 'git -C "$DIR" add -- notes.txt',
+        expected: { target: 'notes.txt', ruleId: 'secret.deny-path' },
+        config: { denyPaths: [join(repo, 'notes.txt')] },
+      },
+      {
         name: 'a later git -C value resolves in the directory the earlier one entered',
         command: 'git -C private -C ../config status',
         expected: { target: '../config', ruleId: 'secret.deny-path' },
@@ -4354,6 +4360,13 @@ describe('the policy layer over the built-in catalog', () => {
   test('a git -C operand is decided in the git -C directory, allow entries included', () => {
     const allowNpmrc = { denyPaths: [], allowPaths: [shellPath(repo, 'config', '.npmrc')] };
     expect(secretIn('git -C config add -- .npmrc', UNSET, allowNpmrc)).toBeNull();
+    expect(secretIn('git -C ~/work/config add -- .npmrc', UNSET, allowNpmrc)).toBeNull();
+    expect(
+      secretIn('mkdir -p staging && git -C staging add -- .npmrc', UNSET, {
+        denyPaths: [],
+        allowPaths: [shellPath(repo, 'staging', '.npmrc')],
+      }),
+    ).toBeNull();
     expect(secretIn('git -C private add -- .npmrc', UNSET, allowNpmrc)).toStrictEqual({
       target: '.npmrc',
       ruleId: 'secret.basename.npmrc',
