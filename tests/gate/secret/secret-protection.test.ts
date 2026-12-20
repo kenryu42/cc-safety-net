@@ -97,6 +97,7 @@ beforeAll(() => {
     'home/work/report.txt': 'text',
     'home/work/list.txt': '.env\n',
     'home/work/private/notes.txt': 'text',
+    'home/work/config/.npmrc': '//registry/:_authToken=t',
     'home/work/packages/credentials/package.json': '{}',
     'home/work/my notes/.env': 'A=4',
   });
@@ -2580,6 +2581,18 @@ bun test tests/gate/secret/secret-protection.test.ts 2>&1 | grep -E "expect\\(|p
         config: { denyPaths: [join(repo, 'private', 'notes.txt')] },
       },
       {
+        name: 'a git operand resolves in the git -C directory',
+        command: 'git -C private add -- notes.txt',
+        expected: { target: 'notes.txt', ruleId: 'secret.deny-path' },
+        config: { denyPaths: [join(repo, 'private', 'notes.txt')] },
+      },
+      {
+        name: 'a git -C operand is not the same name under the shell cwd',
+        command: 'git -C private add -- notes.txt',
+        expected: null,
+        config: { denyPaths: [join(repo, 'notes.txt')] },
+      },
+      {
         name: 'an unterminated quote yields no candidate here; the raw-text scanner decides it',
         command: 'cat "unclosed .env',
         expected: null,
@@ -4330,6 +4343,15 @@ describe('the policy layer over the built-in catalog', () => {
         ruleId: 'secret.basename.npmrc',
       });
     }
+  });
+
+  test('a git -C operand is decided in the git -C directory, allow entries included', () => {
+    const allowNpmrc = { denyPaths: [], allowPaths: [shellPath(repo, 'config', '.npmrc')] };
+    expect(secretIn('git -C config add -- .npmrc', UNSET, allowNpmrc)).toBeNull();
+    expect(secretIn('git -C private add -- .npmrc', UNSET, allowNpmrc)).toStrictEqual({
+      target: '.npmrc',
+      ruleId: 'secret.basename.npmrc',
+    });
   });
 
   test('an operand that only looks like an assignment keeps its own name', () => {

@@ -18,6 +18,7 @@ import {
 import { advanceQuoteScanState, normalizeCommandToken, parseShellArgv } from '@/core/shell/tokens';
 import type { EnvironmentContext } from '@/gate/analysis';
 import { extractAwkSystemCommands } from '@/gate/analyzer/awk';
+import { getGitExecutionContext } from '@/gate/analyzer/git/worktree';
 import { FIND_PRIMARIES_THAT_NEVER_WIDEN, getFindPrimaryArity } from '@/gate/analyzer/find';
 import { closingParenthesis, firstArgumentHasName } from '@/gate/analyzer/interpreters';
 import { readPowerShellScript } from '@/gate/analyzer/powershell-wrapper';
@@ -947,7 +948,12 @@ function extractSegmentPathTargets(
     ];
   }
   if (command === 'git') {
-    return [...preludeTargets, ...extractGitOperandPathTargets(post).map(here)];
+    return [
+      ...preludeTargets,
+      ...extractGitOperandPathTargets(post, cwd, environment).map((candidate) =>
+        redirectionTargets.has(candidate.target) ? here(candidate.target) : candidate,
+      ),
+    ];
   }
   if (command === 'gh') {
     return [
@@ -1423,8 +1429,17 @@ function extractJqPathTargets(tokens: readonly string[]): string[] {
   );
 }
 
-function extractGitOperandPathTargets(tokens: readonly string[]): string[] {
-  const targets: string[] = [];
+function extractGitOperandPathTargets(
+  tokens: readonly string[],
+  cwd: string,
+  environment: EnvironmentContext,
+): SecretCandidate[] {
+  const cwdAfterOptions = (count: number) =>
+    getGitExecutionContext(['git', ...tokens.slice(0, count)], cwd, environment.paths).gitCwd ??
+    cwd;
+  const gitCwd = cwdAfterOptions(tokens.length);
+  const inGitCwd = (target: string) => ({ target, cwd: gitCwd });
+  const targets: SecretCandidate[] = [];
   for (let index = 0; index < tokens.length; index++) {
     const token = tokens[index] ?? '';
     if (token === '--' || !token.startsWith('-')) {
@@ -1437,10 +1452,11 @@ function extractGitOperandPathTargets(tokens: readonly string[]): string[] {
               tokens.slice(index).map((arg) => (/^-[aeinopqsv]+m$/.test(arg) ? '-m' : arg)),
               GIT_MESSAGE_FLAGS,
             )
-          : extractTextFlagOperandCandidates('git', tokens.slice(index), GIT_GREP_FLAGS)),
+          : extractTextFlagOperandCandidates('git', tokens.slice(index), GIT_GREP_FLAGS)
+        ).map(inGitCwd),
       ];
     }
-    targets.push(...extractOperandPathCandidates('git', token));
+    targets.push(...extractOperandPathCandidates('git', token).map(inGitCwd));
     if (!GIT_GLOBAL_OPTS_WITH_VALUE.has(token)) continue;
     const value = tokens[index + 1];
     if (value === undefined) break;
@@ -1448,7 +1464,10 @@ function extractGitOperandPathTargets(tokens: readonly string[]): string[] {
     targets.push(
       ...(token === '-c' && value.includes('=')
         ? [value.slice(value.indexOf('=') + 1)]
-        : extractOperandPathCandidates('git', value)),
+        : extractOperandPathCandidates('git', value)
+      ).map((target) =>
+        token === '-C' ? { target, cwd: cwdAfterOptions(index) } : inGitCwd(target),
+      ),
     );
     index++;
   }
