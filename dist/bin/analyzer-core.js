@@ -1331,7 +1331,7 @@ var import_effective_rules3 = require("./core.js");
 var import_transparent_wrappers4 = require("./core.js");
 var import_constants5 = require("./core-shell.js");
 var import_destructive4 = require("./core-shell.js");
-var import_model = require("./core-shell.js");
+var import_model2 = require("./core-shell.js");
 var import_parse7 = require("./core-shell.js");
 var import_tokens6 = require("./core-shell.js");
 var import_command_words5 = require("./analyzer.js");
@@ -1354,6 +1354,7 @@ var import_transparent_wrappers2 = require("./core.js");
 var import_constants4 = require("./core-shell.js");
 var import_custom = require("./core-shell.js");
 var import_destructive3 = require("./core-shell.js");
+var import_model = require("./core-shell.js");
 var import_tokens5 = require("./core-shell.js");
 var import_awk = require("./analyzer.js");
 var import_child_command = require("./analyzer.js");
@@ -1790,7 +1791,7 @@ function analyzeSegment(commandWords, depth, options) {
   const nestedEffectiveCwd = prelude.cwd === undefined ? options.effectiveCwd : prelude.cwd;
   const operandShellCwd = prelude.cwd === undefined ? options.effectiveCwd : null;
   const allowTmpdirVar = child ? child.allowTmpdirVar : !import_tmpdir3.isTmpdirOverriddenToNonTemp(envAssignments, options.environment);
-  const dynamicCommandMatch = import_derived_input.analyzeDynamicCommandStructure(dialect, prelude.words, options.environment, depth === 0, options.strict, options.policy);
+  const dynamicCommandMatch = options.commandView && options.valueUnused && import_model.isPowerShellValueStatement(options.commandView) ? null : import_derived_input.analyzeDynamicCommandStructure(dialect, prelude.words, options.environment, depth === 0, options.strict, options.policy);
   if (dynamicCommandMatch) {
     trace?.recordSegment({
       type: "rule-check",
@@ -2720,7 +2721,7 @@ function analyzeCommandInternal(command, depth, options, parsedProgram) {
     }
   ]).result;
 }
-function analyzeProgram(program, depth, options, originalCwd, initialStates) {
+function analyzeProgram(program, depth, options, originalCwd, initialStates, valuesUnused = depth === 0) {
   let states = [...initialStates];
   let conditionalStates;
   let previousConnector;
@@ -2767,9 +2768,7 @@ function analyzeProgram(program, depth, options, originalCwd, initialStates) {
       const successStates = [];
       const failureStates = [];
       for (const state of executionStates) {
-        const analysis = analyzeProgram(node.body, depth, options, originalCwd, [
-          cloneAnalysisState(state)
-        ]);
+        const analysis = analyzeProgram(node.body, depth, options, originalCwd, [cloneAnalysisState(state)], ownsPowerShellPredicate(program.nodes[nodeIndex - 1]));
         if (analysis.result)
           return analysis;
         successStates.push(...getSuccessfulAnalysisStates(state, analysis.states, isolated, nextConnector === "&", isConditionalConnector(nextConnector)));
@@ -2801,7 +2800,7 @@ function analyzeProgram(program, depth, options, originalCwd, initialStates) {
       const commandStates = program.dialect === "powershell" ? nestedAnalysis.states : nestedAnalysis.states.map((nestedState) => isolateFilesystemState(state, nestedState));
       for (const commandState of commandStates) {
         const analyzedState = cloneAnalysisState(commandState);
-        const result = analyzeCommandView(node, depth, options.trace ? { ...options, trace: withTraceSegment(options.trace, segmentIndex) } : options, originalCwd, analyzedState, isPipelineConnector(previousConnector), literalShellInput, remotePipelineInput);
+        const result = analyzeCommandView(node, depth, options.trace ? { ...options, trace: withTraceSegment(options.trace, segmentIndex) } : options, originalCwd, analyzedState, isPipelineConnector(previousConnector), literalShellInput, remotePipelineInput, valuesUnused && !isPipelineConnector(nextConnector));
         if (result)
           return { result: { ...result, sourceOffset: node.span.start }, states };
         const functionBody = getCalledFunctionBody(node, analyzedState.functionDefinitions);
@@ -2942,9 +2941,7 @@ function analyzeNestedPrograms(programs, options, originalCwd, initialStates) {
   for (const target of programs) {
     const nextStates = [];
     for (const state of states) {
-      const analysis = analyzeProgram(target.program, target.depth, options, originalCwd, [
-        cloneAnalysisState(state)
-      ]);
+      const analysis = analyzeProgram(target.program, target.depth, options, originalCwd, [cloneAnalysisState(state)], false);
       if (analysis.result)
         return analysis;
       nextStates.push(...analysis.states);
@@ -2992,7 +2989,12 @@ function recursionLimitAnalysis(segment, options, states) {
     states: [...states]
   };
 }
-function analyzeCommandView(commandView, depth, inheritedOptions, originalCwd, state, hasPipelineInput, literalShellInput, remotePipelineInput) {
+var POWERSHELL_PREDICATE_COMMANDS = new Set(["where-object", "where", "?"]);
+function ownsPowerShellPredicate(node) {
+  const name = node?.kind === "command" && node.dialect === "powershell" ? node.words[0] : undefined;
+  return name?.provenance === "literal" && !name.quoted && POWERSHELL_PREDICATE_COMMANDS.has(name.text.toLowerCase());
+}
+function analyzeCommandView(commandView, depth, inheritedOptions, originalCwd, state, hasPipelineInput, literalShellInput, remotePipelineInput, valueUnused) {
   const options = {
     ...inheritedOptions,
     environment: {
@@ -3048,7 +3050,7 @@ function analyzeCommandView(commandView, depth, inheritedOptions, originalCwd, s
     });
     return resultFromCommandMatch(segmentStr, redirectMatch);
   }
-  if (segment.length === 1 && segment[0]?.includes(" ") && !import_model.isDynamicExecutable(commandView.dialect, commandView.words)) {
+  if (segment.length === 1 && segment[0]?.includes(" ") && !import_model2.isDynamicExecutable(commandView.dialect, commandView.words)) {
     const textMatch = import_effective_rules3.filterDestructiveCommandMatch(import_dangerous_text2.dangerousInTextMatch(segment[0]), options.policy);
     const deferredToUseTime = textMatch !== null && !options.strict && import_deferred_assignment.isDataOnlyQuotedAssignment(commandView, options.rootProgram);
     if (textMatch && !deferredToUseTime) {
@@ -3084,6 +3086,7 @@ function analyzeCommandView(commandView, depth, inheritedOptions, originalCwd, s
     hasPipelineInput,
     literalShellInput,
     remotePipelineInput,
+    valueUnused,
     analyzeNested: (nestedCommand, overrides) => {
       const nestedEffectiveCwd = overrides && Object.hasOwn(overrides, "effectiveCwd") ? overrides.effectiveCwd : state.effectiveCwd;
       const nestedResult = analyzeCommandInternal(nestedCommand, depth + 1, {
@@ -3624,7 +3627,7 @@ function optionalMapsEqual(left, right) {
   return [...left].every(([key, value]) => right.get(key) === value && right.has(key));
 }
 function getCalledFunctionBody(view, functions) {
-  const name = import_model.getCalledCommandName(view);
+  const name = import_model2.getCalledCommandName(view);
   return name === undefined ? undefined : functions.get(name);
 }
 function resultFromCommandMatch(command, match) {

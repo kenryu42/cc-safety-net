@@ -2138,7 +2138,10 @@ function extractSegmentPathTargets(tokens, store, options, environment, segmentC
     ];
   }
   if (command === "git") {
-    return [...preludeTargets, ...extractGitOperandPathTargets(post).map(here)];
+    return [
+      ...preludeTargets,
+      ...extractGitOperandPathTargets(post, cwd, environment, budget).map((candidate) => redirectionTargets.has(candidate.target) ? here(candidate.target) : candidate)
+    ];
   }
   if (command === "gh") {
     return [
@@ -2450,26 +2453,33 @@ function extractJqPathTargets(tokens) {
   }
   return tokens.flatMap((token, index) => index === programIndex ? [] : extractOperandPathCandidates("jq", token));
 }
-function extractGitOperandPathTargets(tokens) {
+function extractGitOperandPathTargets(tokens, cwd, environment, budget) {
   const targets = [];
+  const inFinalCwd = (target) => ({ target });
+  let gitCwd = cwd;
   for (let index = 0;index < tokens.length; index++) {
     const token = tokens[index] ?? "";
     if (token === "--" || !token.startsWith("-")) {
-      return [
-        ...targets,
-        ...GIT_MESSAGE_SUBCOMMANDS.has(token) ? extractTextFlagOperandCandidates("git", tokens.slice(index).map((arg) => /^-[aeinopqsv]+m$/.test(arg) ? "-m" : arg), GIT_MESSAGE_FLAGS) : extractTextFlagOperandCandidates("git", tokens.slice(index), GIT_GREP_FLAGS)
-      ];
+      targets.push(...(GIT_MESSAGE_SUBCOMMANDS.has(token) ? extractTextFlagOperandCandidates("git", tokens.slice(index).map((arg) => /^-[aeinopqsv]+m$/.test(arg) ? "-m" : arg), GIT_MESSAGE_FLAGS) : extractTextFlagOperandCandidates("git", tokens.slice(index), GIT_GREP_FLAGS)).map(inFinalCwd));
+      break;
     }
-    targets.push(...extractOperandPathCandidates("git", token));
+    targets.push(...extractOperandPathCandidates("git", token).map(inFinalCwd));
     if (!import_constants.GIT_GLOBAL_OPTS_WITH_VALUE.has(token))
       continue;
     const value = tokens[index + 1];
     if (value === undefined)
       break;
-    targets.push(...token === "-c" && value.includes("=") ? [value.slice(value.indexOf("=") + 1)] : extractOperandPathCandidates("git", value));
+    const cwdBeforeChdir = gitCwd ?? cwd;
+    targets.push(...(token === "-c" && value.includes("=") ? [value.slice(value.indexOf("=") + 1)] : extractOperandPathCandidates("git", value)).map((target) => token === "-C" ? { target, cwd: cwdBeforeChdir } : { target }));
+    if (token === "-C" && gitCwd !== null) {
+      gitCwd = /[$`]/.test(value) ? null : candidateAbsolutePath(value, gitCwd, environment, budget) || gitCwd;
+    }
     index++;
   }
-  return targets;
+  return targets.map((candidate) => ({
+    target: candidate.target,
+    cwd: candidate.cwd ?? gitCwd ?? cwd
+  }));
 }
 function extractTextFlagOperandCandidates(command, tokens, textFlags) {
   const candidates = [];

@@ -87,6 +87,7 @@ __export(exports_core_shell, {
   getPolicyFilesystemTargetForPath: () => getPolicyFilesystemTargetForPath,
   hasUnclosedQuotes: () => hasUnclosedQuotes,
   isDynamicExecutable: () => isDynamicExecutable,
+  isPowerShellValueStatement: () => isPowerShellValueStatement,
   isSamePolicyFilesystemTarget: () => isSamePolicyFilesystemTarget,
   normalizeCommandToken: () => normalizeCommandToken,
   parseCommand: () => parseCommand,
@@ -1957,6 +1958,10 @@ function isDynamicExecutable(dialect, words) {
   const executableIndex = words[0]?.text === "&" || words[0]?.text === "." ? 1 : 0;
   const executable = words[executableIndex];
   return executable !== undefined && (executable.provenance !== "literal" || executableIndex === 0 && isPowerShellHereString(executable));
+}
+var POWERSHELL_VALUE_OPERATOR = /^[-+*/%](?!=)/;
+function isPowerShellValueStatement(command) {
+  return command.dialect === "powershell" && /^[$"]/.test(command.words[0]?.raw ?? "") && POWERSHELL_VALUE_OPERATOR.test(command.words[1]?.raw ?? "-") && command.nested.length === 0 && command.redirections.length === 0 && !command.words.some((word) => !(word.quoted && word.provenance === "literal") && /[({]/.test(word.raw));
 }
 var POWERSHELL_HERE_STRING_HEADER = /^@(['"])[ \t]*(?:\r\n|[\r\n])/;
 function readPowerShellHereStringHeader(source, index) {
