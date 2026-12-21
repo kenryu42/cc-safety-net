@@ -947,7 +947,12 @@ function extractSegmentPathTargets(
     ];
   }
   if (command === 'git') {
-    return [...preludeTargets, ...extractGitOperandPathTargets(post).map(here)];
+    return [
+      ...preludeTargets,
+      ...extractGitOperandPathTargets(post, cwd, environment, budget).map((candidate) =>
+        redirectionTargets.has(candidate.target) ? here(candidate.target) : candidate,
+      ),
+    ];
   }
   if (command === 'gh') {
     return [
@@ -1423,13 +1428,19 @@ function extractJqPathTargets(tokens: readonly string[]): string[] {
   );
 }
 
-function extractGitOperandPathTargets(tokens: readonly string[]): string[] {
-  const targets: string[] = [];
+function extractGitOperandPathTargets(
+  tokens: readonly string[],
+  cwd: string,
+  environment: EnvironmentContext,
+  budget: Budget,
+): SecretCandidate[] {
+  const targets: { target: string; cwd?: string }[] = [];
+  const inFinalCwd = (target: string) => ({ target });
+  let gitCwd: string | null = cwd;
   for (let index = 0; index < tokens.length; index++) {
     const token = tokens[index] ?? '';
     if (token === '--' || !token.startsWith('-')) {
-      return [
-        ...targets,
+      targets.push(
         ...(GIT_MESSAGE_SUBCOMMANDS.has(token)
           ? extractTextFlagOperandCandidates(
               'git',
@@ -1437,22 +1448,34 @@ function extractGitOperandPathTargets(tokens: readonly string[]): string[] {
               tokens.slice(index).map((arg) => (/^-[aeinopqsv]+m$/.test(arg) ? '-m' : arg)),
               GIT_MESSAGE_FLAGS,
             )
-          : extractTextFlagOperandCandidates('git', tokens.slice(index), GIT_GREP_FLAGS)),
-      ];
+          : extractTextFlagOperandCandidates('git', tokens.slice(index), GIT_GREP_FLAGS)
+        ).map(inFinalCwd),
+      );
+      break;
     }
-    targets.push(...extractOperandPathCandidates('git', token));
+    targets.push(...extractOperandPathCandidates('git', token).map(inFinalCwd));
     if (!GIT_GLOBAL_OPTS_WITH_VALUE.has(token)) continue;
     const value = tokens[index + 1];
     if (value === undefined) break;
 
+    const cwdBeforeChdir = gitCwd ?? cwd;
     targets.push(
       ...(token === '-c' && value.includes('=')
         ? [value.slice(value.indexOf('=') + 1)]
-        : extractOperandPathCandidates('git', value)),
+        : extractOperandPathCandidates('git', value)
+      ).map((target) => (token === '-C' ? { target, cwd: cwdBeforeChdir } : { target })),
     );
+    if (token === '-C' && gitCwd !== null) {
+      gitCwd = /[$`]/.test(value)
+        ? null
+        : candidateAbsolutePath(value, gitCwd, environment, budget) || gitCwd;
+    }
     index++;
   }
-  return targets;
+  return targets.map((candidate) => ({
+    target: candidate.target,
+    cwd: candidate.cwd ?? gitCwd ?? cwd,
+  }));
 }
 
 function extractTextFlagOperandCandidates(

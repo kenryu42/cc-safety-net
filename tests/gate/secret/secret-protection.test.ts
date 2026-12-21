@@ -97,6 +97,7 @@ beforeAll(() => {
     'home/work/report.txt': 'text',
     'home/work/list.txt': '.env\n',
     'home/work/private/notes.txt': 'text',
+    'home/work/config/.npmrc': '//registry/:_authToken=t',
     'home/work/packages/credentials/package.json': '{}',
     'home/work/my notes/.env': 'A=4',
   });
@@ -2580,6 +2581,36 @@ bun test tests/gate/secret/secret-protection.test.ts 2>&1 | grep -E "expect\\(|p
         config: { denyPaths: [join(repo, 'private', 'notes.txt')] },
       },
       {
+        name: 'a git operand resolves in the git -C directory',
+        command: 'git -C private add -- notes.txt',
+        expected: { target: 'notes.txt', ruleId: 'secret.deny-path' },
+        config: { denyPaths: [join(repo, 'private', 'notes.txt')] },
+      },
+      {
+        name: 'a git -C operand is not the same name under the shell cwd',
+        command: 'git -C private add -- notes.txt',
+        expected: null,
+        config: { denyPaths: [join(repo, 'notes.txt')] },
+      },
+      {
+        name: 'a git -C directory the command cannot name keeps the shell cwd',
+        command: 'git -C "$DIR" add -- notes.txt',
+        expected: { target: 'notes.txt', ruleId: 'secret.deny-path' },
+        config: { denyPaths: [join(repo, 'notes.txt')] },
+      },
+      {
+        name: 'a git -C directory the command cannot name discards the ones before it',
+        command: 'git -C private -C "$DIR" add -- notes.txt',
+        expected: { target: 'notes.txt', ruleId: 'secret.deny-path' },
+        config: { denyPaths: [join(repo, 'notes.txt')] },
+      },
+      {
+        name: 'a later git -C value resolves in the directory the earlier one entered',
+        command: 'git -C private -C ../config status',
+        expected: { target: '../config', ruleId: 'secret.deny-path' },
+        config: { denyPaths: [join(repo, 'config')] },
+      },
+      {
         name: 'an unterminated quote yields no candidate here; the raw-text scanner decides it',
         command: 'cat "unclosed .env',
         expected: null,
@@ -4329,6 +4360,29 @@ describe('the policy layer over the built-in catalog', () => {
         target: other,
         ruleId: 'secret.basename.npmrc',
       });
+    }
+  });
+
+  test('a git -C operand is decided in the git -C directory, allow entries included', () => {
+    const allowNpmrc = { denyPaths: [], allowPaths: [shellPath(repo, 'config', '.npmrc')] };
+    expect(secretIn('git -C config add -- .npmrc', UNSET, allowNpmrc)).toBeNull();
+    expect(secretIn('git -C ~/work/config add -- .npmrc', UNSET, allowNpmrc)).toBeNull();
+    expect(
+      secretIn('mkdir -p staging && git -C staging add -- .npmrc', UNSET, {
+        denyPaths: [],
+        allowPaths: [shellPath(repo, 'staging', '.npmrc')],
+      }),
+    ).toBeNull();
+    expect(secretIn('git -C private add -- .npmrc', UNSET, allowNpmrc)).toStrictEqual({
+      target: '.npmrc',
+      ruleId: 'secret.basename.npmrc',
+    });
+  });
+
+  test('eight times the git -C options cost under 24 times the time', () => {
+    const chdirs = (count: number) => `git ${'-C . '.repeat(count)}status`;
+    for (const mode of [STANDARD, STRICT]) {
+      expect(growthAtEightfoldSize(chdirs, 1600, mode)).toBeLessThan(24);
     }
   });
 
