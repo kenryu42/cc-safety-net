@@ -83,6 +83,21 @@ export function isDynamicExecutable(
   );
 }
 
+const POWERSHELL_VALUE_OPERATOR = /^[-+*/%](?!=)/;
+
+export function isPowerShellValueStatement(command: CommandView): boolean {
+  return (
+    command.dialect === 'powershell' &&
+    /^[$"]/.test(command.words[0]?.raw ?? '') &&
+    POWERSHELL_VALUE_OPERATOR.test(command.words[1]?.raw ?? '-') &&
+    command.nested.length === 0 &&
+    command.redirections.length === 0 &&
+    !command.words.some(
+      (word) => !(word.quoted && word.provenance === 'literal') && /[({]/.test(word.raw),
+    )
+  );
+}
+
 const POWERSHELL_HERE_STRING_HEADER = /^@(['"])[ \t]*(?:\r\n|[\r\n])/;
 
 export function readPowerShellHereStringHeader(source: string, index: number) {

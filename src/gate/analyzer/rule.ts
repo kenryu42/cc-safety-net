@@ -31,6 +31,7 @@ export type InternalOptions = AnalyzeInput &
     commandView?: CommandView;
     budget: Budget;
     hasPipelineInput?: boolean;
+    valueUnused?: boolean;
     literalShellInput?: string;
     remotePipelineInput?: boolean;
     literalHeredocFiles?: ReadonlyMap<string, string>;
