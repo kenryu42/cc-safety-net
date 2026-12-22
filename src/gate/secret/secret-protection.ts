@@ -57,6 +57,8 @@ const FIND_EXEC_PRIMARIES = new Set(['-exec', '-execdir']);
 const FIND_EXEC_TERMINATORS = new Set([';', '+']);
 const FIND_COMPOUND_EXPRESSION_TOKENS = new Set(['(', ')', '-o', '-or', ',']);
 const FIND_NAME_PRIMARIES = new Set(['-name', '-iname']);
+const FIND_SYMLINK_OPTIONS = new Set(['-H', '-L', '-P']);
+const FIND_TOKENS_THAT_NEVER_WIDEN_A_NAME_EXCLUSION = new Set(['-P', '-links']);
 const FIND_NON_METADATA_ARGS = new Set([
   '-delete',
   '-files0-from',
@@ -1563,7 +1565,9 @@ function findExcludedNameIndexes(testsBeforeTheAction: readonly string[]): Set<n
       continue;
     }
     const onlyNarrowsTheMatch =
-      FIND_MATCH_PATH_PRIMARIES.has(token) || FIND_PRIMARIES_THAT_NEVER_WIDEN.has(token);
+      FIND_MATCH_PATH_PRIMARIES.has(token) ||
+      FIND_PRIMARIES_THAT_NEVER_WIDEN.has(token) ||
+      FIND_TOKENS_THAT_NEVER_WIDEN_A_NAME_EXCLUSION.has(token);
     if (token.startsWith('-') && !onlyNarrowsTheMatch) return new Set();
     const value = testsBeforeTheAction[index + 1] ?? '';
     const negated = negations % 2 === 1;
@@ -1591,7 +1595,11 @@ function extractFindCommandTargets(
   budget: Budget,
 ): string[] {
   const expressionIndex = tokens.findIndex(
-    (token) => token.startsWith('-') || token === '(' || token === '!' || token === ';',
+    (token) =>
+      (token.startsWith('-') && !FIND_SYMLINK_OPTIONS.has(token)) ||
+      token === '(' ||
+      token === '!' ||
+      token === ';',
   );
   const targets = [
     ...tokens.slice(0, expressionIndex === -1 ? tokens.length : expressionIndex),
