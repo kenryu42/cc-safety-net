@@ -826,6 +826,7 @@ function detectHooksFromSystemInfo(environment: Environment, systemInfo: SystemI
     ampPluginListOutput: systemInfo.ampPluginListOutput,
     codexPluginListOutput: systemInfo.codexPluginListOutput,
     copilotCliVersion: systemInfo.versions['copilot-cli'],
+    vscodeVersion: systemInfo.versions.vscode,
     openCodeVersion: systemInfo.versions.opencode,
     openCodePluginListOutput: systemInfo.openCodePluginListOutput,
   });

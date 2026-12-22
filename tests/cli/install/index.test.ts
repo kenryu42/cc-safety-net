@@ -24,7 +24,7 @@ import {
 const flow = async (spec: FlowSpec) => await runSide(spec);
 
 const TARGET_FLAGS =
-  '--amp, --agy-cli, --claude-code, --codex, --cursor, --deepseek-harness, --devin, --droid, --gemini-cli, --copilot-cli, --grok-build, --hermes-agent, --kimi-code, --openclaw, --opencode, --pi';
+  '--amp, --agy-cli, --claude-code, --codex, --cursor, --deepseek-harness, --devin, --droid, --gemini-cli, --copilot-cli, --grok-build, --hermes-agent, --kimi-code, --openclaw, --opencode, --pi, --vscode';
 
 afterEach(removeTempRoots);
 
@@ -1587,4 +1587,16 @@ test('the uninstall selector does not offer a Cursor covered only by the Claude 
   expect(offered.find((choice) => choice.target === 'claude-code')).toMatchObject({
     available: true,
   });
+});
+
+test('VS Code installs from inside the editor, so install and uninstall print the steps', async () => {
+  const installed = await flow({ invoke: 'install', args: ['--vscode'] });
+  const uninstalled = await flow({ invoke: 'uninstall', args: ['--vscode'] });
+
+  expect(installed).toMatchObject({ exitCode: 0, errors: [], log: [] });
+  expect(installed.lines.join('\n')).toContain(
+    'vscode://chat-plugin/add-marketplace?ref=kenryu42%2Fcc-marketplace',
+  );
+  expect(uninstalled).toMatchObject({ exitCode: 0, errors: [], log: [] });
+  expect(uninstalled.lines.join('\n')).toContain('Switch cc-safety-net off');
 });

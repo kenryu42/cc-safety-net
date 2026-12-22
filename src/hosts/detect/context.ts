@@ -20,6 +20,7 @@ export interface DetectContext {
   ampPluginListOutput?: string | null;
   codexPluginListOutput?: string | null;
   copilotCliVersion?: string | null;
+  vscodeVersion?: string | null;
   openCodeVersion?: string | null;
   openCodePluginListOutput?: string | null;
 }

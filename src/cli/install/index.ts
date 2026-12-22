@@ -97,7 +97,10 @@ type ConfigInstallTarget = Extract<
 >;
 
 type ManagedArtifactTarget = Extract<InstallTarget, 'amp' | 'hermes-agent'>;
-type NativeInstallTarget = Exclude<InstallTarget, ConfigInstallTarget | ManagedArtifactTarget>;
+type NativeInstallTarget = Exclude<
+  InstallTarget,
+  ConfigInstallTarget | ManagedArtifactTarget | 'vscode'
+>;
 type NativeInstallPlan = {
   commands: readonly NativeCommand[];
   message?: string;
@@ -439,7 +442,7 @@ async function detectInstallHookState(
     fetchVersion(['amp', 'plugins', 'list'], 30_000),
 
     fetchVersion(['codex', 'plugin', 'list', '--marketplace', 'cc-marketplace'], 30_000),
-    fetchVersion(['copilot', '--binary-version']),
+    fetchVersion(['copilot', '--version']),
   ]);
 
   return {
@@ -719,6 +722,27 @@ const KIMI_PLUGIN_INSTRUCTIONS = [
   'out, Kimi Code allows the tool call.',
 ].join('\n');
 
+const VSCODE_STEPS = {
+  install: [
+    'Install CC Safety Net from inside VS Code:',
+    '',
+    '  1. Open this link, or add kenryu42/cc-marketplace under Chat Customizations > Plugins >',
+    '     Manage Marketplaces:',
+    '       vscode://chat-plugin/add-marketplace?ref=kenryu42%2Fcc-marketplace',
+    '  2. Choose "VS Code" as the install location and trust the marketplace.',
+    '  3. Install cc-safety-net from the plugin list.',
+    '',
+    'With GitHub Copilot CLI installed, `cc-safety-net install --copilot-cli` covers VS Code too:',
+    'VS Code loads Copilot CLI plugins.',
+  ].join('\n'),
+  uninstall: [
+    'VS Code has no uninstall for agent plugins. Switch cc-safety-net off under',
+    'Chat Customizations > Plugins: a plugin that is switched off runs no hooks.',
+    'A copy that GitHub Copilot CLI installed is removed with:',
+    '  cc-safety-net uninstall --copilot-cli',
+  ].join('\n'),
+};
+
 function isKimiPlugin(hook: HookStatus): boolean {
   return hook.platform === 'kimi-code' && hook.method === KIMI_PLUGIN_METHOD;
 }
@@ -785,6 +809,7 @@ async function runSingleInstallTarget(
   updating = false,
   codexPluginListOutput?: string | null,
 ): Promise<string> {
+  if (target === 'vscode') return VSCODE_STEPS[action];
   const extras = INSTALL_EXTRAS[target];
   if (action === 'install') extras?.beforeInstall?.(environment, updating);
   if (action === 'uninstall') extras?.beforeUninstall?.(environment);
@@ -923,6 +948,12 @@ async function updateInstalledIntegrations(options: UpdateCommandOptions): Promi
           return Promise.resolve({
             message:
               'Kimi Code plugin skipped: update it in Kimi Code from /plugins (Installed tab, select cc-safety-net, press Enter)',
+            failed: false,
+          });
+        if (target === 'vscode')
+          return Promise.resolve({
+            message:
+              'VS Code plugin skipped: update it in VS Code under Chat Customizations > Plugins',
             failed: false,
           });
         if (NATIVE_UPDATE_TARGETS.has(target) && !detected.available.get(target))
