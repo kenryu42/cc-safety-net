@@ -1606,6 +1606,8 @@ var FIND_EXEC_PRIMARIES = new Set(["-exec", "-execdir"]);
 var FIND_EXEC_TERMINATORS = new Set([";", "+"]);
 var FIND_COMPOUND_EXPRESSION_TOKENS = new Set(["(", ")", "-o", "-or", ","]);
 var FIND_NAME_PRIMARIES = new Set(["-name", "-iname"]);
+var FIND_SYMLINK_OPTIONS = new Set(["-H", "-L", "-P"]);
+var FIND_TOKENS_THAT_NEVER_WIDEN_A_NAME_EXCLUSION = new Set(["-P", "-links"]);
 var FIND_NON_METADATA_ARGS = new Set([
   "-delete",
   "-files0-from",
@@ -2562,7 +2564,7 @@ function findExcludedNameIndexes(testsBeforeTheAction) {
       index++;
       continue;
     }
-    const onlyNarrowsTheMatch = FIND_MATCH_PATH_PRIMARIES.has(token) || import_find2.FIND_PRIMARIES_THAT_NEVER_WIDEN.has(token);
+    const onlyNarrowsTheMatch = FIND_MATCH_PATH_PRIMARIES.has(token) || import_find2.FIND_PRIMARIES_THAT_NEVER_WIDEN.has(token) || FIND_TOKENS_THAT_NEVER_WIDEN_A_NAME_EXCLUSION.has(token);
     if (token.startsWith("-") && !onlyNarrowsTheMatch)
       return new Set;
     const value = testsBeforeTheAction[index + 1] ?? "";
@@ -2582,7 +2584,7 @@ function entriesUnder(excludedName) {
   return `${excludedName}/*`;
 }
 function extractFindCommandTargets(tokens, store, options, environment, cwd, budget) {
-  const expressionIndex = tokens.findIndex((token) => token.startsWith("-") || token === "(" || token === "!" || token === ";");
+  const expressionIndex = tokens.findIndex((token) => token.startsWith("-") && !FIND_SYMLINK_OPTIONS.has(token) || token === "(" || token === "!" || token === ";");
   const targets = [
     ...tokens.slice(0, expressionIndex === -1 ? tokens.length : expressionIndex),
     ...tokens.flatMap((token, index) => token === "-files0-from" && tokens[index + 1] !== undefined ? [tokens[index + 1] ?? ""] : [])
