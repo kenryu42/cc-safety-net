@@ -2337,6 +2337,27 @@ bun test tests/gate/secret/secret-protection.test.ts 2>&1 | grep -E "expect\\(|p
         expected: null,
       },
       {
+        name: 'the same after the default -P symlink option and a -links test',
+        command:
+          "find -P docs/notes/inputs-after.json -maxdepth 0 -type f -links 1 ! -name '.env*' -exec shasum -a 256 {} +",
+        expected: null,
+      },
+      {
+        name: 'a -L that follows a symlink to the excluded file',
+        command: "find -L . -type f ! -name '.env' -exec cat {} +",
+        expected: env('.env'),
+      },
+      {
+        name: 'a -H that follows a symlinked start point to the excluded file',
+        command: "find -H . -type f ! -name '.env' -exec cat {} +",
+        expected: env('.env'),
+      },
+      {
+        name: 'a start point after a symlink option',
+        command: 'find -P .env -type f -exec cat {} +',
+        expected: env('.env'),
+      },
+      {
         name: 'a text-framed xargs reader can split a file name into the excluded one',
         command: 'find . -type f ! -name .env | xargs cat',
         expected: env('.env'),
