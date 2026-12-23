@@ -285,7 +285,7 @@ function rmdirQuietly(dir) {
 }
 
 // src/audit/writer.ts
-var AUDIT_LOG_VERSION = "2.10.3";
+var AUDIT_LOG_VERSION = "2.11.0";
 var COMMAND_MAX_LENGTH = 1e4;
 var SEGMENT_MAX_LENGTH = 2000;
 var TOOL_NAME_MAX_LENGTH = 256;
@@ -932,7 +932,7 @@ var catalog = [
     install: {
       flag: "--copilot-cli",
       artifactKind: "plugin",
-      probeCommand: ["copilot", "--binary-version"]
+      probeCommand: ["copilot", "--version"]
     }
   },
   {
@@ -1067,6 +1067,15 @@ var catalog = [
       flag: "--droid",
       artifactKind: "hook config",
       probeCommand: ["droid", "--version"]
+    }
+  },
+  {
+    id: "vscode",
+    displayName: "VS Code",
+    install: {
+      flag: "--vscode",
+      artifactKind: "plugin",
+      probeCommand: ["code", "--version"]
     }
   },
   {

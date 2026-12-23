@@ -46,6 +46,7 @@ __export(exports_analyzer, {
   REASON_AWK_SYSTEM_DYNAMIC: () => REASON_AWK_SYSTEM_DYNAMIC,
   REASON_COMMAND_ANALYSIS_LIMIT: () => import_budget2.REASON_COMMAND_ANALYSIS_LIMIT,
   REASON_DYNAMIC_SHELL_SOURCE: () => REASON_DYNAMIC_SHELL_SOURCE,
+  REASON_GIT_METADATA_PROTECTION: () => REASON_GIT_METADATA_PROTECTION,
   REASON_INTERPRETER_BLOCKED: () => REASON_INTERPRETER_BLOCKED,
   REASON_INTERPRETER_DANGEROUS: () => REASON_INTERPRETER_DANGEROUS,
   REASON_RECURSION_LIMIT: () => import_budget2.REASON_RECURSION_LIMIT,
@@ -763,6 +764,7 @@ function isStandardCommandWrapper(token) {
 // src/gate/analyzer/reasons.ts
 var import_budget2 = require("./core.js");
 var REASON_STRICT_UNPARSEABLE = "Command could not be safely analyzed (strict mode). Simplify the command and retry, or ask the user to verify.";
+var REASON_GIT_METADATA_PROTECTION = "Git metadata and hooks are protected. Ask the user before modifying them.";
 var REASON_UNSUPPORTED_HEREDOC_SYNTAX = "Unsupported heredoc syntax";
 var REASON_DYNAMIC_SHELL_SOURCE = "shell execution source cannot be verified safely. Use a literal command string or ask the user to run it manually.";
 function dynamicShellSourceMatch() {
@@ -2786,12 +2788,12 @@ function findCatastrophicDeleteMatch(words, tokens, context) {
         return import_destructive5.destructiveCommandMatch("rm.recursive-force-root-or-home", "rm -rf targeting root or home directory is extremely dangerous and always blocked.");
       }
       if (classification.kind === "git_metadata_target" && !nameFilterExcludesGitMetadata(words, targetContext.protectedGitMetadata, context.environment)) {
-        return import_destructive5.destructiveCommandMatch("find.delete-git-metadata", import_git_metadata_protection2.REASON_GIT_METADATA_PROTECTION);
+        return import_destructive5.destructiveCommandMatch("find.delete-git-metadata", REASON_GIT_METADATA_PROTECTION);
       }
     }
   }
   if (findSelectsHooksByName(tokens) && targetContext.resolvedCwd && import_git_metadata_protection2.isProtectedGitHookNameSelection(targets.map(analysisWordText), targetContext.resolvedCwd, targetContext.protectedGitMetadata, targetContext.environment, targetContext.budget)) {
-    return import_destructive5.destructiveCommandMatch("find.delete-git-metadata", import_git_metadata_protection2.REASON_GIT_METADATA_PROTECTION);
+    return import_destructive5.destructiveCommandMatch("find.delete-git-metadata", REASON_GIT_METADATA_PROTECTION);
   }
   return null;
 }
@@ -4214,7 +4216,6 @@ var import_tmpdir2 = require("./core.js");
 
 // src/gate/analyzer/cmd.ts
 var import_destructive9 = require("./core-shell.js");
-var import_git_metadata_protection4 = require("./gate.js");
 
 // src/gate/analyzer/powershell/remove-item.ts
 var import_canonicalization2 = require("./core.js");
@@ -4235,7 +4236,7 @@ var REMOVE_ITEM_RULES = {
   },
   git_metadata_target: {
     id: "powershell.remove-item-git-metadata",
-    reason: import_git_metadata_protection3.REASON_GIT_METADATA_PROTECTION
+    reason: REASON_GIT_METADATA_PROTECTION
   },
   dynamic_target: {
     id: "powershell.remove-item-recursive-force-dynamic-target",
@@ -4289,7 +4290,7 @@ function analyzePowerShellSegment(segment, hasPipelineInput, ctx, policy) {
   }
   for (const target of parsed.targets) {
     if (ctx.resolvedCwd && import_git_metadata_protection3.isProtectedGitDeleteTarget(powerShellTargetForPolicy(target.text), ctx.resolvedCwd, ctx.protectedGitMetadata, parsed.recursive, ctx.environment, ctx.budget, true)) {
-      return import_destructive8.destructiveCommandMatch("powershell.remove-item-git-metadata", import_git_metadata_protection3.REASON_GIT_METADATA_PROTECTION);
+      return import_destructive8.destructiveCommandMatch("powershell.remove-item-git-metadata", REASON_GIT_METADATA_PROTECTION);
     }
   }
   if (!parsed.recursive) {
@@ -4436,7 +4437,7 @@ var CMD_DELETE_RULES = {
   },
   git_metadata_target: {
     id: "cmd.recursive-delete-git-metadata",
-    reason: import_git_metadata_protection4.REASON_GIT_METADATA_PROTECTION
+    reason: REASON_GIT_METADATA_PROTECTION
   },
   dynamic_target: {
     id: "cmd.recursive-delete-dynamic-target",
@@ -4504,7 +4505,7 @@ var import_parallel = require("./analyzer-core.js");
 var import_canonicalization3 = require("./core.js");
 var import_effective_rules5 = require("./core.js");
 var import_destructive10 = require("./core-shell.js");
-var import_git_metadata_protection5 = require("./gate.js");
+var import_git_metadata_protection4 = require("./gate.js");
 var REASON_RM_RF = "rm -rf outside cwd is blocked. Retry deleting only explicit paths inside the current directory; escalate for anything outside it.";
 var REASON_RM_RF_POLICY = "rm -rf for non-temporary paths is blocked by the active safety policy. Retry deleting only explicit paths inside the current directory; escalate for anything outside it.";
 var REASON_RM_RF_DYNAMIC_TARGET = "rm -rf target contains shell variables that cannot be verified safely. Use literal paths within cwd, /tmp, /var/tmp, or $TMPDIR.";
@@ -4512,7 +4513,7 @@ var REASON_RM_RF_ROOT_HOME = "rm -rf targeting root or home directory is extreme
 var REASON_RM_HOME_CWD = "rm -rf in home directory is dangerous. Change to a project directory first.";
 var RM_RULES = {
   root_or_home_target: { id: "rm.recursive-force-root-or-home", reason: REASON_RM_RF_ROOT_HOME },
-  git_metadata_target: { id: "rm.git-metadata", reason: import_git_metadata_protection5.REASON_GIT_METADATA_PROTECTION },
+  git_metadata_target: { id: "rm.git-metadata", reason: REASON_GIT_METADATA_PROTECTION },
   dynamic_target: {
     id: "rm.recursive-force-dynamic-target",
     reason: REASON_RM_RF_DYNAMIC_TARGET
@@ -4542,8 +4543,8 @@ function analyzeRmMatch(words, options) {
     for (const expandedTarget of facts.expandedTargets ?? [target.text]) {
       const nativeTarget = import_canonicalization3.normalizeMsysDrivePath(expandedTarget);
       const classificationOptions = deleteTargetClassificationOptions(facts);
-      if (!recursive && ctx.resolvedCwd && import_git_metadata_protection5.isProtectedGitDeleteTarget(nativeTarget, ctx.resolvedCwd, ctx.protectedGitMetadata, recursive, ctx.environment, ctx.budget)) {
-        return import_destructive10.destructiveCommandMatch("rm.git-metadata", import_git_metadata_protection5.REASON_GIT_METADATA_PROTECTION);
+      if (!recursive && ctx.resolvedCwd && import_git_metadata_protection4.isProtectedGitDeleteTarget(nativeTarget, ctx.resolvedCwd, ctx.protectedGitMetadata, recursive, ctx.environment, ctx.budget)) {
+        return import_destructive10.destructiveCommandMatch("rm.git-metadata", REASON_GIT_METADATA_PROTECTION);
       }
       if (!recursive)
         continue;
@@ -4579,7 +4580,6 @@ function extractTargets(words) {
 // src/gate/analyzer/rsync.ts
 var import_effective_rules6 = require("./core.js");
 var import_destructive11 = require("./core-shell.js");
-var import_git_metadata_protection6 = require("./gate.js");
 var REASON_RSYNC_DELETE = "rsync --delete permanently removes destination files missing from the source. Mirror only into explicit paths inside the current directory or under /tmp, /var/tmp, or $TMPDIR.";
 var REASON_RSYNC_DELETE_ROOT_HOME = "rsync --delete targeting root or home directory is extremely dangerous and always blocked.";
 var VALUE_SHORT_OPTION = /[efBMT@]/;
@@ -4687,7 +4687,7 @@ function analyzeRsyncMatch(words, context) {
     return import_destructive11.destructiveCommandMatch("rm.recursive-force-root-or-home", REASON_RSYNC_DELETE_ROOT_HOME);
   }
   if (kinds.includes("git_metadata_target")) {
-    return import_destructive11.destructiveCommandMatch("rm.git-metadata", import_git_metadata_protection6.REASON_GIT_METADATA_PROTECTION);
+    return import_destructive11.destructiveCommandMatch("rm.git-metadata", REASON_GIT_METADATA_PROTECTION);
   }
   if (hasOnlyScopedDeleteTargets(destinations, context))
     return null;

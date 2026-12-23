@@ -43,7 +43,6 @@ __export(exports_gate, {
   GuardEvaluationError: () => GuardEvaluationError,
   HOOK_INPUT_MAX_BYTES: () => HOOK_INPUT_MAX_BYTES,
   HookInputTooLargeError: () => HookInputTooLargeError,
-  REASON_GIT_METADATA_PROTECTION: () => REASON_GIT_METADATA_PROTECTION,
   REASON_POLICY_APPLY_PROTECTION: () => REASON_POLICY_APPLY_PROTECTION,
   REASON_POLICY_CONFIG_PROTECTION: () => REASON_POLICY_CONFIG_PROTECTION,
   REASON_SECRET_PROTECTION: () => REASON_SECRET_PROTECTION,
@@ -1054,7 +1053,6 @@ function extractMvOperandPaths(args) {
 }
 
 // src/gate/guards/git-metadata-protection.ts
-var REASON_GIT_METADATA_PROTECTION = "Git metadata and hooks are protected. Ask the user before modifying them.";
 function findGitMetadataMutationTargetInSemanticFacts(facts, metadata, environment, budget) {
   const cwd = facts.invocation.context.executionCwd;
   if (!metadata)
@@ -3877,7 +3875,7 @@ function evaluateGuard(hostInvocation, guardOptions, readingAutoRoute = false) {
       ...promoted,
       decision: {
         kind: "deny",
-        reason: REASON_GIT_METADATA_PROTECTION,
+        reason: import_reasons3.REASON_GIT_METADATA_PROTECTION,
         ruleId: "guard.git-metadata",
         intent: "hard_stop",
         evidence: { command: displayCommand, segment: gitMetadataTarget.target }
