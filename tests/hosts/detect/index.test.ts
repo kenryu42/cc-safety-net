@@ -243,6 +243,23 @@ test('VS Code counts a Copilot CLI plugin only when VS Code itself is installed'
   expect(await vscode({})).toBe('vscode absent inactive not-applicable');
 });
 
+test('a Copilot CLI hook file without the plugin does not cover VS Code', async () => {
+  const outcome = await all(
+    {
+      '.copilot/hooks/cc-safety-net.json':
+        '{"hooks":{"preToolUse":[{"type":"command","bash":"npx -y cc-safety-net hook --copilot-cli"}]}}',
+    },
+    { copilotCliVersion: '1.0.8', vscodeVersion: '1.151.1' },
+  );
+
+  expect(summarize(outcome.kind === 'returned' ? outcome.value : []).slice(-1)).toEqual([
+    'vscode absent inactive not-applicable',
+  ]);
+  expect(summarize(outcome.kind === 'returned' ? outcome.value : [])).toContain(
+    'copilot-cli detected configured verified',
+  );
+});
+
 test('VS Code finds its own install by folder when the entry carries no name', async () => {
   const outcome = await all({
     '.vscode/agent-plugins/installed.json':

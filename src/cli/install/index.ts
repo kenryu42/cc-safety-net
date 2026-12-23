@@ -90,6 +90,7 @@ import {
 import { getOpenCodeInstallPlan, uninstallOpenCode } from '@/hosts/opencode/install';
 import { getPiSettingsPath, isPiSafetyNetPackageSource } from '@/hosts/pi/detect';
 import { defaultVersionFetcher, type VersionFetcher } from '@/hosts/system-info';
+import { VSCODE_COPILOT_PLUGIN_METHOD } from '@/hosts/vscode/detect';
 
 type ConfigInstallTarget = Extract<
   InstallTarget,
@@ -438,12 +439,14 @@ async function detectInstallHookState(
   environment: Environment,
   fetchVersion = defaultVersionFetcher,
 ) {
-  const [ampPluginListOutput, codexPluginListOutput, copilotCliVersion] = await Promise.all([
-    fetchVersion(['amp', 'plugins', 'list'], 30_000),
+  const [ampPluginListOutput, codexPluginListOutput, copilotCliVersion, vscodeVersion] =
+    await Promise.all([
+      fetchVersion(['amp', 'plugins', 'list'], 30_000),
 
-    fetchVersion(['codex', 'plugin', 'list', '--marketplace', 'cc-marketplace'], 30_000),
-    fetchVersion(['copilot', '--version']),
-  ]);
+      fetchVersion(['codex', 'plugin', 'list', '--marketplace', 'cc-marketplace'], 30_000),
+      fetchVersion(['copilot', '--version']),
+      fetchVersion(['code', '--version']),
+    ]);
 
   return {
     codexPluginListOutput,
@@ -451,6 +454,7 @@ async function detectInstallHookState(
       ampPluginListOutput,
       codexPluginListOutput,
       copilotCliVersion,
+      vscodeVersion,
     }),
   };
 }
@@ -850,7 +854,8 @@ async function detectUpdateTargets(environment: Environment, fetchVersion = defa
           hook.platform !== 'copilot-cli' &&
           hook.detected &&
           hook.method !== CURSOR_CLAUDE_PLUGIN_METHOD &&
-          hook.method !== CURSOR_NATIVE_PLUGIN_METHOD,
+          hook.method !== CURSOR_NATIVE_PLUGIN_METHOD &&
+          hook.method !== VSCODE_COPILOT_PLUGIN_METHOD,
       )
       .map((hook) => hook.platform as InstallTarget),
     ...(

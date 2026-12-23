@@ -397,7 +397,7 @@ test('Codex is found from its cc-marketplace listing without the catalog-fetchin
   expect(result.lines[0]).toBe('Updated Codex integration');
 });
 
-test('a Copilot plugin checkout on disk is enough to update Copilot', async () => {
+test('a Copilot plugin checkout on disk updates Copilot alone, even where it covers VS Code', async () => {
   const result = await flow({
     invoke: 'update',
     seed: { '.copilot/installed-plugins/cc-marketplace/cc-safety-net/plugin.json': '{}\n' },
@@ -409,7 +409,7 @@ test('a Copilot plugin checkout on disk is enough to update Copilot', async () =
       },
       { command: 'copilot' },
     ],
-    options: () => versions(),
+    options: () => versions({ 'code --version': '1.151.1' }),
   });
 
   expect(result).toMatchObject({
@@ -421,6 +421,7 @@ test('a Copilot plugin checkout on disk is enough to update Copilot', async () =
     ].sort(),
   });
   expect(result.lines[0]).toBe('Updated GitHub Copilot CLI integration');
+  expect(result.lines.join('\n')).not.toContain('VS Code');
 });
 
 test('a Claude Code install under CLAUDE_CONFIG_DIR is found and updated', async () => {

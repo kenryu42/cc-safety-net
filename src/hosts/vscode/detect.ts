@@ -8,6 +8,7 @@ import {
 } from '@/hosts/detect/context';
 
 const VSCODE_PLUGIN_NAME = 'cc-safety-net';
+export const VSCODE_COPILOT_PLUGIN_METHOD = 'Copilot CLI plugin';
 
 export function detect(context: DetectContext): HookDetection {
   const installedPath = join(
@@ -36,11 +37,15 @@ export function detect(context: DetectContext): HookDetection {
     };
 
   const copilotCli = detectCopilotCli(context);
-  if (context.vscodeVersion && copilotCli.status === 'configured')
+  if (
+    context.vscodeVersion &&
+    copilotCli.status === 'configured' &&
+    copilotCli.method === 'plugin config'
+  )
     return {
       platform: 'vscode',
       status: 'configured',
-      method: 'Copilot CLI plugin',
+      method: VSCODE_COPILOT_PLUGIN_METHOD,
       configPath: copilotCli.configPath,
     };
 
