@@ -174,6 +174,15 @@ describe('the GUI installer wrapper', () => {
     expect(result.output).toContain(posix.join('<home>', '.cursor'));
   });
 
+  test('VS Code is a handoff to the editor, so the GUI never reports it as done', async () => {
+    const result = (await bothSides((run, home) =>
+      withProcessEnv(isolationEnv(home), () => run('install', 'vscode', OVERRIDES)),
+    )) as { ok: boolean; output: string };
+
+    expect(result.ok).toBeFalse();
+    expect(result.output).toContain('vscode://chat-plugin/add-marketplace');
+  });
+
   test('serializes overlapping runs so neither captures the other output', async () => {
     const result = (await bothSides((run, home) =>
       withProcessEnv(isolationEnv(home), async () => {

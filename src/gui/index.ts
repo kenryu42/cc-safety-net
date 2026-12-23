@@ -870,7 +870,7 @@ export function runIntegration(
         }) as unknown as NodeJS.WriteStream,
         ...overrides,
       });
-      return { ok: exitCode === 0, output: lines.join('\n') };
+      return { ok: exitCode === 0 && target !== 'vscode', output: lines.join('\n') };
     } finally {
       console.log = originalLog;
       console.error = originalError;

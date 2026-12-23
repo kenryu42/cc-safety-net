@@ -260,10 +260,10 @@ test('a Copilot CLI hook file without the plugin does not cover VS Code', async 
   );
 });
 
-test('VS Code finds its own install by folder when the entry carries no name', async () => {
+test('VS Code finds its own install by folder when the entry carries no name, past a malformed entry', async () => {
   const outcome = await all({
     '.vscode/agent-plugins/installed.json':
-      '{"version":1,"installed":[{"relativePath":"github.com/kenryu42/cc-safety-net/ref_plugin"}]}',
+      '{"version":1,"installed":[{"relativePath":{"toString":null}},{"relativePath":"github.com/kenryu42/cc-safety-net/ref_plugin"}]}',
   });
 
   expect(summarize(outcome.kind === 'returned' ? outcome.value : []).at(-1)).toBe(

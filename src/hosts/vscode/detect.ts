@@ -10,6 +10,10 @@ import {
 const VSCODE_PLUGIN_NAME = 'cc-safety-net';
 export const VSCODE_COPILOT_PLUGIN_METHOD = 'Copilot CLI plugin';
 
+function _pathSegments(value: unknown) {
+  return typeof value === 'string' ? value.split('/') : [];
+}
+
 export function detect(context: DetectContext): HookDetection {
   const installedPath = join(
     context.environment.home,
@@ -26,7 +30,7 @@ export function detect(context: DetectContext): HookDetection {
     plugins.some(
       (plugin) =>
         readRecord(plugin, 'name') === VSCODE_PLUGIN_NAME ||
-        String(readRecord(plugin, 'relativePath')).split('/').includes(VSCODE_PLUGIN_NAME),
+        _pathSegments(readRecord(plugin, 'relativePath')).includes(VSCODE_PLUGIN_NAME),
     )
   )
     return {
