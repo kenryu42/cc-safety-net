@@ -66,6 +66,11 @@ CC Safety Net (Coding CLI Safety Net) blocks destructive commands and access to 
   <img src="https://ccsafetynet.com/go/dddai/view?from=readme" alt="" width="1" height="1">
 </p>
 
+<p>
+  <a href="https://ccsafetynet.com/go/moss?from=readme"><img alt="MOSS: One API key. 40+ models. No rerouting · No data retention · moss.online" src="./.github/assets/moss-banner.png" width="720"></a>
+  <img src="https://ccsafetynet.com/go/moss/view?from=readme" alt="" width="1" height="1">
+</p>
+
 </details>
 
 ## How it works
