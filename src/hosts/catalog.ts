@@ -95,7 +95,7 @@ const catalog = [
     install: {
       flag: '--copilot-cli',
       artifactKind: 'plugin',
-      probeCommand: ['copilot', '--binary-version'],
+      probeCommand: ['copilot', '--version'],
     },
   },
   {
@@ -230,6 +230,15 @@ const catalog = [
       flag: '--droid',
       artifactKind: 'hook config',
       probeCommand: ['droid', '--version'],
+    },
+  },
+  {
+    id: 'vscode',
+    displayName: 'VS Code',
+    install: {
+      flag: '--vscode',
+      artifactKind: 'plugin',
+      probeCommand: ['code', '--version'],
     },
   },
   {

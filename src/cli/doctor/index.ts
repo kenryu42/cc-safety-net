@@ -80,6 +80,7 @@ async function collectDoctorReport(
     ampPluginListOutput: system.ampPluginListOutput,
     codexPluginListOutput: system.codexPluginListOutput,
     copilotCliVersion: system.versions['copilot-cli'],
+    vscodeVersion: system.versions.vscode,
     openCodeVersion: system.versions.opencode,
     openCodePluginListOutput: system.openCodePluginListOutput,
   });

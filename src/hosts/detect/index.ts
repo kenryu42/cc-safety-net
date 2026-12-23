@@ -18,6 +18,7 @@ import { detect as detectKimiCode } from '@/hosts/kimi-code/detect';
 import { detect as detectOpenClaw } from '@/hosts/openclaw/detect';
 import { detect as detectOpenCode } from '@/hosts/opencode/detect';
 import { detect as detectPi } from '@/hosts/pi/detect';
+import { detect as detectVSCode } from '@/hosts/vscode/detect';
 
 const detectors = {
   amp: detectAmp,
@@ -36,6 +37,7 @@ const detectors = {
   openclaw: detectOpenClaw,
   opencode: detectOpenCode,
   pi: detectPi,
+  vscode: detectVSCode,
 } satisfies Record<IntegrationId, (context: DetectContext) => HookDetection>;
 
 export function detectAllHooks(

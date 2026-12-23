@@ -216,7 +216,7 @@ describe('the host catalog', () => {
         id: 'copilot-cli',
         flag: '--copilot-cli',
         artifactKind: 'plugin',
-        probeCommand: ['copilot', '--binary-version'],
+        probeCommand: ['copilot', '--version'],
       },
       {
         id: 'grok-build',
@@ -249,6 +249,12 @@ describe('the host catalog', () => {
         probeCommand: ['opencode', '--version'],
       },
       { id: 'pi', flag: '--pi', artifactKind: 'package', probeCommand: ['pi', '--version'] },
+      {
+        id: 'vscode',
+        flag: '--vscode',
+        artifactKind: 'plugin',
+        probeCommand: ['code', '--version'],
+      },
     ]);
   });
 
@@ -270,6 +276,7 @@ describe('the host catalog', () => {
       openclaw: 'OpenClaw',
       opencode: 'OpenCode',
       pi: 'Pi',
+      vscode: 'VS Code',
     });
     for (const id of Object.keys(portedDisplayNames) as IntegrationId[]) {
       expect(portedDisplayName(id), id).toBe(portedDisplayNames[id]);

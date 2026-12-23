@@ -59,6 +59,7 @@ const CONFIGURED: TreeSpec = {
   '.pi/agent/settings.json': '{"packages":["npm:cc-safety-net"]}',
   '.dsh/profiles/web/package.json':
     '{"dependencies":{"cc-safety-net":"^2"},"dsh":{"profile":{"bundles":["cc-safety-net"]}}}',
+  '.vscode/agent-plugins/installed.json': '{"version":1,"installed":[{"name":"cc-safety-net"}]}',
 };
 
 const DISABLED: TreeSpec = {
@@ -86,12 +87,14 @@ const UNREADABLE: TreeSpec = {
   '.gemini/extensions/extension-enablement.json': null,
   '.pi/agent/settings.json': null,
   '.dsh/profiles/web/package.json': null,
+  '.vscode/agent-plugins/installed.json': null,
 };
 
 type Outputs = {
   ampPluginListOutput?: string | null;
   codexPluginListOutput?: string | null;
   copilotCliVersion?: string | null;
+  vscodeVersion?: string | null;
 };
 
 const all = async (seed: TreeSpec, outputs: Outputs = {}) =>
@@ -134,6 +137,7 @@ const PLATFORMS = [
   'openclaw',
   'opencode',
   'pi',
+  'vscode',
 ] as const;
 
 afterEach(removeTempRoots);
@@ -147,7 +151,7 @@ test('an untouched home reports every host as not applicable, in doctor order', 
   );
 });
 
-test('a home with every host configured reports all sixteen as verified', async () => {
+test('a home with every host configured reports all seventeen as verified', async () => {
   const outcome = await all(CONFIGURED, {
     ampPluginListOutput: AMP_ACTIVE,
     codexPluginListOutput: codexRow('installed, enabled'),
@@ -183,6 +187,7 @@ test('a home where every host that can be switched off is switched off', async (
     'openclaw detected inactive verified',
     'opencode absent inactive not-applicable',
     'pi detected inactive verified',
+    'vscode absent inactive not-applicable',
   ]);
 });
 
@@ -206,6 +211,7 @@ test('a home whose state files cannot be read reports uninspected, never absent'
     'openclaw absent inactive not-applicable',
     'opencode absent inactive not-applicable',
     'pi absent inactive not-inspected',
+    'vscode absent inactive not-inspected',
   ]);
 });
 
@@ -225,4 +231,42 @@ test('a config that will not parse is a failed inspection, with the reason attac
       "Failed to parse Cursor hooks config <home>/.cursor/hooks.json: JSON Parse error: Expected ':' before value in object property definition",
     ],
   });
+});
+
+test('VS Code counts a Copilot CLI plugin only when VS Code itself is installed', async () => {
+  const vscode = async (outputs: Outputs) => {
+    const outcome = await all(copilotPlugin, outputs);
+    return summarize(outcome.kind === 'returned' ? outcome.value : []).at(-1);
+  };
+
+  expect(await vscode({ vscodeVersion: '1.151.1' })).toBe('vscode detected configured verified');
+  expect(await vscode({})).toBe('vscode absent inactive not-applicable');
+});
+
+test('a Copilot CLI hook file without the plugin does not cover VS Code', async () => {
+  const outcome = await all(
+    {
+      '.copilot/hooks/cc-safety-net.json':
+        '{"hooks":{"preToolUse":[{"type":"command","bash":"npx -y cc-safety-net hook --copilot-cli"}]}}',
+    },
+    { copilotCliVersion: '1.0.8', vscodeVersion: '1.151.1' },
+  );
+
+  expect(summarize(outcome.kind === 'returned' ? outcome.value : []).slice(-1)).toEqual([
+    'vscode absent inactive not-applicable',
+  ]);
+  expect(summarize(outcome.kind === 'returned' ? outcome.value : [])).toContain(
+    'copilot-cli detected configured verified',
+  );
+});
+
+test('VS Code finds its own install by folder when the entry carries no name, past a malformed entry', async () => {
+  const outcome = await all({
+    '.vscode/agent-plugins/installed.json':
+      '{"version":1,"installed":[{"relativePath":{"toString":null}},{"relativePath":"github.com/kenryu42/cc-safety-net/ref_plugin"}]}',
+  });
+
+  expect(summarize(outcome.kind === 'returned' ? outcome.value : []).at(-1)).toBe(
+    'vscode detected configured verified',
+  );
 });
