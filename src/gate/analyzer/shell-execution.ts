@@ -145,11 +145,32 @@ export function bindLiteralPositionalParameters(
 ): string {
   const scriptIndex = findShellScriptIndex(words);
   const values = words.slice(scriptIndex + 1);
+  return scriptIndex === -1 || !values.every(isLiteralWord)
+    ? script
+    : bindPositionalParameters(values.map(wordText), script);
+}
+
+export function bindFunctionArguments(
+  words: readonly CommandWord[],
+  script: string,
+  home: string,
+): string {
+  return bindPositionalParameters(
+    [
+      null,
+      ...words.map((word) => {
+        if (!isLiteralWord(word)) return null;
+        if (!word.raw.startsWith('~')) return wordText(word);
+        return word.raw === '~' ? home : expandHomeTildeWord(word, home);
+      }),
+    ],
+    script,
+  );
+}
+
+function bindPositionalParameters(texts: readonly (string | null)[], script: string): string {
   const bodyCanChangeFieldSplitting = /\bIFS\b/.test(script);
-  if (scriptIndex === -1 || !values.every(isLiteralWord) || bodyCanChangeFieldSplitting) {
-    return script;
-  }
-  const texts = values.map(wordText);
+  if (bodyCanChangeFieldSplitting) return script;
   let bound = '';
   let quote: "'" | '"' | null = null;
   let index = 0;
@@ -160,7 +181,14 @@ export function bindLiteralPositionalParameters(
     if (reference) {
       const parameter = reference[1] ?? reference[2];
       const fields =
-        parameter === '@' || parameter === '*' ? texts.slice(1) : [texts[Number(parameter)] ?? ''];
+        parameter === '@' || parameter === '*'
+          ? texts.slice(1)
+          : texts.slice(Number(parameter), Number(parameter) + 1);
+      if (!fields.every((field): field is string => field !== null)) {
+        bound += reference[0];
+        index += reference[0].length;
+        continue;
+      }
       const unquotedValueWouldGlob = quote !== '"' && fields.some((field) => /[*?[]/.test(field));
       if (unquotedValueWouldGlob) return script;
       bound +=

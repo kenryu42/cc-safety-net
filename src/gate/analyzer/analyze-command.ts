@@ -57,6 +57,7 @@ import {
   isRemoteFetchCommand,
   isRemoteFetcherName,
   substitutesRemoteFetch,
+  bindFunctionArguments,
 } from './shell-execution';
 import {
   applyShellGitContextEnvSegment,
@@ -420,7 +421,10 @@ function analyzeProgram(
           valuesUnused && !isPipelineConnector(nextConnector),
         );
         if (result) return { result: { ...result, sourceOffset: node.span.start }, states };
-        const functionBody = getCalledFunctionBody(node, analyzedState.functionDefinitions);
+        const definedBody = getCalledFunctionBody(node, analyzedState.functionDefinitions);
+        const boundBody =
+          definedBody && bindCalledFunctionArguments(node, definedBody, options.environment.home);
+        const functionBody = boundBody ?? definedBody;
 
         if (functionBody) {
           options.budget.charge('derivedTokens', countCommandProgramWords(functionBody));
@@ -435,7 +439,14 @@ function analyzeProgram(
                 forkUncertainCwdStates(node, commandState, loopState, negated),
               ),
             };
-        if (functionAnalysis.result) return functionAnalysis;
+        if (functionAnalysis.result) {
+          return boundBody
+            ? {
+                ...functionAnalysis,
+                result: { ...functionAnalysis.result, sourceOffset: node.span.start },
+              }
+            : functionAnalysis;
+        }
         successStates.push(
           ...getSuccessfulAnalysisStates(
             state,
@@ -1814,6 +1825,32 @@ function getCalledFunctionBody(
 ): CommandProgram | undefined {
   const name = getCalledCommandName(view);
   return name === undefined ? undefined : functions.get(name);
+}
+
+function bindCalledFunctionArguments(
+  view: CommandView,
+  body: CommandProgram,
+  home: string,
+): CommandProgram | undefined {
+  if (body.dialect !== 'posix' || movesPositionalParameters(body)) return undefined;
+  const name = getCalledCommandName(view);
+  const bound = bindFunctionArguments(
+    view.words.slice(view.words.findIndex((word) => word.text === name) + 1),
+    body.source,
+    home,
+  );
+  if (bound === body.source) return undefined;
+  const program = parseCommand(bound, 'posix');
+  return program.status === 'complete' ? program : undefined;
+}
+
+function movesPositionalParameters(program: CommandProgram): boolean {
+  return program.nodes.some(
+    (node) =>
+      node.kind === 'function' ||
+      (node.kind === 'group' && movesPositionalParameters(node.body)) ||
+      (node.kind === 'command' && ['shift', 'set'].includes(getCalledCommandName(node) ?? '')),
+  );
 }
 
 function resultFromCommandMatch(
