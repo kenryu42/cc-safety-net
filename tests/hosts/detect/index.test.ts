@@ -242,3 +242,14 @@ test('VS Code counts a Copilot CLI plugin only when VS Code itself is installed'
   expect(await vscode({ vscodeVersion: '1.151.1' })).toBe('vscode detected configured verified');
   expect(await vscode({})).toBe('vscode absent inactive not-applicable');
 });
+
+test('VS Code finds its own install by folder when the entry carries no name', async () => {
+  const outcome = await all({
+    '.vscode/agent-plugins/installed.json':
+      '{"version":1,"installed":[{"relativePath":"github.com/kenryu42/cc-safety-net/ref_plugin"}]}',
+  });
+
+  expect(summarize(outcome.kind === 'returned' ? outcome.value : []).at(-1)).toBe(
+    'vscode detected configured verified',
+  );
+});

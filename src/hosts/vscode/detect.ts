@@ -22,7 +22,11 @@ export function detect(context: DetectContext): HookDetection {
   const plugins = installed.kind === 'ok' ? readRecord(installed.value, 'installed') : undefined;
   if (
     Array.isArray(plugins) &&
-    plugins.some((plugin) => readRecord(plugin, 'name') === VSCODE_PLUGIN_NAME)
+    plugins.some(
+      (plugin) =>
+        readRecord(plugin, 'name') === VSCODE_PLUGIN_NAME ||
+        String(readRecord(plugin, 'relativePath')).split('/').includes(VSCODE_PLUGIN_NAME),
+    )
   )
     return {
       platform: 'vscode',
