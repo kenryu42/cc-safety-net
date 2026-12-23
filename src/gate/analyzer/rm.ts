@@ -7,10 +7,7 @@ import type { EffectivePolicy } from '@/core/policy/types';
 import { destructiveCommandMatch } from '@/core/rules/destructive';
 import type { DestructiveCommandRuleMatch } from '@/core/rules/types';
 import type { CommandWord } from '@/core/shell/model';
-import {
-  isProtectedGitDeleteTarget,
-  REASON_GIT_METADATA_PROTECTION,
-} from '@/gate/guards/git-metadata-protection';
+import { isProtectedGitDeleteTarget } from '@/gate/guards/git-metadata-protection';
 import { analysisWordText } from './command-words';
 import {
   createRecursiveDeleteTargetContext,
@@ -21,6 +18,7 @@ import {
   type RecursiveDeleteRuleTable,
   type RecursiveDeleteTargetOptions,
 } from './recursive-delete-targets';
+import { REASON_GIT_METADATA_PROTECTION } from './reasons';
 import { hasRecursiveOption } from './rm-flags';
 
 const REASON_RM_RF =

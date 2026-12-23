@@ -2,7 +2,6 @@ import { filterDestructiveCommandMatch } from '@/core/policy/effective-rules';
 import { destructiveCommandMatch } from '@/core/rules/destructive';
 import type { DestructiveCommandRuleMatch } from '@/core/rules/types';
 import type { CommandWord } from '@/core/shell/model';
-import { REASON_GIT_METADATA_PROTECTION } from '@/gate/guards/git-metadata-protection';
 import { analysisWordText } from './command-words';
 import {
   classifyRecursiveDeleteTarget,
@@ -12,6 +11,7 @@ import {
   hasOnlyScopedDeleteTargets,
   type ScopedDeleteTargetOptions,
 } from './recursive-delete-targets';
+import { REASON_GIT_METADATA_PROTECTION } from './reasons';
 
 const REASON_RSYNC_DELETE =
   'rsync --delete permanently removes destination files missing from the source. Mirror only into explicit paths inside the current directory or under /tmp, /var/tmp, or $TMPDIR.';

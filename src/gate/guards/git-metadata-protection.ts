@@ -18,9 +18,6 @@ import {
 } from './protected-path-scanner';
 import { getExecutedCommandSyntaxFact } from './semantic-facts';
 
-export const REASON_GIT_METADATA_PROTECTION =
-  'Git metadata and hooks are protected. Ask the user before modifying them.';
-
 type GitMetadataTarget = Readonly<{ target: string }>;
 
 export function findGitMetadataMutationTargetInSemanticFacts(
