@@ -10,7 +10,6 @@ import type { EnvironmentContext } from '@/gate/analysis';
 import {
   isProtectedGitHookNameSelection,
   mayHaveGitMetadataEntryNamed,
-  REASON_GIT_METADATA_PROTECTION,
 } from '@/gate/guards/git-metadata-protection';
 import { analysisWordText, textCommandWords } from './command-words';
 import {
@@ -21,6 +20,7 @@ import {
   hasOnlyScopedDeleteTargets,
   type ScopedDeleteTargetOptions,
 } from './recursive-delete-targets';
+import { REASON_GIT_METADATA_PROTECTION } from './reasons';
 import { hasRecursiveForceFlags, hasRecursiveOption } from './rm-flags';
 import { extractDashCArg } from './shell-wrappers';
 import { stripWrappers, stripWrappersForPathScan } from './wrapper-prelude';

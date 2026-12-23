@@ -9,10 +9,7 @@ import { destructiveCommandMatch } from '@/core/rules/destructive';
 import type { DestructiveCommandRuleMatch } from '@/core/rules/types';
 import type { CommandView } from '@/core/shell/model';
 import type { EnvironmentContext, ProtectedGitMetadata } from '@/gate/analysis';
-import {
-  isProtectedGitDeleteTarget,
-  REASON_GIT_METADATA_PROTECTION,
-} from '@/gate/guards/git-metadata-protection';
+import { isProtectedGitDeleteTarget } from '@/gate/guards/git-metadata-protection';
 import {
   createRecursiveDeleteTargetContext,
   firstRecursiveDeleteMatch,
@@ -20,6 +17,7 @@ import {
   type RecursiveDeleteRuleTable,
   type RecursiveDeleteTargetContext,
 } from '../recursive-delete-targets';
+import { REASON_GIT_METADATA_PROTECTION } from '../reasons';
 
 type PowerShellToken = {
   kind: 'word';

@@ -15,16 +15,14 @@ import { EXEC_WRAPPERS } from '@/gate/analyzer/transparent-wrappers';
 import { REASON_DYNAMIC_SHELL_SOURCE } from '@/gate/analyzer/reasons';
 import {
   REASON_COMMAND_ANALYSIS_LIMIT,
+  REASON_GIT_METADATA_PROTECTION,
   REASON_RECURSION_LIMIT,
   REASON_SAFETY_NET_FAILED_CLOSED,
   REASON_STRICT_UNPARSEABLE,
   REASON_STRUCTURAL_COMMAND_VALIDATION_LIMIT,
 } from '@/gate/analyzer/reasons';
 import type { SemanticFacts } from '@/gate/facts';
-import {
-  findGitMetadataMutationTargetInSemanticFacts,
-  REASON_GIT_METADATA_PROTECTION,
-} from '@/gate/guards/git-metadata-protection';
+import { findGitMetadataMutationTargetInSemanticFacts } from '@/gate/guards/git-metadata-protection';
 import {
   findPolicyApplyInvocationInSemanticFacts,
   REASON_POLICY_APPLY_PROTECTION,

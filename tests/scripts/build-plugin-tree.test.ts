@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
+import { execFileSync } from 'node:child_process';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve, sep } from 'node:path';
 import {
@@ -13,10 +14,18 @@ import { createTempRoot, isolatedSpawnEnv, removeTempRoots } from '../helpers/te
 const SOURCE_BIN = join(import.meta.dir, '..', '..', 'src', 'entries', 'bin.ts');
 const ONE_LITERAL_PER_DENYING_RULE = [
   ...Map.groupBy(
-    loadHarvestedVerdicts().filter((row) => row['work/standard']?.startsWith('deny ')),
-    (row) => row['work/standard']?.split(' ')[1],
+    (['work', 'repo'] as const).flatMap((directory) =>
+      loadHarvestedVerdicts()
+        .filter((row) => row[`${directory}/standard`]?.startsWith('deny '))
+        .map((row) => ({
+          directory,
+          literal: row.literal,
+          rule: row[`${directory}/standard`]?.split(' ')[1],
+        })),
+    ),
+    (sample) => sample.rule,
   ).values(),
-].map((rows) => rows[0]?.literal ?? '');
+].flatMap((samples) => samples.slice(0, 1));
 
 const VERBATIM_MANIFESTS = [
   'kimi.plugin.json',
@@ -78,6 +87,14 @@ afterAll(removeTempRoots);
 
 describe('the plugin tree', () => {
   const tree = join(createTempRoot('cc-safety-net-plugin-tree-'), 'tree');
+  const runTreeHook = (flag: string, payload: object, cwd: string, home: string) =>
+    Bun.spawnSync(['node', join(tree, 'dist', 'bin', 'cc-safety-net.js'), 'hook', flag], {
+      cwd,
+      stdin: Buffer.from(JSON.stringify(payload)),
+      stdout: 'pipe',
+      stderr: 'pipe',
+      env: isolatedSpawnEnv(home),
+    });
 
   beforeAll(async () => {
     await buildPluginTree(tree);
@@ -250,32 +267,44 @@ describe('the plugin tree', () => {
 
   test.each(HOSTS)('the hook %s blocks git reset --hard from the tree', (flag, payload, reason) => {
     const home = createTempRoot('cc-safety-net-plugin-tree-home-');
-    const proc = Bun.spawnSync(
-      ['node', join(tree, 'dist', 'bin', 'cc-safety-net.js'), 'hook', flag],
-      {
-        cwd: home,
-        stdin: Buffer.from(JSON.stringify(payload('git reset --hard', home))),
-        stdout: 'pipe',
-        stderr: 'pipe',
-        env: isolatedSpawnEnv(home),
-      },
-    );
+    const proc = runTreeHook(flag, payload('git reset --hard', home), home, home);
 
     expect(proc.stderr.toString()).toBe('');
     expect(proc.exitCode).toBe(0);
     expect(reason(JSON.parse(proc.stdout.toString()))).toContain('git.reset-hard');
   });
 
+  test('blocks a cmd recursive delete of .git from the tree', () => {
+    const home = createTempRoot('cc-safety-net-plugin-tree-home-');
+    const repo = join(home, 'repo');
+    execFileSync('git', ['init', '--quiet', repo]);
+    const proc = runTreeHook(
+      '--coding-cli',
+      claudeShapedPayload('cmd /c "rd /s /q .git"', repo),
+      repo,
+      home,
+    );
+
+    expect(proc.stderr.toString()).toBe('');
+    expect(proc.exitCode).toBe(0);
+    expect(claudeShapedReason(JSON.parse(proc.stdout.toString()))).toContain(
+      'cmd.recursive-delete-git-metadata',
+    );
+  });
+
   test('decides one command per denying rule exactly as the source does', async () => {
     const home = createTempRoot('cc-safety-net-plugin-tree-home-');
-    const work = join(home, 'work');
-    mkdirSync(work);
+    const directories = { work: join(home, 'work'), repo: join(home, 'repo') };
+    mkdirSync(directories.work);
+    execFileSync('git', ['init', '--quiet', directories.repo]);
     const decide = (entry: string[]) =>
       Promise.all(
-        ONE_LITERAL_PER_DENYING_RULE.map(async (literal) => {
+        ONE_LITERAL_PER_DENYING_RULE.map(async ({ directory, literal }) => {
           const proc = Bun.spawn([...entry, 'hook', '--coding-cli'], {
-            cwd: work,
-            stdin: Buffer.from(JSON.stringify(claudeShapedPayload(literal, work))),
+            cwd: directories[directory],
+            stdin: Buffer.from(
+              JSON.stringify(claudeShapedPayload(literal, directories[directory])),
+            ),
             stdout: 'pipe',
             stderr: 'pipe',
             env: isolatedSpawnEnv(home),

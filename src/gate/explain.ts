@@ -26,7 +26,7 @@ import { DESTRUCTIVE_COMMAND_RULE_METADATA } from '@/core/rules/destructive';
 import type { ShellKind } from '@/core/shell/model';
 import { parseCommand } from '@/core/shell/parse';
 import { projectSegmentWords } from '@/core/shell/traversal';
-import { REASON_GIT_METADATA_PROTECTION } from './guards/git-metadata-protection';
+import { REASON_GIT_METADATA_PROTECTION } from './analyzer/reasons';
 import { REASON_POLICY_APPLY_PROTECTION } from './guards/policy-apply-protection';
 import { REASON_POLICY_CONFIG_PROTECTION } from './guards/policy-protection';
 import { StructuralShellSyntaxLimitError } from './guards/semantic-facts';

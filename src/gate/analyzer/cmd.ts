@@ -1,10 +1,9 @@
 import { destructiveCommandMatch } from '@/core/rules/destructive';
 import type { DestructiveCommandRuleMatch } from '@/core/rules/types';
 import type { CommandWord } from '@/core/shell/model';
-import { REASON_GIT_METADATA_PROTECTION } from '@/gate/guards/git-metadata-protection';
 import { analysisWordText } from './command-words';
 import { powerShellTargetForPolicy } from './powershell/remove-item';
-import { dynamicShellSourceMatch } from './reasons';
+import { dynamicShellSourceMatch, REASON_GIT_METADATA_PROTECTION } from './reasons';
 import {
   createRecursiveDeleteTargetContext,
   firstRecursiveDeleteMatch,

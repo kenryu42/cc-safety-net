@@ -9,8 +9,8 @@ import {
   isProtectedGitDeleteTarget,
   isProtectedGitHookNameSelection,
   mayHaveGitMetadataEntryNamed,
-  REASON_GIT_METADATA_PROTECTION,
 } from '@/gate/guards/git-metadata-protection';
+import { REASON_GIT_METADATA_PROTECTION } from '@/gate/analyzer/reasons';
 import { createSemanticFacts } from '@/gate/guards/semantic-facts';
 import { createToolInvocation, type ToolRoute } from '@/gate/invocation';
 import { pairedEnvironments } from '../../core/differential-inputs';
