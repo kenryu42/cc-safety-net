@@ -1937,6 +1937,25 @@ export function behavioralContractCases(paths: {
       options: options({ cwd: paths.cwd }),
       expected: worktreeForceBlock,
     })),
+    ...[
+      'f(){ "$1"; : > "$2"; sh scripts/wipe-home.sh; }; f shift scripts/wipe-home.sh harmless.txt',
+      `f(){ : "$1"; sh scripts/benign.sh; }; ${'f x; '.repeat(33)}sh scripts/wipe-home.sh`,
+    ].map((command) => ({
+      name: `blocks a destructive script run beside a function call with literal arguments: ${command.slice(0, 60)}`,
+      command,
+      options: options({ cwd: paths.cwd }),
+      expected: homeRemovalBlock,
+    })),
+    ...[
+      'commit(){ msg=$1; git commit -m "$msg"; }; commit "revert git reset --hard handling"',
+      'commit(){ local msg=$1; git commit -m "$msg"; }; commit "revert git reset --hard handling"',
+      'log(){ m=$1; echo "$m"; }; log "never rm -rf /"',
+    ].map((command) => ({
+      name: `allows a function call that stores a message naming a dangerous command: ${command}`,
+      command,
+      options: options({ cwd: paths.cwd }),
+      expected: { kind: 'allow' as const },
+    })),
     {
       name: 'allows a shell -c workspace path built from an argument and a suffix at strict safety',
       command: `sh -c 'rm -rf "$1-cache"' _ build`,

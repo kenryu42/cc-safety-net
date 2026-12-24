@@ -81,11 +81,13 @@ export type InternalOptions = AnalyzeInput &
     literalHeredocFiles?: ReadonlyMap<string, string>;
     writtenPaths?: Set<string>;
     downloadedPaths?: Set<string>;
-    scriptReads?: { budget?: Budget };
+    scriptReads?: ScriptReads;
     functionDefinitions?: ReadonlyMap<string, CommandProgram>;
     rootProgram?: CommandProgram;
     skipScriptFileReads?: boolean;
   };
+
+type ScriptReads = { budget?: Budget; withBoundArguments?: ScriptReads };
 
 const REASON_UNQUOTED_HEREDOC =
   'Unquoted heredoc input is not supported safely. Quote the delimiter or ask the user to verify.';
@@ -424,19 +426,28 @@ function analyzeProgram(
         const functionBody = getCalledFunctionBody(node, analyzedState.functionDefinitions);
         const boundBody =
           functionBody && bindCalledFunctionArguments(node, functionBody, options.environment.home);
-        const analyzeBody = (body: CommandProgram, bodyState: AnalysisState) => {
+        const analyzeBody = (
+          body: CommandProgram,
+          bodyState: AnalysisState,
+          bodyOptions: InternalOptions,
+        ) => {
           options.budget.charge('derivedTokens', countCommandProgramWords(body));
           return depth + 1 >= LIMITS.recursionDepth.cap
-            ? recursionLimitAnalysis(node.displayText, options, [bodyState])
-            : analyzeProgram(body, depth + 1, options, originalCwd, [bodyState]);
+            ? recursionLimitAnalysis(node.displayText, bodyOptions, [bodyState])
+            : analyzeProgram(body, depth + 1, bodyOptions, originalCwd, [bodyState]);
         };
         const boundResult =
-          boundBody && analyzeBody(boundBody, cloneAnalysisState(analyzedState)).result;
+          boundBody &&
+          analyzeBody(
+            boundBody,
+            cloneAnalysisState(analyzedState),
+            withSeparateFileTracking(options),
+          ).result;
         if (boundResult) {
           return { result: { ...boundResult, sourceOffset: node.span.start }, states };
         }
         const functionAnalysis = functionBody
-          ? analyzeBody(functionBody, analyzedState)
+          ? analyzeBody(functionBody, analyzedState, options)
           : {
               result: null,
               states: forkForLoopStates(node, analyzedState).flatMap((loopState) =>
@@ -1825,6 +1836,17 @@ function getCalledFunctionBody(
 }
 
 const MOVES_POSITIONAL_PARAMETERS = /\bshift\b|\bset\s+--/;
+
+function withSeparateFileTracking(options: InternalOptions): InternalOptions {
+  const scriptReads = options.scriptReads ?? {};
+  scriptReads.withBoundArguments ??= {};
+  return {
+    ...options,
+    writtenPaths: new Set(options.writtenPaths),
+    downloadedPaths: new Set(options.downloadedPaths),
+    scriptReads: scriptReads.withBoundArguments,
+  };
+}
 
 function bindCalledFunctionArguments(
   view: CommandView,

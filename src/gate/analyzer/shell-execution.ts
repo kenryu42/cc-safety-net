@@ -232,7 +232,9 @@ export function bindFunctionArguments(
     if (position === 0 || !fields.every((field): field is string => field !== null)) continue;
     if (!reference.quoted && fields.some((field) => /[*?[]/.test(field))) return source;
     bound += source.slice(copied, start);
-    bound += expandedFieldsText(fields, reference.parameter, reference.quoted);
+    bound += reference.assigned
+      ? quoteShellWord(fields.join(' '))
+      : expandedFieldsText(fields, reference.parameter, reference.quoted);
     if (bound.length > MAX_POSITIONAL_EXPANSION_CHARACTERS) return source;
     copied = end;
   }
@@ -240,7 +242,13 @@ export function bindFunctionArguments(
   return bound.length > MAX_POSITIONAL_EXPANSION_CHARACTERS ? source : bound;
 }
 
-type BoundReference = { start: number; text: string; parameter: string; quoted: boolean };
+type BoundReference = {
+  start: number;
+  text: string;
+  parameter: string;
+  quoted: boolean;
+  assigned: boolean;
+};
 
 const POSITIONAL_REFERENCE = /^\$(?:\{([0-9]+|[@*])\}|([0-9@*]))/;
 
@@ -275,6 +283,7 @@ function wordPositionalReferences(word: CommandWord): BoundReference[] {
             text: reference[0],
             parameter: reference[1] ?? reference[2] ?? '',
             quoted: state.inDouble,
+            assigned: !state.inDouble && /^[A-Za-z_]\w*\+?=/.test(word.raw),
           },
         ]
       : [];
