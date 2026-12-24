@@ -103,7 +103,14 @@ Find the new run with `gh run list --workflow prepare-release.yml -L 1` (created
 - `prepare-release` failed in `verify`: nothing was tagged. Diagnose and offer a fix PR.
 - `publish` failed: the tag exists. `publish.yml` skips what already exists, so offer `gh workflow run publish.yml --ref "$TAG" -f tag="$TAG"` after the cause is fixed. Never cut a new version to work around it.
 
-Confirm `gh api repos/kenryu42/cc-safety-net/releases/tags/$TAG --jq .draft` is `false` and `npm view cc-safety-net@${TAG#v} gitHead` equals the tag's commit.
+The release created the tag after step 2's fetch, so fetch the tag in this repository and record the printed commit as `<tag-commit>`:
+
+```sh
+git fetch origin --tags
+git rev-parse "$TAG^{commit}"
+```
+
+Confirm `gh api repos/kenryu42/cc-safety-net/releases/tags/$TAG --jq .draft` is `false` and `npm view cc-safety-net@${TAG#v} gitHead` equals `<tag-commit>`.
 
 ## 5. Watch the post-release workflows
 
@@ -149,7 +156,7 @@ gh api repos/kenryu42/cc-safety-net-landing-page/contents/app/_data/github-relea
 
 **Docs**: in `../cc-safety-net-docs`, run `git fetch origin` and read `origin/main` only; do not touch the user's checkout.
 
-- `git show origin/main:SOURCE-SYNC.json` has `sha` equal to `git rev-parse "$TAG^{commit}"`. If the run instead reported "Docs are current", that is right only when the release has no user-visible change.
+- `git show origin/main:SOURCE-SYNC.json` has `sha` equal to the recorded `<tag-commit>`. If the run instead reported "Docs are current", that is right only when the release has no user-visible change.
 - The sync commit's diff documents each user-visible change found above, and says nothing the source does not do.
 
 ## 7. Offer fixes
