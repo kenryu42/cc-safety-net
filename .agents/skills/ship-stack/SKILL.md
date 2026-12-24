@@ -1,6 +1,6 @@
 ---
 name: ship-stack
-description: Ship a large implementation, refactor, or batch of fixes as a stack of small PRs, one layer at a time. Plan the split into a resumable plan file and get the user's approval. Then, as the manager, hand each layer to an implementation subagent (or run one Workflow per layer with "/ship-stack workflow"), submit the layer, and drive it to green with the babysit skill before starting the next layer. Use this whenever the user wants work broken into multiple PRs, asks to ship or deliver something as a stack, wants an audit, findings list, or plan turned into PRs, or asks to resume or continue a stack from a plan file — even if they never say "stack".
+description: Ship a large implementation, refactor, or batch of fixes as a stack of small PRs, one layer at a time. Plan the split into a resumable plan doc and get the user's approval. Then, as the manager, hand each layer to an implementation subagent (or run one Workflow per layer with "/ship-stack workflow"), submit the layer, and drive it to green with the babysit skill before starting the next layer. Use this whenever the user wants work broken into multiple PRs, asks to ship or deliver something as a stack, wants an audit, findings list, or plan turned into PRs, or asks to resume or continue a stack from a plan doc — even if they never say "stack".
 ---
 
 # Ship a stack
@@ -22,7 +22,7 @@ Read the skill arguments before anything else:
 - **Workflow mode** (`/ship-stack workflow`). The layer agent is a **Workflow** that picks whatever
   agents the layer needs.
 
-The mode comes from the current invocation only. Do not record it in the plan file; a resumed
+The mode comes from the current invocation only. Do not record it in the plan doc; a resumed
 session with plain `/ship-stack` runs in agent mode.
 
 Why this split:
@@ -32,7 +32,7 @@ Why this split:
 - **babysit runs in you because it needs a live session.** It paces its re-checks with the `loop`
   skill, and it sometimes has to stop and ask the user. A background agent can do neither reliably.
 - **Most layers take one or two review rounds**, so babysitting fits in your context. For a
-  pathological layer the cost is a compaction, and the plan file makes compaction safe.
+  pathological layer the cost is a compaction, and the plan doc makes compaction safe.
 
 Use other skills for their mechanics instead of re-deriving them:
 
@@ -51,7 +51,8 @@ small, and a reviewer always sees a finished layer.
 
 ## Phase 1: Plan the stack
 
-Skip to Phase 2 if a plan file for this work already exists.
+Skip to Phase 2 if a plan for this work already exists: the user gave its link, or the bottom PR's
+description holds one.
 
 ### Split the work into layers
 
@@ -66,17 +67,21 @@ Skip to Phase 2 if a plan file for this work already exists.
 - **Leave out anything not ready to fix.** Items that need a decision, evidence, or a platform you
   cannot test go in a "Not in the stack" list, with the reason.
 
-### Write the plan file
+### Write the plan doc
 
-The plan file is the durable state of the whole delivery. A stack with bot review takes hours to
-days and will outlive this conversation, so a fresh agent must be able to resume from the file
+The plan doc is the durable state of the whole delivery. A stack with bot review takes hours to
+days and will outlive this conversation, so a fresh agent must be able to resume from the doc
 alone. It is also what each layer agent reads. Use the structure in
 `references/plan-template.md`.
 
-Write it to `plans/<YYYY-MM-DD>-<slug>/PLAN.md` at the repo root: one folder per body of work,
-dated the day planning starts, with any supporting notes for that work beside it. Never leave a
-plan file at the repo root. Confirm git ignores the folder (`git check-ignore -q plans/x`); if it
-does not, ask the user before adding an ignore rule. Do not commit the plan unless asked.
+Keep it in a Claude Doc, made with the Claude Docs tools and titled `<slug> stack plan`. A doc
+outlives the session and its checkout: a cloud session starts from a fresh clone, so a plan kept in
+a file there is gone the next time. It also stays out of the repo. Never write the plan to a file in
+the checkout. If the Claude Docs tools are missing, stop and tell the user.
+
+Give the user the doc's link as soon as it exists, and put the link at the end of the bottom PR's
+description once that PR is open, so a later session can find it. Change the doc with small edits to
+the section that changed; never rewrite the whole doc to add a log line.
 
 Every layer's spec needs:
 
@@ -102,7 +107,8 @@ invocation authorizes them.
 
 Do this at the start of every session, including right after Phase 1.
 
-1. Read the plan file, especially open decisions, layer notes, and the progress log.
+1. Open the plan doc from its link and read it, especially open decisions, layer notes, and the
+   progress log. Without a link, read the bottom PR's description for one, then ask the user.
 2. Reconcile the log with GitHub: read the stack and each logged PR as `references/stack-rest.md`
    describes. GitHub is the truth; fix the log if it disagrees.
 3. Check the working tree. A layer agent interrupted mid-layer can leave uncommitted changes or
@@ -126,7 +132,7 @@ gate below passes.
 For each layer:
 
 1. **Launch the layer agent** from the layer's checked-out branch. Give it:
-   - the plan file path and the layer's section;
+   - the plan doc's link and the name of the layer's section, to read, not to edit;
    - the repo rules file;
    - the lower layers' commits (`git log -p <base>..HEAD`) when the layer builds on them;
    - the constraints and report described in "What a layer agent must do" below.
@@ -140,7 +146,7 @@ For each layer:
 3. **Check the result.** Read the report. Confirm the branch holds the reported commits and that the
    tree is clean. Confirm the report's review is clean for the branch's current
    `git rev-parse HEAD`. Append the report's decisions and surprises to the layer's notes in the
-   plan file.
+   plan doc.
    If the report says the work is unfinished or blocked, or it returns review findings unfixed,
    resolve that, asking the user if needed, before submitting. Do not answer unfixed findings with
    another review round; decide on them, or change the plan.
@@ -197,7 +203,7 @@ For each layer:
   - surprises;
   - anything unfinished, or a question for the user.
 
-  Keep it short; it goes into the plan file.
+  Keep it short; it goes into the plan doc.
 
 For a finding-fix layer agent, give it the PR number, the findings to address (newer than the last
 round you processed), and the owning layer's branch and notes. The same rules apply, except
@@ -205,7 +211,7 @@ the review: babysit's review bots already cover finding fixes.
 
 ## Stop and hand back
 
-Stop, update the plan file, and report to the user when any of these happen:
+Stop, update the plan doc, and report to the user when any of these happen:
 
 - `babysit` stops without converging.
 - A layer agent reports a question that neither the repo's rules nor a defensible default answers.
@@ -213,7 +219,7 @@ Stop, update the plan file, and report to the user when any of these happen:
   command.
 - Every layer is green.
 
-Decide everything else yourself, record the decision and its reason in the plan file, and keep
+Decide everything else yourself, record the decision and its reason in the plan doc, and keep
 going. In particular:
 
 - **Findings left after the review cap** follow the repo's review rules. Without such rules, fix a
@@ -237,4 +243,4 @@ When stopping, report:
 - findings deferred, with reasons;
 - anything waiting on the user.
 
-Keep the plan file's progress log and layer notes in the same state as the report.
+Keep the plan doc's progress log and layer notes in the same state as the report.

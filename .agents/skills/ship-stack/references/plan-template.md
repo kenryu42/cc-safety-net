@@ -1,7 +1,7 @@
-# Plan file template
+# Plan doc template
 
 Use these sections in order. Drop any section that would be empty. Write for a fresh agent that has
-only this file and the repo.
+only this doc and the repo.
 
 ````markdown
 # <Title> Plan
