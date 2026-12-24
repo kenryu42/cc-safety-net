@@ -498,6 +498,16 @@ export function pipelineContractCases(paths: {
       cwd: 'workspace',
       expected: policyBlock,
     },
+    ...[
+      'FILES=(a .cc-safety-net/policy.json); rm "${FILES[@]}"',
+      'FILES=("docs/readme.md" ".cc-safety-net/policy.json") && rm "${FILES[@]}"',
+      'FILES=(\n  docs/readme.md   # don\'t touch\n  .cc-safety-net/policy.json\n)\nrm "${FILES[@]}"',
+    ].map((command) => ({
+      name: `denies deleting the project policy file listed in a Bash array: ${command}`,
+      ...bash(command),
+      cwd: 'workspace' as const,
+      expected: policyBlock,
+    })),
     ...['nohup', 'nice -n 19', '/usr/bin/env'].map((wrapper) => ({
       name: `denies a ${wrapper} python3 heredoc that writes the user policy file`,
       ...bash(

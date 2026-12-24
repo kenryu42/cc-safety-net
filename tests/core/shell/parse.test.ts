@@ -90,6 +90,39 @@ describe('core/shell/parse', () => {
     ).toStrictEqual(program);
   });
 
+  test.each([
+    ['FILES=(docs/readme.md docs/notes.md)', 'FILES=(docs/readme.md docs/notes.md)'],
+    [
+      'FILES=(\n  docs/readme.md # the readme\n  docs/notes.md\n)',
+      'FILES=(docs/readme.md docs/notes.md)',
+    ],
+    ['FILES+=(docs/readme.md docs/notes.md)', 'FILES+=(docs/readme.md docs/notes.md)'],
+    ['FILES=("docs/read me.md" docs/notes.md)', 'FILES=(docs/read me.md docs/notes.md)'],
+  ])('reads a Bash array assignment as one word: %s', (source, text) => {
+    const program = parseCommand(`${source}; echo ok`, 'posix');
+    expect(program.status).toBe('complete');
+    const views = projectCommandViews(program);
+    expect(views.map((view) => view.words.length)).toStrictEqual([1, 2]);
+    expect(views[0]?.words[0]?.text).toBe(text);
+  });
+
+  test('keeps a substitution inside an array item as a nested program', () => {
+    const program = parseCommand('FILES=(a $(git reset --hard) b)', 'posix');
+    expect(program.status).toBe('complete');
+    expect(
+      projectCommandViews(program).map((view) => view.words.map((word) => word.text).join(' ')),
+    ).toContain('git reset --hard');
+  });
+
+  test('an unclosed array assignment is partial', () => {
+    expect(parseCommand('FILES=(docs/readme.md docs/notes.md', 'posix').status).toBe('partial');
+  });
+
+  test('deeply nested array assignments return a program instead of overflowing', () => {
+    const source = 'A=('.repeat(Math.floor(DEFAULT_COMMAND_PARSER_LIMITS.maxInputLength / 3));
+    expect(STATUSES).toContain(parseCommand(source, 'posix').status);
+  });
+
   test('joins quoted and unquoted spans into one word, and pins each word to its span', () => {
     const rows: readonly {
       readonly source: string;

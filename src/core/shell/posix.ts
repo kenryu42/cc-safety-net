@@ -515,6 +515,20 @@ function readWord(
   const issues: CommandIssue[] = [];
   let limited = false;
 
+  ARRAY_ASSIGNMENT_OPENING.lastIndex = start;
+  const arrayOpening = ARRAY_ASSIGNMENT_OPENING.exec(source)?.[0];
+  if (arrayOpening && start + arrayOpening.length <= end && depth < limits.maxDepth) {
+    return readArrayAssignment(
+      source,
+      start,
+      start + arrayOpening.length,
+      end,
+      limits,
+      parseState,
+      depth + 1,
+    );
+  }
+
   while (i < end) {
     const char = source[i];
     const processSubstitution = (char === '<' || char === '>') && source[i + 1] === '(';
@@ -633,6 +647,73 @@ function readWord(
       provenance,
       quoted,
       provenance === 'literal' ? undefined : derivePosixWordParts(source, start, i),
+    ),
+    nested,
+    issues,
+    next: i,
+    limited,
+  };
+}
+
+const ARRAY_ASSIGNMENT_OPENING = /[A-Za-z_][A-Za-z0-9_]*\+?=\(/y;
+
+function readArrayAssignment(
+  source: string,
+  start: number,
+  elementsStart: number,
+  end: number,
+  limits: CommandParserLimits,
+  parseState: ParseState,
+  depth: number,
+): WordResult {
+  const elements: CommandWord[] = [];
+  const nested: CommandProgram[] = [];
+  const issues: CommandIssue[] = [];
+  let limited = false;
+  let closed = false;
+  let i = elementsStart;
+  while (i < end && !limited && !closed) {
+    const char = source[i] ?? '';
+    if (char === ')') {
+      closed = true;
+      i++;
+      continue;
+    }
+    if (isShellWhitespace(char)) {
+      i++;
+      continue;
+    }
+    if (char === '#') {
+      while (i < end && source[i] !== '\n' && source[i] !== '\r') i++;
+      continue;
+    }
+    const element = readWord(source, i, end, limits, parseState, depth);
+    if (element.next === i) break;
+    elements.push(element.word);
+    nested.push(...element.nested);
+    issues.push(...element.issues);
+    limited = element.limited;
+    i = element.next;
+  }
+  if (!closed && !limited) {
+    issues.push({ code: 'unclosed-array-assignment', message: 'array assignment is not closed' });
+  }
+  const collector = createCommandWordParts(source);
+  collector.push(start, elementsStart, 'literal');
+  collector.parts.push(...elements.flatMap((element) => element.parts));
+  if (closed) collector.push(i - 1, i, 'literal');
+  return {
+    word: createParsedCommandWord(
+      source,
+      start,
+      i,
+      `${source.slice(start, elementsStart)}${elements.map((element) => element.text).join(' ')}${closed ? ')' : ''}`,
+      elements.reduce<WordProvenance>(
+        (provenance, element) => mergeProvenance(provenance, element.provenance),
+        'literal',
+      ),
+      false,
+      collector.parts,
     ),
     nested,
     issues,
