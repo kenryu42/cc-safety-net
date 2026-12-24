@@ -25,7 +25,7 @@ Merge one PR chain into `main`, release it, and verify everything the release tr
 gh api --paginate "repos/kenryu42/cc-safety-net/pulls?state=open&per_page=100" --jq '.[] | select(.user.login == "kenryu42") | {number, title, head: .head.ref, base: .base.ref, draft, url: .html_url}'
 ```
 
-Chain PRs by `base` → another PR's `head`. A chain starts at a PR based on `main`; its top is the PR no other open PR is based on. Ignore drafts when building chains.
+Chain PRs by `base` → another PR's `head`. A chain starts at a PR based on `main`; its top is the PR no other open PR is based on. Keep drafts in the chain; the check below stops on them.
 
 - One chain (a stack or a single PR): its top is the target.
 - Several chains: ask the user with `AskUserQuestion`, one option per chain, naming its PR numbers and titles.
@@ -38,7 +38,7 @@ For every PR in the chain, read `gh api repos/kenryu42/cc-safety-net/pulls/<n> -
 Main uses merge commits.
 
 - Stack (two or more PRs): the merge request in `.agents/skills/ship-stack/references/stack-rest.md`, on the top PR, with `merge_method` `merge`. Wait until its status is `merged`.
-- Single PR: `gh api -X PUT repos/kenryu42/cc-safety-net/pulls/<n>/merge -f merge_method=merge`
+- Single PR: `gh api -X PUT repos/kenryu42/cc-safety-net/pulls/<n>/merge -f merge_method=merge -f sha=<sha>`, with the head `<sha>` whose checks you read, so a head pushed since then is refused
 
 The repository deletes merged branches itself.
 

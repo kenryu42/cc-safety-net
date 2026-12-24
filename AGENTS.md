@@ -164,7 +164,7 @@ rules governs all code: machinery exists to stop a demonstrated failure, not an 
 
 - Never post anything to GitHub (comments, issues, reviews, reactions, closing or editing someone
   else's issue or PR) unless the maintainer explicitly approves that post. The `babysit` skill's
-  replies to review bots are the only exception.
+  comments to review bots, replies and review requests alike, are the only exception.
 - Keep replies to issues and PRs short and casual: open with the cause in a sentence or two, give
   the fix or command, and end there. Do not promise follow-up work nobody asked for.
 

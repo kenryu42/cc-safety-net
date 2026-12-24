@@ -2,7 +2,8 @@
 
 A stack is a chain of branches, each based on the one below, with one PR per branch and a GitHub
 stack object linking the PRs. Everything here uses `git` and `gh api repos/OWNER/REPO/...`, where
-`OWNER/REPO` is the last two path segments of `git remote get-url origin`.
+`OWNER/REPO` is the last two path segments of `git remote get-url origin`, without a trailing
+`.git`.
 
 Never use the `gh stack` extension, `gh pr`, or `gh api graphql`. Claude Code cloud sessions refuse
 GraphQL and cannot install the extension, and one procedure everywhere keeps local and cloud
@@ -78,8 +79,11 @@ Commit the fix on the layer that owns it, then replay everything above it from t
 git switch <owning-branch>            # commit the fix here
 git switch <top-branch>
 git rebase --update-refs <owning-branch>
-git push --force-with-lease origin <owning-branch> <each-branch-above> <top-branch>
+git push --atomic --force-with-lease origin <owning-branch> <each-branch-above> <top-branch>
 ```
+
+`--update-refs` skips a branch that is checked out in another worktree, which would leave that layer
+on the old commits. Check `git worktree list` before the rebase and release any such branch.
 
 The PRs keep their bases and the stack keeps its layers after the force-push.
 
@@ -89,7 +93,7 @@ To move the whole stack onto a newer trunk, or past a merged bottom layer:
 git fetch origin <trunk>
 git switch <top-branch>
 git rebase --update-refs origin/<trunk>
-git push --force-with-lease origin <every-open-layer>
+git push --atomic --force-with-lease origin <every-open-layer>
 ```
 
 When a rebase stops on a conflict, resolve it the way the repo's instructions say for generated

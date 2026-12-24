@@ -13,7 +13,7 @@ description: Watch an open PR on this repo — fix failing CI, wait out the revi
 
 ## GitHub access
 
-Use the REST API only: `gh api repos/OWNER/REPO/...`, where `OWNER/REPO` is the last two path segments of `git remote get-url origin`. Claude Code cloud sessions reject GraphQL, so never use `gh pr`, `gh issue`, `gh repo view`, `gh stack`, or `gh api graphql`.
+Use the REST API only: `gh api repos/OWNER/REPO/...`, where `OWNER/REPO` is the last two path segments of `git remote get-url origin`, without a trailing `.git`. Claude Code cloud sessions reject GraphQL, so never use `gh pr`, `gh issue`, `gh repo view`, `gh stack`, or `gh api graphql`.
 
 - Comment on the PR: `gh api repos/OWNER/REPO/issues/<number>/comments -f body='…'`
 - Reply to an inline review thread: `gh api repos/OWNER/REPO/pulls/<number>/comments/<comment-id>/replies -f body='…'`
@@ -32,7 +32,7 @@ If `gh api "repos/OWNER/REPO/stacks?pull_request=<number>"` returns a stack, the
 
 - Open missing PRs as it describes, never as drafts (drafts are skipped by coderabbit and pullfrog), each with a conventional title, and add them to the stack.
 - Watch every open PR in the stack each round, not just the current branch's.
-- Fix a finding on the layer that owns it: switch to that branch, commit, then restack the layers above from the top branch with `git rebase --update-refs <owning-branch>` and push them all with `--force-with-lease`. Never commit a lower layer's fix on a higher branch.
+- Fix a finding on the layer that owns it: switch to that branch, commit, then restack the layers above from the top branch with `git rebase --update-refs <owning-branch>` and push them all with `--atomic --force-with-lease`. Never commit a lower layer's fix on a higher branch.
 - A restack force-pushes every layer above the fix, which restarts CI and coderabbit/pullfrog on each of them; comment `@greptile-apps review` on each one.
 
 ## Wait for CI and the bots
@@ -75,7 +75,7 @@ gh api --paginate repos/OWNER/REPO/pulls/<number>/comments    # inline diff comm
 
 ## Triage, in priority order
 
-1. **Merge conflicts** (the script reports `merge DIRTY`): rebase onto the PR's base branch, resolve, and `git push --force-with-lease`; force-push only the PR's own branch. In a stack, rebase the whole stack from its top branch with `git rebase --update-refs origin/<trunk>` instead (never rebase one layer onto the base by itself), resolve generated files the way the repo's instructions say, then push every layer with `--force-with-lease`.
+1. **Merge conflicts** (the script reports `merge DIRTY`): rebase onto the PR's base branch, resolve, and `git push --force-with-lease`; force-push only the PR's own branch. In a stack, rebase the whole stack from its top branch with `git rebase --update-refs origin/<trunk>` instead (never rebase one layer onto the base by itself), resolve generated files the way the repo's instructions say, then push every layer with `--atomic --force-with-lease`.
 2. **Failing checks**: reproduce locally before pushing anything. Read the failed step with `gh run view <run-id> --log-failed`. When the repo's instructions (AGENTS.md, CLAUDE.md, CONTRIBUTING.md) map CI steps to local commands, use that mapping and its rules for the failure; otherwise run the command the step runs in the workflow file. A step that needs a platform you are not on has no local repro: reason from its log about platform-specific paths and behavior.
 3. **Bot findings**: act only on feedback that holds up against the repo's review rules (`REVIEW.md`, AGENTS.md or CLAUDE.md, where present) — smallest fix per finding, a finding is never a mandate to build a framework. coderabbit is nitpick-heavy; filter it hardest. When a finding hinges on a judgement call or is unclear, don't guess — reply on the thread with what you would have done and defer it. Bot findings count toward the remediation limit in When to stop, the same as autoreview findings. When the review rules classify a finding as accepted or out of scope, answer it on the thread with that classification instead of fixing it.
 
