@@ -1,6 +1,7 @@
 # --- Project Specific ---
 .cursor
 .claude/*
+!.claude/settings.json
 !.claude/skills
 .claude/skills/*
 !.claude/skills/babysit
