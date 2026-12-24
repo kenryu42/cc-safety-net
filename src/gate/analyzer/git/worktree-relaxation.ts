@@ -23,6 +23,7 @@ export interface GitAnalyzeOptions {
   originalCwd?: string;
   envAssignments?: ReadonlyMap<string, string>;
   shellAssignments?: ReadonlyMap<string, string>;
+  functionCallOptions?: readonly string[];
   worktreeMode?: boolean;
   dynamicArguments?: boolean;
   policy?: DestructiveCommandRulePolicy;

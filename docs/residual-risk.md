@@ -197,6 +197,11 @@ braces"); `docs/rm-temp-target-security-findings.md` section 2.
 Aliases, shell functions, `PATH` or `IFS` mutation, sourced files, and disabled built-ins crafted
 to change what command text means at execution time. Tracking is limited to simple assignment-only
 variables (a binding made inside a `then`/`do`/`case` body is forgotten when that body closes),
+the literal options of a function call (a git command in the called body that holds an unexpanded
+variable after its subcommand and before `--` is also judged with the call's literal arguments
+starting with `-` added after the subcommand; arguments are never placed at `$1`, `$2` or `$@`, so
+a target passed to a function stays unresolved, an option meant for another command in the body can
+block the call, and options are not followed through a second function),
 literal `for` lists of at most eight words, explicit `cd` whose operand is literal or expands from
 those variables (a `cd` into a directory that exists at analysis time, or that an earlier `mkdir`
 in the same command created, with no redirection other than a plain `<`, `>`, `>>` or `>|` to
