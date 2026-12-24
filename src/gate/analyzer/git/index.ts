@@ -42,16 +42,17 @@ function withFunctionCallOptions(
   words: readonly CommandWord[],
   callOptions: readonly string[] = [],
 ): readonly CommandWord[] | null {
+  if (callOptions.length === 0) return null;
   const tokens = words.map(analysisWordText);
   const { subcommand, rest } = extractGitSubcommandAndRest(tokens);
   const afterSubcommand = tokens.length - rest.length;
-  const hasUnresolvedArgument = words.some(
-    (word, index) =>
-      index >= afterSubcommand &&
-      index < afterSubcommand + splitAtDoubleDash(rest).before.length &&
-      (word.provenance === 'variable' || (word.provenance === 'unknown' && word.raw.includes('$'))),
-  );
-  return subcommand && callOptions.length > 0 && hasUnresolvedArgument
+  const hasUnresolvedArgument = words
+    .slice(afterSubcommand, afterSubcommand + splitAtDoubleDash(rest).before.length)
+    .some(
+      (word) =>
+        word.provenance === 'variable' || (word.provenance === 'unknown' && word.raw.includes('$')),
+    );
+  return subcommand && hasUnresolvedArgument
     ? [
         ...words.slice(0, afterSubcommand),
         ...textCommandWords(callOptions),
@@ -65,11 +66,10 @@ function evaluateGit(
   options: GitAnalyzeOptions,
   onRelaxation?: (relaxation: GitRelaxation) => void,
 ): DestructiveCommandRuleMatch | null {
+  const written = evaluateGitWords(words, options, onRelaxation);
+  if (written) return written;
   const withCallOptions = withFunctionCallOptions(words, options.functionCallOptions);
-  return (
-    evaluateGitWords(words, options, onRelaxation) ??
-    (withCallOptions ? evaluateGitWords(withCallOptions, options) : null)
-  );
+  return withCallOptions ? evaluateGitWords(withCallOptions, options, onRelaxation) : null;
 }
 
 function evaluateGitWords(
