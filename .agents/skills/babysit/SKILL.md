@@ -51,11 +51,11 @@ settled
 
 Exit 0 means `settled`, 2 means still waiting (the last line names on what), 1 means `gh` failed. Where background commands aren't available (Codex heartbeats, `loop` ticks), run it with `--once` on each tick instead.
 
-It waits only on bots that reported on one of the repo's last 10 PRs; the rest show `not installed`. Readiness is judged per bot on the head commit:
+It waits only on bots that reported on one of the repo's last 10 PRs; the rest show `not installed`. Readiness is judged per bot on the head commit; a completed check run is `done (…)` only when it concluded `success`, `neutral` or `skipped` (CodeRabbit skips a head it already reviewed), and `error (…)` otherwise:
 
 | Bot | Done signal on the head | Findings surface |
 | --- | --- | --- |
-| `coderabbitai` | `CodeRabbit` commit status leaves pending. `Review completed` → `done`; any other description → `paused (…)`, meaning it did not review this head — comment `@coderabbitai review` once if the head needs one | Inline diff comments in a COMMENTED review; nothing new when clean |
+| `coderabbitai` | `CodeRabbit` check completes. If it reports as a commit status instead: `Review completed` → `done`; any other description → `paused (…)`, meaning it did not review this head — comment `@coderabbitai review` once if the head needs one | Inline diff comments in a COMMENTED review; nothing new when clean |
 | `greptile-apps` | `Greptile Review` check completes. Until triggered it shows `not triggered`. A clean re-review posts nothing new beyond the check and a 👍 on the trigger comment | "Greptile Summary" issue comment |
 | `pullfrog` | `pullfrog` check completes. After a rebase or force-push it often completes without posting a review | Review **body** text (no inline comments) |
 

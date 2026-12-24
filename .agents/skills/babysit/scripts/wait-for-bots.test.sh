@@ -118,6 +118,17 @@ settled" "" 42 --once
 teardown
 
 setup
+snapshot 1 "$(contexts "$(ci_pass)" "$(run CodeRabbit COMPLETED SKIPPED)" "$(run 'Greptile Review' COMPLETED NEUTRAL)" "$(run pullfrog COMPLETED CANCELLED)")"
+expect "a cancelled bot check run is settled but not reported as done" 0 "PR #42 head abcdef12 (OPEN, merge CLEAN)
+ci: passing
+coderabbit: done (skipped)
+greptile: done (neutral)
+pullfrog: error (cancelled)
+fix commits since first bot review: 0
+settled" "" 42 --once
+teardown
+
+setup
 snapshot 1 "$(contexts "$(ci_pass)" "$(cr SUCCESS 'Review completed')")" '["CodeRabbit"]'
 expect "bots absent from the repo's recent PRs are not waited on" 0 "PR #42 head abcdef12 (OPEN, merge CLEAN)
 ci: passing
