@@ -3127,6 +3127,74 @@ export function behavioralContractCases(paths: {
         reasonIncludes: 'removes untracked files permanently',
       },
     })),
+    ...atStandardAndStrict(
+      [
+        'FILES=(docs/readme.md docs/notes.md); echo ok',
+        'FILES=(\n  docs/readme.md\n  docs/notes.md\n)\npre-commit run --files "${FILES[@]}"',
+        'FILES=(\n  docs/readme.md # the readme\n  docs/notes.md\n); pre-commit run --files "${FILES[@]}"',
+        'FILES+=(docs/readme.md docs/notes.md)',
+      ].map((command) => [
+        `does not run the items of a Bash array assignment: ${command}`,
+        command,
+        { kind: 'allow' },
+      ]),
+      { cwd: paths.cwd },
+    ),
+    ...atStandardAndStrict(
+      ['A+=(a b) {rm,printf} -rf ~', 'time A=(a b) {rm,printf} -rf ~'].map((command) => [
+        `fails closed on a brace word after a Bash array assignment: ${command}`,
+        command,
+        unparseableBlock,
+      ]),
+      { cwd: paths.cwd },
+    ),
+    ...[
+      'FILES=($(git diff --name-only) docs/notes.md)',
+      'PATTERNS=("rm -rf" "git reset --hard"); for p in "${PATTERNS[@]}"; do grep -rn "$p" docs; done',
+      'MSGS=("run git reset --hard to undo" "ok"); printf \'%s\\n\' "${MSGS[@]}"',
+      'FILES+=(docs/readme.md "git reset --hard"); echo ok',
+    ].map((command) => ({
+      name: `allows a Bash array assignment used as data: ${command}`,
+      command,
+      options: options({ cwd: paths.cwd }),
+      expected: { kind: 'allow' as const },
+    })),
+    ...[
+      'A=(a b); git reset --hard',
+      'A=(a b) git reset --hard',
+      'A=($(git reset --hard))',
+      'A=(a; git reset --hard',
+    ].map((command) => ({
+      name: `still judges a command around or inside a Bash array assignment: ${command}`,
+      command,
+      options: options({ cwd: paths.cwd }),
+      expected: {
+        kind: 'block' as const,
+        ruleId: 'git.reset-hard',
+        intent: 'use_alternative' as const,
+        reasonIncludes: 'destroys all uncommitted changes',
+      },
+    })),
+    ...(
+      [
+        ['scans a Bash array that is run as a command', 'cmd=(git reset --hard); "${cmd[@]}"'],
+        ['scans the text after an unclosed Bash array', 'A=(a b\ngit reset --hard'],
+        [
+          'scans an unclosed Bash array that ends in an escaped paren',
+          'A=(a b\ngit reset --hard\\)',
+        ],
+      ] as const
+    ).map(([name, command]) => ({
+      name,
+      command,
+      options: options({ cwd: paths.cwd }),
+      expected: {
+        kind: 'block' as const,
+        ruleId: 'raw-text.dangerous-command',
+        intent: 'stop_and_explain' as const,
+        reasonIncludes: 'Unparseable command text contains a destructive pattern',
+      },
+    })),
     ...["ruby -e 'puts `scripts/wipe-home.sh`'", "perl -e 'print `./scripts/wipe-home.sh`'"].map(
       (command) => ({
         name: `still follows a script that Ruby or Perl backticks run: ${command}`,

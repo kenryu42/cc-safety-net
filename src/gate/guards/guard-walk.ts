@@ -629,9 +629,12 @@ function readWord(word: CommandWord, view: CommandView, context: ReadContext): G
     glob = false;
   };
 
+  let previousEnd = word.span.start;
   for (const part of hereString
     ? expandableHereStringBodyParts(word, hereString.bodyStart)
     : (member?.rest ?? word.parts)) {
+    if (!context.powershell && part.span.start > previousEnd) flush();
+    previousEnd = part.span.end;
     if (part.provenance !== 'command-substitution' && part.provenance !== 'arithmetic') {
       for (const run of scanWordText(part.raw, state, context.flags, context.powershell)) {
         if (typeof run === 'string') {

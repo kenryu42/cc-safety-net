@@ -32,8 +32,8 @@ describe('core/shell/parse', () => {
     expect(program.issues.map((issue) => issue.code)).toContain('unsupported-blank');
   });
 
-  test.each(['echo; f() { :; }', 'echo > output'])(
-    'counts function names and redirect targets toward the word limit: %s',
+  test.each(['echo; f() { :; }', 'echo > output', 'A=(a b c d)'])(
+    'counts function names, redirect targets and array items toward the word limit: %s',
     (source) => {
       const program = parseCommand(source, 'posix', {
         ...DEFAULT_COMMAND_PARSER_LIMITS,
@@ -88,6 +88,70 @@ describe('core/shell/parse', () => {
     expect(
       parseCommand('echo "\u{1F600}" && git reset --hard\nrm -rf /tmp/x', 'posix'),
     ).toStrictEqual(program);
+  });
+
+  test.each([
+    ['FILES=(docs/readme.md docs/notes.md)', 'FILES=(docs/readme.md docs/notes.md)'],
+    [
+      'FILES=(\n  docs/readme.md # the readme\n  docs/notes.md\n)',
+      'FILES=(docs/readme.md docs/notes.md)',
+    ],
+    ['FILES+=(docs/readme.md docs/notes.md)', 'FILES+=(docs/readme.md docs/notes.md)'],
+    ['FILES=("docs/read me.md" docs/notes.md)', 'FILES=(docs/read me.md docs/notes.md)'],
+  ])('reads a Bash array assignment as one word: %s', (source, text) => {
+    const program = parseCommand(`${source}; echo ok`, 'posix');
+    expect(program.status).toBe('complete');
+    const views = projectCommandViews(program);
+    expect(views.map((view) => view.words.length)).toStrictEqual([1, 2]);
+    expect(views[0]?.words[0]?.text).toBe(text);
+  });
+
+  test('keeps a substitution inside an array item as a nested program', () => {
+    const program = parseCommand('FILES=(a $(git reset --hard) b)', 'posix');
+    expect(program.status).toBe('complete');
+    expect(
+      projectCommandViews(program).map((view) => view.words.map((word) => word.text).join(' ')),
+    ).toContain('git reset --hard');
+  });
+
+  test('an unclosed array assignment is partial', () => {
+    expect(parseCommand('FILES=(docs/readme.md docs/notes.md', 'posix').status).toBe('partial');
+  });
+
+  test.each([
+    'A+=(a b) {rm,printf} -rf ~',
+    'B=1 A+=(a b) {rm,printf} -rf ~',
+    'time A=(a b) {rm,printf} -rf ~',
+    'coproc A+=(a b) {rm,printf} -rf ~',
+    'A=(a b) B={x,y} {rm,printf} -rf ~',
+  ])('rejects a brace word after an array assignment: %s', (source) => {
+    const program = parseCommand(source, 'posix');
+    expect(program.status).toBe('invalid');
+    expect(program.issues.map((issue) => issue.code)).toContain(
+      'unsupported-brace-after-array-assignment',
+    );
+  });
+
+  test.each([
+    'A+=(a b)',
+    'A=(a b) env',
+    'local A=() dir="${1}"',
+    'FILES+=("${f}") && echo {1..3}',
+    'declare -a FILES=() PATTERNS=("*.{ts,tsx}")',
+    'local FILES=() json="{}"',
+  ])('reads an array assignment with no brace word after it, assignments aside: %s', (source) => {
+    expect(parseCommand(source, 'posix').status).toBe('complete');
+  });
+
+  test('rejects a Unicode space inside an array, which the shell keeps in the item', () => {
+    const program = parseCommand('FILES=(docs/a\u00a0b.md)', 'posix');
+    expect(program.status).toBe('invalid');
+    expect(program.issues.map((issue) => issue.code)).toContain('unsupported-blank');
+  });
+
+  test('deeply nested array assignments return a program instead of overflowing', () => {
+    const source = 'A=('.repeat(Math.floor(DEFAULT_COMMAND_PARSER_LIMITS.maxInputLength / 3));
+    expect(STATUSES).toContain(parseCommand(source, 'posix').status);
   });
 
   test('joins quoted and unquoted spans into one word, and pins each word to its span', () => {
