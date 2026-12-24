@@ -201,9 +201,10 @@ literal arguments of a function call (bound at each `$N`, `${N}`, `$@` or `$*` w
 parser reads in the body's commands, redirection targets and substitutions, never inside a nested
 function definition or heredoc; an argument that can become zero or several fields, such as an
 unquoted unresolved variable, a glob, a brace expansion or `"$@"`, leaves its own and later
-positions and `$@`/`$*` unbound; nothing is bound when the body names `shift`, `set` or `IFS`,
-holds a backtick substitution with a backslash, or an unquoted value would glob; `$0` and a `~user`
-argument stay unbound),
+positions and `$@`/`$*` unbound; nothing is bound when the body names `shift`, `set` or `IFS`, or
+an unquoted value would glob; `$0`, a `~user` argument, a quoted `$@` without arguments, and
+references inside a backtick substitution that escapes a quote, `$`, backslash or backtick stay
+unbound),
 literal `for` lists of at most eight words, explicit `cd` whose operand is literal or expands from
 those variables (a `cd` into a directory that exists at analysis time, or that an earlier `mkdir`
 in the same command created, with no redirection other than a plain `<`, `>`, `>>` or `>|` to

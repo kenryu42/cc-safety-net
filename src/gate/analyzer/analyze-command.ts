@@ -1841,7 +1841,10 @@ function bindCalledFunctionArguments(
   home: string,
   assignments: ReadonlyMap<string, string>,
 ): CommandProgram | undefined {
-  if (body.dialect !== 'posix' || MOVES_POSITIONAL_PARAMETERS.test(body.source)) return undefined;
+  const unquotedSource = body.source.replace(/["'\\]/g, '');
+  if (body.dialect !== 'posix' || MOVES_POSITIONAL_PARAMETERS.test(unquotedSource)) {
+    return undefined;
+  }
   const name = getCalledCommandName(view);
   const bound = bindFunctionArguments(
     view.words.slice(view.words.findIndex((word) => word.text === name) + 1),

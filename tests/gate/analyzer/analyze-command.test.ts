@@ -147,6 +147,17 @@ describe('analyzeCommand', () => {
       );
     expect(fastest(256) / fastest(32)).toBeLessThan(24);
   });
+  test('a function body with eight times the argument references costs under 24 times the time', () => {
+    const fastest = (references: number) =>
+      Math.min(
+        ...[0, 1].map(() => {
+          const started = performance.now();
+          decision(`f(){ echo "${'$1'.repeat(references)}"; }; f a`, standard);
+          return performance.now() - started;
+        }),
+      );
+    expect(fastest(40_000) / fastest(5000)).toBeLessThan(24);
+  });
   test('parallel command lists are analyzed one command at a time', () => {
     expect(decision(`parallel ::: ${Array(1025).fill('true').join(' ')}`, standard)).toBeNull();
     expect(decision('parallel ::: true true', standard)).toBeNull();

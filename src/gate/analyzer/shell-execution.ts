@@ -8,8 +8,8 @@ import type {
 } from '@/core/shell/model';
 import { DEFAULT_COMMAND_PARSER_LIMITS, parseCommand } from '@/core/shell/parse';
 import {
+  advanceQuoteScanState,
   getBasename,
-  hasUnclosedQuotes,
   normalizeCommandToken,
   parseShellArgv,
 } from '@/core/shell/tokens';
@@ -162,7 +162,7 @@ export function bindFunctionArguments(
   assignments: ReadonlyMap<string, string>,
 ): string {
   const firstUnknownFieldCount = words.findIndex(
-    (word) => !expandsToOneField(word) && expandKnownVariableWord(word, assignments) === null,
+    (word) => !expandsToOneField(word) && !expandKnownVariableWord(word, assignments),
   );
   const countedWords =
     firstUnknownFieldCount === -1 ? words : words.slice(0, firstUnknownFieldCount);
@@ -182,33 +182,36 @@ export function bindFunctionArguments(
 }
 
 function expandsToOneField(word: CommandWord): boolean {
+  const quoted = partsInsideQuotes(word);
   const unquotedRaw = word.raw.replace(/'[^']*'|"(?:[^"\\]|\\.)*"|\\./g, '');
   return (
     !/\{[^{}]*(?:,|\.\.)[^{}]*\}/.test(unquotedRaw) &&
     word.parts.every(
       (part, index) =>
         part.provenance === 'literal' ||
-        (part.provenance !== 'glob' && !part.raw.includes('@') && isDoubleQuotedPart(word, index)),
+        (part.provenance !== 'glob' && !part.raw.includes('@') && quoted[index]),
     )
   );
 }
 
-function isDoubleQuotedPart(word: CommandWord, index: number): boolean {
-  return hasUnclosedQuotes(
-    word.parts
-      .slice(0, index)
-      .filter((part) => part.provenance === 'literal')
-      .map((part) => part.raw)
-      .join(''),
-  );
+function partsInsideQuotes(word: CommandWord): boolean[] {
+  const state = { inSingle: false, inDouble: false, escaped: false };
+  return word.parts.map((part) => {
+    const insideQuotes = state.inSingle || state.inDouble;
+    if (part.provenance === 'literal') {
+      for (const char of part.raw) advanceQuoteScanState(char, state);
+    }
+    return insideQuotes;
+  });
 }
 
 type BoundReference = { start: number; text: string; parameter: string; quoted: boolean };
 
-const POSITIONAL_REFERENCE_PART = /^(\$(?:\{([0-9]+|[@*])\}|([0-9@*])))[A-Za-z0-9_]*$/;
+const POSITIONAL_REFERENCE = /^\$(?:\{([0-9]+|[@*])\}|([0-9@*]))/;
+const BACKTICK_ONLY_ESCAPE = /^`[^]*\\["$\\`]/;
 
-function collectPositionalReferences(program: CommandProgram): BoundReference[] | undefined {
-  const nodeReferences = program.nodes.map((node) => {
+function collectPositionalReferences(program: CommandProgram): BoundReference[] {
+  return program.nodes.flatMap((node) => {
     if (node.kind === 'group') return collectPositionalReferences(node.body);
     if (node.kind !== 'command') return [];
     const words = [
@@ -217,41 +220,32 @@ function collectPositionalReferences(program: CommandProgram): BoundReference[] 
         redirection.target ? [redirection.target] : [],
       ),
     ];
-    const unescapesBackticks = words.some((word) =>
+    const nestedQuotesAreUnclear = words.some((word) =>
       word.parts.some(
-        (part) =>
-          part.provenance === 'command-substitution' &&
-          part.raw.startsWith('`') &&
-          part.raw.includes('\\'),
+        (part) => part.provenance === 'command-substitution' && BACKTICK_ONLY_ESCAPE.test(part.raw),
       ),
     );
-    const nested = node.nested.map(collectPositionalReferences);
-    if (unescapesBackticks || !nested.every((references) => references !== undefined)) {
-      return undefined;
-    }
     return [
-      ...words.flatMap((word) =>
-        word.parts.flatMap((part, index) => {
+      ...words.flatMap((word) => {
+        const quoted = partsInsideQuotes(word);
+        return word.parts.flatMap((part, index) => {
           const reference =
-            part.provenance === 'variable' ? POSITIONAL_REFERENCE_PART.exec(part.raw) : null;
+            part.provenance === 'variable' ? POSITIONAL_REFERENCE.exec(part.raw) : null;
           return reference
             ? [
                 {
                   start: part.span.start,
-                  text: reference[1] ?? '',
-                  parameter: reference[2] ?? reference[3] ?? '',
-                  quoted: isDoubleQuotedPart(word, index),
+                  text: reference[0],
+                  parameter: reference[1] ?? reference[2] ?? '',
+                  quoted: quoted[index] ?? false,
                 },
               ]
             : [];
-        }),
-      ),
-      ...nested.flat(),
+        });
+      }),
+      ...(nestedQuotesAreUnclear ? [] : node.nested.flatMap(collectPositionalReferences)),
     ];
   });
-  return nodeReferences.every((references) => references !== undefined)
-    ? nodeReferences.flat()
-    : undefined;
 }
 
 function bindPositionalParameters(
@@ -260,53 +254,49 @@ function bindPositionalParameters(
   program: CommandProgram,
 ): string {
   const source = program.source;
-  const references = /\bIFS\b/.test(source) ? undefined : collectPositionalReferences(program);
-  if (!references) return source;
-  const replacements = references
-    .toSorted((left, right) => left.start - right.start)
-    .map((reference) => {
-      const start = reference.start - program.span.start;
-      const end = start + reference.text.length;
-      if (source.slice(start, end) !== reference.text) return undefined;
-      const position = Number(reference.parameter);
-      const fields =
-        reference.parameter === '@' || reference.parameter === '*'
-          ? countIsKnown
-            ? values.slice(1)
-            : [null]
-          : position < values.length || !countIsKnown
-            ? [values[position] ?? null]
-            : [];
-      if (!fields.every((field): field is string => field !== null)) {
-        return { start, end, text: reference.text };
-      }
-      if (!reference.quoted && fields.some((field) => /[*?[]/.test(field))) return undefined;
-      return {
-        start,
-        end,
-        text: reference.quoted
-          ? fields
-              .map((field) => field.replace(/["$`\\]/g, '\\$&'))
-              .join(reference.parameter === '@' ? '" "' : ' ')
-          : fields
-              .map((field) =>
-                field
-                  .split(/[ \t\n]+/)
-                  .map((part) => (part ? quoteShellWord(part) : ''))
-                  .join(' '),
-              )
+  if (/\bIFS\b/.test(source)) return source;
+  const references = collectPositionalReferences(program).toSorted(
+    (left, right) => left.start - right.start,
+  );
+  let bound = '';
+  let copied = 0;
+  for (const reference of references) {
+    const start = reference.start - program.span.start;
+    const end = start + reference.text.length;
+    if (source.slice(start, end) !== reference.text) return source;
+    const fields = positionalFields(reference.parameter, values, countIsKnown);
+    const quotedListIsEmpty =
+      reference.quoted && reference.parameter === '@' && fields.length === 0;
+    if (quotedListIsEmpty || !fields.every((field): field is string => field !== null)) continue;
+    if (!reference.quoted && fields.some((field) => /[*?[]/.test(field))) return source;
+    bound += source.slice(copied, start);
+    bound += reference.quoted
+      ? fields
+          .map((field) => field.replace(/["$`\\]/g, '\\$&'))
+          .join(reference.parameter === '@' ? '" "' : ' ')
+      : fields
+          .map((field) =>
+            field
+              .split(/[ \t\n]+/)
+              .map((part) => (part ? quoteShellWord(part) : ''))
               .join(' '),
-      };
-    });
-  if (!replacements.every((replacement) => replacement !== undefined)) return source;
-  const bound =
-    replacements
-      .map(
-        (replacement, index) =>
-          `${source.slice(replacements[index - 1]?.end ?? 0, replacement.start)}${replacement.text}`,
-      )
-      .join('') + source.slice(replacements.at(-1)?.end ?? 0);
+          )
+          .join(' ');
+    if (bound.length > MAX_POSITIONAL_EXPANSION_CHARACTERS) return source;
+    copied = end;
+  }
+  bound += source.slice(copied);
   return bound.length > MAX_POSITIONAL_EXPANSION_CHARACTERS ? source : bound;
+}
+
+function positionalFields(
+  parameter: string,
+  values: readonly (string | null)[],
+  countIsKnown: boolean,
+): readonly (string | null)[] {
+  if (parameter === '@' || parameter === '*') return countIsKnown ? values.slice(1) : [null];
+  const position = Number(parameter);
+  return position < values.length || !countIsKnown ? [values[position] ?? null] : [];
 }
 
 export function isLiteralHeredoc(heredoc: CommandHeredoc): boolean {

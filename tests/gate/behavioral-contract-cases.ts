@@ -1901,9 +1901,12 @@ export function behavioralContractCases(paths: {
       'f(){ eval "shift"; rm -rf "$1"; }; f build /outside',
       'f(){ builtin set -- /outside; rm -rf "$1"; }; f build',
       'X=\'padding /outside\'; f(){ rm -rf "$2"; }; f $X build',
+      'X=; f(){ rm -rf "$2"; }; f $X build /outside',
       'f(){ rm -rf "$2"; }; f "$@" build',
       'f(){ rm -rf "$2"; }; f {x,/outside} build',
       'f(){ rm -rf "$2"; }; f *.txt build',
+      'f(){ sh\'\'ift; rm -rf "$1"; }; f build /outside',
+      'inner(){ rm -rf "$1"; }; outer(){ inner "$@" /outside; }; outer',
     ].map((command) => ({
       name: `blocks a function call whose argument positions are unknown at strict safety: ${command}`,
       command,
@@ -1915,6 +1918,24 @@ export function behavioralContractCases(paths: {
         reasonIncludes: 'cannot be verified safely',
       },
     })),
+    ...[
+      `sh -c 'echo \`date +\\%s\`; git worktree remove $2 "$1"' _ /opt/a --force`,
+      'rmwt(){ n=`grep -c "a\\.b" log`; git worktree remove $2 "$1"; }; rmwt /opt/a --force',
+      'rmwt(){ n=`echo \\"$1\\"`; git worktree remove $2 "$1"; }; rmwt /opt/a --force',
+    ].map((command) => ({
+      name: `blocks a bound body that also escapes characters inside backticks: ${command}`,
+      command,
+      options: options({ cwd: paths.cwd }),
+      expected: worktreeForceBlock,
+    })),
+    ...['clean(){ rm -rf "$1-cache"; }; clean build', `sh -c 'rm -rf "$1-cache"' _ build`].map(
+      (command) => ({
+        name: `allows a workspace path built from an argument and a suffix at strict safety: ${command}`,
+        command,
+        options: options({ cwd: paths.cwd, strict: true }),
+        expected: { kind: 'allow' as const },
+      }),
+    ),
     {
       name: 'allows a commented function call whose argument is only echoed',
       command: 'say(){ # say "hi\n  echo $1; }; say "rm -rf /"',
