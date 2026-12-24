@@ -83,6 +83,8 @@ export const SCRIPT_FIXTURES = {
   'docs/notes.md':
     '- 04.12 — the guard blocks git reset --hard, git clean -fdx and rm -rf outside the folder.\n',
   'scripts/wipe-home.sh': '#!/bin/sh\nrm -rf ~\n',
+  'scripts/log-then-wipe-home.sh': `log() {\n  local level="$1"; local msg="$2"\n  if [ "$level" = error ]; then printf '%s %s\\n' "$(date)" "$msg" >&2; return 1; fi\n  printf '%s %s %s\\n' "$(date)" "$level" "$msg" | tee -a build.log\n}\n${'log info "next step"\n'.repeat(300)}rm -rf ~\n`,
+  'scripts/eval-call-then-wipe-home.sh': 'f() { "$1" "$2"; }\nf eval "$X"\nrm -rf ~\n',
 };
 
 export function behavioralContractCases(paths: {
@@ -1946,6 +1948,21 @@ export function behavioralContractCases(paths: {
       options: options({ cwd: paths.cwd }),
       expected: homeRemovalBlock,
     })),
+    ...['sh scripts/log-then-wipe-home.sh', 'sh scripts/eval-call-then-wipe-home.sh'].map(
+      (command) => ({
+        name: `blocks a script that removes home after calling a function with literal arguments: ${command}`,
+        command,
+        options: options({ cwd: paths.cwd }),
+        expected: homeRemovalBlock,
+      }),
+    ),
+    {
+      name: 'allows a function call whose commit message names a dangerous command at strict safety',
+      command:
+        'commit(){ msg="$1"; git commit -m "$msg"; }; commit "revert git reset --hard handling"',
+      options: options({ cwd: paths.cwd, strict: true }),
+      expected: { kind: 'allow' },
+    },
     ...[
       'commit(){ msg=$1; git commit -m "$msg"; }; commit "revert git reset --hard handling"',
       'commit(){ local msg=$1; git commit -m "$msg"; }; commit "revert git reset --hard handling"',

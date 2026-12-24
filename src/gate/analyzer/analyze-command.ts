@@ -1,5 +1,5 @@
 import { dirname, isAbsolute, join, parse as parsePath, resolve, sep } from 'node:path';
-import { AnalysisLimit, type Budget, LIMITS } from '@/core/budget';
+import { AnalysisLimit, type Budget, createBudget, LIMITS } from '@/core/budget';
 import { resolveExistingPath } from '@/core/paths/canonicalization';
 import { resolveCommandAnalysisContext } from '@/core/policy/analysis-context';
 import {
@@ -50,7 +50,12 @@ import {
   REASON_STRICT_UNPARSEABLE,
   REASON_UNSUPPORTED_HEREDOC_SYNTAX,
 } from './reasons';
-import { analyzeSegment, resolveCwdAfterCommandView, UNCERTAIN_RULE_ID_RE } from './segment';
+import {
+  analyzeSegment,
+  nestedResultWithinLimits,
+  resolveCwdAfterCommandView,
+  UNCERTAIN_RULE_ID_RE,
+} from './segment';
 import {
   extractLiteralPrintfOutput,
   isLiteralHeredoc,
@@ -81,13 +86,12 @@ export type InternalOptions = AnalyzeInput &
     literalHeredocFiles?: ReadonlyMap<string, string>;
     writtenPaths?: Set<string>;
     downloadedPaths?: Set<string>;
-    scriptReads?: ScriptReads;
+    scriptReads?: { budget?: Budget };
+    boundArgumentWork?: { budget?: Budget; scriptReads: { budget?: Budget } };
     functionDefinitions?: ReadonlyMap<string, CommandProgram>;
     rootProgram?: CommandProgram;
     skipScriptFileReads?: boolean;
   };
-
-type ScriptReads = { budget?: Budget; withBoundArguments?: ScriptReads };
 
 const REASON_UNQUOTED_HEREDOC =
   'Unquoted heredoc input is not supported safely. Quote the delimiter or ask the user to verify.';
@@ -204,6 +208,7 @@ export function analyzeCommandInternal(
     writtenPaths: options.writtenPaths ?? new Set<string>(),
     downloadedPaths: options.downloadedPaths ?? new Set<string>(),
     scriptReads: options.scriptReads ?? {},
+    boundArgumentWork: options.boundArgumentWork ?? { scriptReads: {} },
   };
   return analyzeProgram(program, depth, programOptions, originalCwd, [
     {
@@ -431,21 +436,16 @@ function analyzeProgram(
           bodyState: AnalysisState,
           bodyOptions: InternalOptions,
         ) => {
-          options.budget.charge('derivedTokens', countCommandProgramWords(body));
+          bodyOptions.budget.charge('derivedTokens', countCommandProgramWords(body));
           return depth + 1 >= LIMITS.recursionDepth.cap
             ? recursionLimitAnalysis(node.displayText, bodyOptions, [bodyState])
             : analyzeProgram(body, depth + 1, bodyOptions, originalCwd, [bodyState]);
         };
-        const boundResult =
-          boundBody &&
-          analyzeBody(
-            boundBody,
-            cloneAnalysisState(analyzedState),
-            withSeparateFileTracking(options),
-          ).result;
-        if (boundResult) {
-          return { result: { ...boundResult, sourceOffset: node.span.start }, states };
-        }
+        const boundCall = boundBody && {
+          body: boundBody,
+          state: cloneAnalysisState(analyzedState),
+          options: withSeparateWork(options),
+        };
         const functionAnalysis = functionBody
           ? analyzeBody(functionBody, analyzedState, options)
           : {
@@ -454,6 +454,17 @@ function analyzeProgram(
                 forkUncertainCwdStates(node, commandState, loopState, negated),
               ),
             };
+        if (functionAnalysis.result && !UNCERTAIN_RULE_ID_RE.test(functionAnalysis.result.ruleId)) {
+          return functionAnalysis;
+        }
+        const boundResult =
+          boundCall &&
+          nestedResultWithinLimits(
+            () => analyzeBody(boundCall.body, boundCall.state, boundCall.options).result,
+          );
+        if (boundResult && !UNCERTAIN_RULE_ID_RE.test(boundResult.ruleId)) {
+          return { result: { ...boundResult, sourceOffset: node.span.start }, states };
+        }
         if (functionAnalysis.result) return functionAnalysis;
         successStates.push(
           ...getSuccessfulAnalysisStates(
@@ -1837,14 +1848,15 @@ function getCalledFunctionBody(
 
 const MOVES_POSITIONAL_PARAMETERS = /\bshift\b|\bset\s+--/;
 
-function withSeparateFileTracking(options: InternalOptions): InternalOptions {
-  const scriptReads = options.scriptReads ?? {};
-  scriptReads.withBoundArguments ??= {};
+function withSeparateWork(options: InternalOptions): InternalOptions {
+  const work = options.boundArgumentWork ?? { scriptReads: {} };
+  work.budget ??= createBudget();
   return {
     ...options,
+    budget: work.budget,
+    scriptReads: work.scriptReads,
     writtenPaths: new Set(options.writtenPaths),
     downloadedPaths: new Set(options.downloadedPaths),
-    scriptReads: scriptReads.withBoundArguments,
   };
 }
 

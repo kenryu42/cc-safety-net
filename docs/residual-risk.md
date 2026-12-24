@@ -198,9 +198,9 @@ Aliases, shell functions, `PATH` or `IFS` mutation, sourced files, and disabled 
 to change what command text means at execution time. Tracking is limited to simple assignment-only
 variables (a binding made inside a `then`/`do`/`case` body is forgotten when that body closes),
 literal arguments of a function call (the body is analyzed as written and, unless it names `shift` or
-`set --`, once more with each literal argument placed at its `$N`, `${N}`, `$@` or `$*`; either
-analysis can block, so a wrongly placed argument never removes a block; `$0`, a `~user` argument, and
-references in a nested function definition or heredoc are not replaced),
+`set --`, once more with each literal argument placed at its `$N`, `${N}`, `$@` or `$*`; the second
+analysis has its own work limit and only its definite denials count, so it never removes a block;
+`$0`, a `~user` argument, and references in a nested function definition or heredoc are not replaced),
 literal `for` lists of at most eight words, explicit `cd` whose operand is literal or expands from
 those variables (a `cd` into a directory that exists at analysis time, or that an earlier `mkdir`
 in the same command created, with no redirection other than a plain `<`, `>`, `>>` or `>|` to

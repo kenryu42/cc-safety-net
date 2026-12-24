@@ -1173,9 +1173,7 @@ function resetAllButScriptFiles(budget: Budget): void {
   if (scriptFiles !== undefined) budget.counters.set('scriptFiles', scriptFiles);
 }
 
-function nestedResultWithinLimits(
-  analyze: () => AnalyzeBlockResult | null,
-): AnalyzeBlockResult | null {
+export function nestedResultWithinLimits<Result>(analyze: () => Result): Result | null {
   try {
     return analyze();
   } catch (cause) {
