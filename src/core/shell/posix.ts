@@ -125,15 +125,12 @@ function scanSequence(
 
   const flushCommand = () => {
     if (accumulator.words.length === 0 && accumulator.redirections.length === 0) return;
-    const commandWordIndex = accumulator.words.findIndex(
-      (word) => !PREFIX_ASSIGNMENT.test(word.raw),
-    );
+    const arrayIndex = accumulator.words.findIndex((word) => ARRAY_ASSIGNMENT.test(word.raw));
     if (
-      accumulator.words
-        .slice(0, Math.max(commandWordIndex, 0))
-        .some((word) => ARRAY_APPEND.test(word.raw))
+      arrayIndex !== -1 &&
+      accumulator.words.slice(arrayIndex + 1).some((word) => BRACE_OPENER.test(word.raw))
     ) {
-      issues.push(ARRAY_APPEND_PREFIX_ISSUE);
+      issues.push(BRACE_AFTER_ARRAY_ASSIGNMENT_ISSUE);
     }
     const span = { start: accumulator.start, end: accumulator.end };
     const tokens = accumulator.words.map((word) => word.text);
@@ -666,12 +663,12 @@ function readWord(
 }
 
 const ARRAY_ASSIGNMENT_OPENING = /[A-Za-z_][A-Za-z0-9_]*\+?=\(/y;
-const PREFIX_ASSIGNMENT = /^[A-Za-z_][A-Za-z0-9_]*\+?=/;
-const ARRAY_APPEND = /^[A-Za-z_][A-Za-z0-9_]*\+=\(/;
+const ARRAY_ASSIGNMENT = /^[A-Za-z_][A-Za-z0-9_]*\+?=\(/;
+const BRACE_OPENER = /(?<!\$)\{/;
 
-const ARRAY_APPEND_PREFIX_ISSUE: CommandIssue = Object.freeze({
-  code: 'unsupported-array-append-prefix',
-  message: 'an array append before a command in the same simple command cannot be analyzed',
+const BRACE_AFTER_ARRAY_ASSIGNMENT_ISSUE: CommandIssue = Object.freeze({
+  code: 'unsupported-brace-after-array-assignment',
+  message: 'a brace word after an array assignment in the same command cannot be analyzed',
 });
 
 function readArrayAssignment(
@@ -1399,7 +1396,7 @@ function getParseStatus(issues: readonly CommandIssue[], limited = false): Comma
         issue.code === 'unsupported-backtick-escape' ||
         issue.code === 'unclosed-parameter-expansion' ||
         issue.code === 'unsupported-parameter-expansion' ||
-        issue.code === 'unsupported-array-append-prefix' ||
+        issue.code === 'unsupported-brace-after-array-assignment' ||
         issue.code === 'unsupported-blank',
     )
   ) {

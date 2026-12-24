@@ -3141,13 +3141,11 @@ export function behavioralContractCases(paths: {
       { cwd: paths.cwd },
     ),
     ...atStandardAndStrict(
-      [
-        [
-          'fails closed on an appended Bash array before a command',
-          'A+=(a b) {rm,printf} -rf ~',
-          unparseableBlock,
-        ],
-      ],
+      ['A+=(a b) {rm,printf} -rf ~', 'time A=(a b) {rm,printf} -rf ~'].map((command) => [
+        `fails closed on a brace word after a Bash array assignment: ${command}`,
+        command,
+        unparseableBlock,
+      ]),
       { cwd: paths.cwd },
     ),
     ...[

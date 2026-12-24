@@ -118,19 +118,21 @@ describe('core/shell/parse', () => {
     expect(parseCommand('FILES=(docs/readme.md docs/notes.md', 'posix').status).toBe('partial');
   });
 
-  test.each(['A+=(a b) {rm,printf} -rf ~', 'B=1 A+=(a b) env'])(
-    'rejects an appended array before a command: %s',
-    (source) => {
-      const program = parseCommand(source, 'posix');
-      expect(program.status).toBe('invalid');
-      expect(program.issues.map((issue) => issue.code)).toContain(
-        'unsupported-array-append-prefix',
-      );
-    },
-  );
+  test.each([
+    'A+=(a b) {rm,printf} -rf ~',
+    'B=1 A+=(a b) {rm,printf} -rf ~',
+    'time A=(a b) {rm,printf} -rf ~',
+    'coproc A+=(a b) {rm,printf} -rf ~',
+  ])('rejects a brace word after an array assignment: %s', (source) => {
+    const program = parseCommand(source, 'posix');
+    expect(program.status).toBe('invalid');
+    expect(program.issues.map((issue) => issue.code)).toContain(
+      'unsupported-brace-after-array-assignment',
+    );
+  });
 
-  test.each(['A+=(a b)', 'B=1 A+=(a b)', 'local A+=(a b)', 'A=(a b) env'])(
-    'reads an appended array with no command after it, and a plain array before one: %s',
+  test.each(['A+=(a b)', 'A=(a b) env', 'local A=() dir="${1}"', 'FILES+=("${f}") && echo {1..3}'])(
+    'reads an array assignment with no brace word after it: %s',
     (source) => {
       expect(parseCommand(source, 'posix').status).toBe('complete');
     },
