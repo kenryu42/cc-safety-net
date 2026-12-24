@@ -152,7 +152,7 @@ export function bindLiteralPositionalParameters(
   const values = words.slice(scriptIndex + 1);
   return scriptIndex === -1 || !values.every(isLiteralWord)
     ? script
-    : bindPositionalParameters(values.map(wordText), true, parseCommand(script, 'posix'));
+    : bindPositionalParameters(values.map(wordText), true, parseCommand(script, 'posix'), true);
 }
 
 export function bindFunctionArguments(
@@ -162,7 +162,9 @@ export function bindFunctionArguments(
   assignments: ReadonlyMap<string, string>,
 ): string {
   const firstUnknownFieldCount = words.findIndex(
-    (word) => !expandsToOneField(word) && !expandKnownVariableWord(word, assignments),
+    (word) =>
+      word.raw.includes("$'") ||
+      (!expandsToOneField(word) && !expandKnownVariableWord(word, assignments)),
   );
   const countedWords =
     firstUnknownFieldCount === -1 ? words : words.slice(0, firstUnknownFieldCount);
@@ -178,6 +180,7 @@ export function bindFunctionArguments(
     ],
     firstUnknownFieldCount === -1,
     body,
+    false,
   );
 }
 
@@ -210,9 +213,12 @@ type BoundReference = { start: number; text: string; parameter: string; quoted: 
 const POSITIONAL_REFERENCE = /^\$(?:\{([0-9]+|[@*])\}|([0-9@*]))/;
 const BACKTICK_ONLY_ESCAPE = /^`[^]*\\["$\\`]/;
 
-function collectPositionalReferences(program: CommandProgram): BoundReference[] {
+function collectPositionalReferences(
+  program: CommandProgram,
+  bindsEscapedBackticks: boolean,
+): BoundReference[] {
   return program.nodes.flatMap((node) => {
-    if (node.kind === 'group') return collectPositionalReferences(node.body);
+    if (node.kind === 'group') return collectPositionalReferences(node.body, bindsEscapedBackticks);
     if (node.kind !== 'command') return [];
     const words = [
       ...node.words,
@@ -243,7 +249,11 @@ function collectPositionalReferences(program: CommandProgram): BoundReference[] 
             : [];
         });
       }),
-      ...(nestedQuotesAreUnclear ? [] : node.nested.flatMap(collectPositionalReferences)),
+      ...(nestedQuotesAreUnclear && !bindsEscapedBackticks
+        ? []
+        : node.nested.flatMap((nested) =>
+            collectPositionalReferences(nested, bindsEscapedBackticks),
+          )),
     ];
   });
 }
@@ -252,10 +262,11 @@ function bindPositionalParameters(
   values: readonly (string | null)[],
   countIsKnown: boolean,
   program: CommandProgram,
+  bindsEscapedBackticks: boolean,
 ): string {
   const source = program.source;
   if (/\bIFS\b/.test(source)) return source;
-  const references = collectPositionalReferences(program).toSorted(
+  const references = collectPositionalReferences(program, bindsEscapedBackticks).toSorted(
     (left, right) => left.start - right.start,
   );
   let bound = '';

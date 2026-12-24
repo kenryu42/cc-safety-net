@@ -1878,6 +1878,12 @@ export function behavioralContractCases(paths: {
           `${shortWorktreeHelper}for w in /opt/a /opt/b; do rmwt $w --force; done`,
           worktreeForceBlock,
         ],
+        ['rmwt(){ set -e; git worktree remove $2 "$1"; }; rmwt /opt/a --force', worktreeForceBlock],
+        [
+          'rmwt(){\n  set -euo pipefail\n  git worktree remove $2 "$1"\n}\nrmwt /opt/a --force',
+          worktreeForceBlock,
+        ],
+        [`${shortWorktreeHelper}rmwt /opt/set/a --force`, worktreeForceBlock],
         ['f(){ out="$(rm -rf "$1" 2>&1)"; }; f /', homeRemovalBlock],
         ['clean(){ rm -rf "$1"; }; clean ~/Documents/"old notes"', homeSubpathRemovalBlock],
       ] as const
@@ -1907,6 +1913,12 @@ export function behavioralContractCases(paths: {
       'f(){ rm -rf "$2"; }; f *.txt build',
       'f(){ sh\'\'ift; rm -rf "$1"; }; f build /outside',
       'inner(){ rm -rf "$1"; }; outer(){ inner "$@" /outside; }; outer',
+      'f(){ $\'shift\'; rm -rf "$1"; }; f build /outside',
+      'f(){ set -e -- /outside; rm -rf "$1"; }; f build',
+      'f(){ set -e /outside; rm -rf "$1"; }; f build',
+      'f(){ $\'\\x73hift\'; rm -rf "$1"; }; f build /outside',
+      'f(){ "$1"; rm -rf "$2"; }; f shift build /outside',
+      "X='padding /outside'; f(){ rm -rf \"$2\"; }; f $'it\\'s'$X build",
     ].map((command) => ({
       name: `blocks a function call whose argument positions are unknown at strict safety: ${command}`,
       command,
@@ -1920,6 +1932,7 @@ export function behavioralContractCases(paths: {
     })),
     ...[
       `sh -c 'echo \`date +\\%s\`; git worktree remove $2 "$1"' _ /opt/a --force`,
+      `sh -c 'echo \`echo \\"x\\"\` "$(git worktree remove $2 "$1")"' _ /opt/a --force`,
       'rmwt(){ n=`grep -c "a\\.b" log`; git worktree remove $2 "$1"; }; rmwt /opt/a --force',
       'rmwt(){ n=`echo \\"$1\\"`; git worktree remove $2 "$1"; }; rmwt /opt/a --force',
     ].map((command) => ({

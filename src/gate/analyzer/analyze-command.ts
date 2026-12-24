@@ -1833,7 +1833,10 @@ function getCalledFunctionBody(
   return name === undefined ? undefined : functions.get(name);
 }
 
-const MOVES_POSITIONAL_PARAMETERS = /(?<![\w$-])(?:shift|set)(?![\w-])/;
+const MOVES_POSITIONAL_PARAMETERS = /(?<![\w$/-])(?:shift|set)(?![\w/-])/;
+const SET_WITH_ONLY_OPTIONS =
+  /(?<![\w$/-])set(?:[ \t]+[-+](?:[A-Za-z]*o[ \t]+[a-z]+|[A-Za-z]+))+(?=[ \t]*(?:[;\n&|)]|$)|[ \t]+#)/g;
+const ANSI_C_ESCAPE = /\$'[^']*\\/;
 
 function bindCalledFunctionArguments(
   view: CommandView,
@@ -1841,10 +1844,7 @@ function bindCalledFunctionArguments(
   home: string,
   assignments: ReadonlyMap<string, string>,
 ): CommandProgram | undefined {
-  const unquotedSource = body.source.replace(/["'\\]/g, '');
-  if (body.dialect !== 'posix' || MOVES_POSITIONAL_PARAMETERS.test(unquotedSource)) {
-    return undefined;
-  }
+  if (body.dialect !== 'posix') return undefined;
   const name = getCalledCommandName(view);
   const bound = bindFunctionArguments(
     view.words.slice(view.words.findIndex((word) => word.text === name) + 1),
@@ -1852,7 +1852,15 @@ function bindCalledFunctionArguments(
     home,
     assignments,
   );
-  if (bound === body.source) return undefined;
+  if (
+    bound === body.source ||
+    ANSI_C_ESCAPE.test(bound) ||
+    MOVES_POSITIONAL_PARAMETERS.test(
+      bound.replace(SET_WITH_ONLY_OPTIONS, '').replace(/\$?["']|\\/g, ''),
+    )
+  ) {
+    return undefined;
+  }
   const program = parseCommand(bound, 'posix');
   return program.status === 'complete' ? program : undefined;
 }
