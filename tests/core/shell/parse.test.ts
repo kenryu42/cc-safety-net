@@ -123,6 +123,7 @@ describe('core/shell/parse', () => {
     'B=1 A+=(a b) {rm,printf} -rf ~',
     'time A=(a b) {rm,printf} -rf ~',
     'coproc A+=(a b) {rm,printf} -rf ~',
+    'A=(a b) B={x,y} {rm,printf} -rf ~',
   ])('rejects a brace word after an array assignment: %s', (source) => {
     const program = parseCommand(source, 'posix');
     expect(program.status).toBe('invalid');
@@ -131,12 +132,16 @@ describe('core/shell/parse', () => {
     );
   });
 
-  test.each(['A+=(a b)', 'A=(a b) env', 'local A=() dir="${1}"', 'FILES+=("${f}") && echo {1..3}'])(
-    'reads an array assignment with no brace word after it: %s',
-    (source) => {
-      expect(parseCommand(source, 'posix').status).toBe('complete');
-    },
-  );
+  test.each([
+    'A+=(a b)',
+    'A=(a b) env',
+    'local A=() dir="${1}"',
+    'FILES+=("${f}") && echo {1..3}',
+    'declare -a FILES=() PATTERNS=("*.{ts,tsx}")',
+    'local FILES=() json="{}"',
+  ])('reads an array assignment with no brace word after it, assignments aside: %s', (source) => {
+    expect(parseCommand(source, 'posix').status).toBe('complete');
+  });
 
   test('rejects a Unicode space inside an array, which the shell keeps in the item', () => {
     const program = parseCommand('FILES=(docs/a\u00a0b.md)', 'posix');

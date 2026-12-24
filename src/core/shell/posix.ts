@@ -128,7 +128,9 @@ function scanSequence(
     const arrayIndex = accumulator.words.findIndex((word) => ARRAY_ASSIGNMENT.test(word.raw));
     if (
       arrayIndex !== -1 &&
-      accumulator.words.slice(arrayIndex + 1).some((word) => BRACE_OPENER.test(word.raw))
+      accumulator.words
+        .slice(arrayIndex + 1)
+        .some((word) => !ASSIGNMENT.test(word.raw) && BRACE_OPENER.test(word.raw))
     ) {
       issues.push(BRACE_AFTER_ARRAY_ASSIGNMENT_ISSUE);
     }
@@ -663,6 +665,7 @@ function readWord(
 }
 
 const ARRAY_ASSIGNMENT_OPENING = /[A-Za-z_][A-Za-z0-9_]*\+?=\(/y;
+const ASSIGNMENT = /^[A-Za-z_][A-Za-z0-9_]*\+?=/;
 const ARRAY_ASSIGNMENT = /^[A-Za-z_][A-Za-z0-9_]*\+?=\(/;
 const BRACE_OPENER = /(?<!\$)\{/;
 
