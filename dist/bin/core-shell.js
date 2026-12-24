@@ -2096,6 +2096,10 @@ function scanSequence(source, start, end, limits, parseState, depth, closing) {
   const flushCommand = () => {
     if (accumulator.words.length === 0 && accumulator.redirections.length === 0)
       return;
+    const arrayIndex = accumulator.words.findIndex((word) => ARRAY_ASSIGNMENT.test(word.raw));
+    if (arrayIndex !== -1 && accumulator.words.slice(arrayIndex + 1).some((word) => !ASSIGNMENT.test(word.raw) && BRACE_OPENER.test(word.raw))) {
+      issues.push(BRACE_AFTER_ARRAY_ASSIGNMENT_ISSUE);
+    }
     const span = { start: accumulator.start, end: accumulator.end };
     const tokens = accumulator.words.map((word) => word.text);
     appendAccumulatedCommand(nodes, accumulator, {
@@ -2407,6 +2411,11 @@ function readWord(source, start, end, limits, parseState, depth) {
   const nested = [];
   const issues = [];
   let limited = false;
+  ARRAY_ASSIGNMENT_OPENING.lastIndex = start;
+  const arrayOpening = ARRAY_ASSIGNMENT_OPENING.exec(source)?.[0];
+  if (arrayOpening && start + arrayOpening.length <= end && depth < limits.maxDepth) {
+    return readArrayAssignment(source, start, start + arrayOpening.length, end, limits, parseState, depth + 1);
+  }
   while (i < end) {
     const char = source[i];
     const processSubstitution = (char === "<" || char === ">") && source[i + 1] === "(";
@@ -2506,6 +2515,73 @@ function readWord(source, start, end, limits, parseState, depth) {
   }
   return {
     word: createParsedCommandWord(source, start, i, text, provenance, quoted, provenance === "literal" ? undefined : derivePosixWordParts(source, start, i)),
+    nested,
+    issues,
+    next: i,
+    limited
+  };
+}
+var ARRAY_ASSIGNMENT_OPENING = /[A-Za-z_][A-Za-z0-9_]*\+?=\(/y;
+var ASSIGNMENT = /^[A-Za-z_][A-Za-z0-9_]*\+?=/;
+var ARRAY_ASSIGNMENT = /^[A-Za-z_][A-Za-z0-9_]*\+?=\(/;
+var BRACE_OPENER = /(?<!\$)\{/;
+var BRACE_AFTER_ARRAY_ASSIGNMENT_ISSUE = Object.freeze({
+  code: "unsupported-brace-after-array-assignment",
+  message: "a brace word after an array assignment in the same command cannot be analyzed"
+});
+function readArrayAssignment(source, start, elementsStart, end, limits, parseState, depth) {
+  const elements = [];
+  const nested = [];
+  const issues = [];
+  let limited = false;
+  let closed = false;
+  let i = elementsStart;
+  while (i < end && !limited && !closed) {
+    const char = source[i] ?? "";
+    if (char === ")") {
+      closed = true;
+      i++;
+      continue;
+    }
+    if (isShellWhitespace(char)) {
+      if (char.charCodeAt(0) > 127)
+        issues.push(UNSUPPORTED_BLANK_ISSUE);
+      i++;
+      continue;
+    }
+    if (char === "#") {
+      while (i < end && source[i] !== `
+` && source[i] !== "\r")
+        i++;
+      continue;
+    }
+    if (!consumeWord(parseState)) {
+      issues.push({
+        code: "word-limit",
+        message: `command structure exceeds parser limit ${limits.maxWords}`
+      });
+      limited = true;
+      continue;
+    }
+    const element = readWord(source, i, end, limits, parseState, depth);
+    if (element.next === i)
+      break;
+    elements.push(element.word);
+    nested.push(...element.nested);
+    issues.push(...element.issues);
+    limited = element.limited;
+    i = element.next;
+  }
+  if (!closed && !limited) {
+    issues.push({ code: "unclosed-array-assignment", message: "array assignment is not closed" });
+  }
+  const collector = createCommandWordParts(source);
+  collector.push(start, elementsStart, "literal");
+  collector.parts.push(...elements.flatMap((element) => element.parts));
+  if (closed)
+    collector.push(i - 1, i, "literal");
+  return {
+    word: createParsedCommandWord(source, start, i, `${source.slice(start, elementsStart)}${elements.map((element) => element.text).join(" ")}${closed ? ")" : ""}`, elements.reduce((provenance, element) => mergeProvenance(provenance, element.provenance), "literal"), false, collector.parts),
     nested,
     issues,
     next: i,
@@ -3075,7 +3151,7 @@ function readFixedBaseEscape(source, start, end, base, maxLength, fallbackNext) 
 function getParseStatus(issues, limited = false) {
   if (limited)
     return "limited";
-  if (issues.some((issue) => issue.code === "invalid-ansi-c-code-point" || issue.code === "missing-heredoc-delimiter" || issue.code === "ambiguous-heredoc-delimiter" || issue.code === "unterminated-heredoc" || issue.code === "unsupported-heredoc-context" || issue.code === "unsupported-function-substitution" || issue.code === "unsupported-backtick-escape" || issue.code === "unclosed-parameter-expansion" || issue.code === "unsupported-parameter-expansion" || issue.code === "unsupported-blank")) {
+  if (issues.some((issue) => issue.code === "invalid-ansi-c-code-point" || issue.code === "missing-heredoc-delimiter" || issue.code === "ambiguous-heredoc-delimiter" || issue.code === "unterminated-heredoc" || issue.code === "unsupported-heredoc-context" || issue.code === "unsupported-function-substitution" || issue.code === "unsupported-backtick-escape" || issue.code === "unclosed-parameter-expansion" || issue.code === "unsupported-parameter-expansion" || issue.code === "unsupported-brace-after-array-assignment" || issue.code === "unsupported-blank")) {
     return "invalid";
   }
   return issues.length > 0 ? "partial" : "complete";

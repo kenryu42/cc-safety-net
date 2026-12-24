@@ -4801,6 +4801,7 @@ function gitAnalyzeOptions(context) {
     dynamicArguments: context.dynamicArguments,
     envAssignments: context.envAssignments,
     shellAssignments: context.options.shellAssignments,
+    functionCallOptions: context.options.functionCallOptions,
     policy: context.options.policy,
     worktreeMode: context.options.worktreeMode
   };
@@ -5263,13 +5264,15 @@ function reachesHostAt(args, index) {
 }
 // src/gate/analyzer/deferred-assignment.ts
 var ASSIGNMENT_PATTERN = /^[A-Za-z_][A-Za-z0-9_]*=/;
+var ARRAY_ASSIGNMENT_NAME = /^([A-Za-z_][A-Za-z0-9_]*)\+?=\(/;
 function isDataOnlyQuotedAssignment(view, program, scanWork) {
   const word = view.words[0];
   if (!program || !word || view.words.length !== 1 || view.dialect !== "posix")
     return false;
-  if (!word.quoted || word.provenance !== "literal")
+  const closedArrayName = word.parts.at(-1)?.raw === ")" ? ARRAY_ASSIGNMENT_NAME.exec(word.raw)?.[1] : undefined;
+  if (word.provenance !== "literal" || !(word.quoted || closedArrayName))
     return false;
-  const name = /^([A-Za-z_][A-Za-z0-9_]*)=/.exec(word.text)?.[1];
+  const name = closedArrayName ?? /^([A-Za-z_][A-Za-z0-9_]*)=/.exec(word.text)?.[1];
   if (!name)
     return false;
   chargeScan(scanWork, program.source, 2);

@@ -1637,7 +1637,27 @@ var GIT_NETWORK_SUBCOMMANDS = new Set([
 function analyzeGitMatch(words, options) {
   return evaluateGit(words, options);
 }
+function withFunctionCallOptions(words, callOptions = []) {
+  if (callOptions.length === 0)
+    return null;
+  const tokens = words.map(import_command_words3.analysisWordText);
+  const { subcommand, rest } = extractGitSubcommandAndRest(tokens);
+  const afterSubcommand = tokens.length - rest.length;
+  const hasUnresolvedArgument = words.slice(afterSubcommand, afterSubcommand + splitAtDoubleDash(rest).before.length).some((word) => word.provenance === "variable" || word.provenance === "unknown" && word.raw.includes("$"));
+  return subcommand && hasUnresolvedArgument ? [
+    ...words.slice(0, afterSubcommand),
+    ...import_command_words3.textCommandWords(callOptions),
+    ...words.slice(afterSubcommand)
+  ] : null;
+}
 function evaluateGit(words, options, onRelaxation) {
+  const written = evaluateGitWords(words, options, onRelaxation);
+  if (written)
+    return written;
+  const withCallOptions = withFunctionCallOptions(words, options.functionCallOptions);
+  return withCallOptions ? evaluateGitWords(withCallOptions, options, onRelaxation) : null;
+}
+function evaluateGitWords(words, options, onRelaxation) {
   const tokens = words.map(import_command_words3.analysisWordText);
   const aliasResolution = resolveGitCommandLineAliases(tokens, options.environment.env, options.envAssignments);
   const aliasConfigMatch = aliasResolution.blockedReason ? import_effective_rules.filterDestructiveCommandMatch(import_destructive2.destructiveCommandMatch("git.alias-config", aliasResolution.blockedReason), options.policy) : null;
@@ -2807,7 +2827,7 @@ function analyzeProgram(program, depth, options, originalCwd, initialStates, val
         if (functionBody) {
           options.budget.charge("derivedTokens", countCommandProgramWords(functionBody));
         }
-        const functionAnalysis = functionBody ? depth + 1 >= import_budget2.LIMITS.recursionDepth.cap ? recursionLimitAnalysis(node.displayText, options, [analyzedState]) : analyzeProgram(functionBody, depth + 1, options, originalCwd, [analyzedState]) : {
+        const functionAnalysis = functionBody ? depth + 1 >= import_budget2.LIMITS.recursionDepth.cap ? recursionLimitAnalysis(node.displayText, options, [analyzedState]) : analyzeProgram(functionBody, depth + 1, { ...options, functionCallOptions: literalCallOptions(node) }, originalCwd, [analyzedState]) : {
           result: null,
           states: forkForLoopStates(node, analyzedState).flatMap((loopState) => forkUncertainCwdStates(node, commandState, loopState, negated))
         };
@@ -3629,6 +3649,10 @@ function optionalMapsEqual(left, right) {
 function getCalledFunctionBody(view, functions) {
   const name = import_model2.getCalledCommandName(view);
   return name === undefined ? undefined : functions.get(name);
+}
+function literalCallOptions(view) {
+  const name = import_model2.getCalledCommandName(view);
+  return view.words.slice(view.words.findIndex((word) => word.text === name) + 1).filter((word) => word.provenance === "literal" && /^-./.test(word.text) && word.text !== "--").map((word) => word.text);
 }
 function resultFromCommandMatch(command, match) {
   if (!match)
