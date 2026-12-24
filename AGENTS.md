@@ -9,11 +9,24 @@
 
 ## Stacked PRs
 
-- Multi-part work may be split into a `gh stack` stack. Open stack PRs with
-  `gh stack submit --auto --open`: plain `--auto` opens drafts, which the review bots skip.
+- Multi-part work may be split into a stack of PRs. Every stack operation uses git and the REST
+  API, as `.agents/skills/ship-stack/references/stack-rest.md` describes; never the `gh stack`
+  extension. Open stack PRs ready for review: the review bots skip drafts.
 - `dist/` is committed and CI rejects a stale build, but a rebase replays the old build output.
-  When `gh stack rebase` stops, resolve and `git add` the source files, never hand-merge `dist/`:
-  run `bun run build && git add -A dist`, then `gh stack rebase --continue`.
+  When a stack rebase stops, resolve and `git add` the source files, never hand-merge `dist/`:
+  run `bun run build && git add -A dist`, then `git rebase --continue`.
+
+## Cloud sessions
+
+Claude Code cloud sessions reach GitHub through a proxy that changes what works:
+
+- GraphQL is refused, and with it `gh pr`, `gh issue`, `gh repo view`, and `gh api graphql`. Use
+  `gh api repos/kenryu42/cc-safety-net/...`. `gh auth status` reports an invalid token there even
+  though REST calls succeed.
+- The API reaches only this repository. Read another public repository with `git clone` or
+  `raw.githubusercontent.com`.
+- A remote branch cannot be deleted from a cloud session. Merged branches are deleted by the
+  repository setting; report any other leftover branch instead of retrying.
 
 ## CI failures
 
@@ -142,3 +155,23 @@ rules governs all code: machinery exists to stop a demonstrated failure, not an 
   1. **Dead exports** (no consumers anywhere) — unexport or delete the code entirely.
   2. **Test-only exports** — add `/** @internal */` JSDoc above the export. Knip runs in `--production` mode (see `package.json`), so test files are excluded from analysis and test-only exports must be tagged.
   3. **Barrel file re-exports** — if nothing imports a name via the barrel, remove it from the barrel. Consumers that need it should import directly from the submodule.
+
+## Version control
+
+- Use Conventional Commit messages.
+
+## GitHub replies
+
+- Never post anything to GitHub (comments, issues, reviews, reactions, closing or editing someone
+  else's issue or PR) unless the maintainer explicitly approves that post. The `babysit` skill's
+  replies to review bots are the only exception.
+- Keep replies to issues and PRs short and casual: open with the cause in a sentence or two, give
+  the fix or command, and end there. Do not promise follow-up work nobody asked for.
+
+## Time and scope
+
+- Never estimate your own work in human units (hours, days, weeks). Size it in files, tool calls,
+  or test cycles.
+- Use human time units only for external gates (CI queue, human review, deploys), and label them.
+- Do not ask whether to proceed, split work into phases, or offer a smaller first step because a
+  task seems big. The full task is in scope unless the maintainer says otherwise.
