@@ -39,6 +39,7 @@ export type InternalOptions = AnalyzeInput &
     downloadedPaths?: ReadonlySet<string>;
     scriptReads?: { budget?: Budget };
     functionDefinitions?: ReadonlyMap<string, CommandProgram>;
+    functionCallOptions?: readonly string[];
     wrapperNormalizationBudget?: { iterations: number };
     shellAssignments?: ReadonlyMap<string, string>;
     skipScriptFileReads?: boolean;
@@ -208,6 +209,7 @@ export function gitAnalyzeOptions(context: AnalyzerRuleContext) {
     dynamicArguments: context.dynamicArguments,
     envAssignments: context.envAssignments,
     shellAssignments: context.options.shellAssignments,
+    functionCallOptions: context.options.functionCallOptions,
     policy: context.options.policy,
     worktreeMode: context.options.worktreeMode,
   };

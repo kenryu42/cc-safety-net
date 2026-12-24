@@ -82,6 +82,7 @@ export type InternalOptions = AnalyzeInput &
     downloadedPaths?: Set<string>;
     scriptReads?: { budget?: Budget };
     functionDefinitions?: ReadonlyMap<string, CommandProgram>;
+    functionCallOptions?: readonly string[];
     rootProgram?: CommandProgram;
     skipScriptFileReads?: boolean;
   };
@@ -428,7 +429,13 @@ function analyzeProgram(
         const functionAnalysis = functionBody
           ? depth + 1 >= LIMITS.recursionDepth.cap
             ? recursionLimitAnalysis(node.displayText, options, [analyzedState])
-            : analyzeProgram(functionBody, depth + 1, options, originalCwd, [analyzedState])
+            : analyzeProgram(
+                functionBody,
+                depth + 1,
+                { ...options, functionCallOptions: literalCallOptions(node) },
+                originalCwd,
+                [analyzedState],
+              )
           : {
               result: null,
               states: forkForLoopStates(node, analyzedState).flatMap((loopState) =>
@@ -1814,6 +1821,14 @@ function getCalledFunctionBody(
 ): CommandProgram | undefined {
   const name = getCalledCommandName(view);
   return name === undefined ? undefined : functions.get(name);
+}
+
+function literalCallOptions(view: CommandView): string[] {
+  const name = getCalledCommandName(view);
+  return view.words
+    .slice(view.words.findIndex((word) => word.text === name) + 1)
+    .filter((word) => word.provenance === 'literal' && /^-./.test(word.text) && word.text !== '--')
+    .map((word) => word.text);
 }
 
 function resultFromCommandMatch(

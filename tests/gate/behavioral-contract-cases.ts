@@ -83,6 +83,9 @@ export const SCRIPT_FIXTURES = {
   'scripts/wipe-home.sh': '#!/bin/sh\nrm -rf ~\n',
 };
 
+const WORKTREE_HELPER =
+  'rmwt(){ common=$(git -C "$1" rev-parse --path-format=absolute --git-common-dir) || return; git --git-dir="$common" worktree remove $2 "$1" && echo "removed $1"; [ -d "$1" ] && echo "STILL THERE $1"; }\n';
+
 export function behavioralContractCases(paths: {
   cwd: string;
   home: string;
@@ -3715,6 +3718,31 @@ export function behavioralContractCases(paths: {
         segment: `git worktree remove --force ${tempParent}`,
       },
     },
+    ...levels.flatMap(([level, values]) => [
+      {
+        name: `blocks a worktree helper called with a force option${level}`,
+        command: `${WORKTREE_HELPER}rmwt ~/project/wt-a --force\nrmwt ~/project/wt-b\nrmwt ~/project/wt-c; true`,
+        options: options({ cwd: paths.cwd, ...values }),
+        expected: {
+          kind: 'block' as const,
+          ruleId: 'git.worktree-remove-force',
+          intent: 'use_alternative' as const,
+          reasonIncludes: 'can delete uncommitted changes',
+        },
+      },
+      {
+        name: `allows a worktree helper called without a force option${level}`,
+        command: `${WORKTREE_HELPER}rmwt ~/project/wt-b\nrmwt ~/project/wt-c; true`,
+        options: options({ cwd: paths.cwd, ...values }),
+        expected: { kind: 'allow' as const },
+      },
+      {
+        name: `allows a push helper called with an upstream option${level}`,
+        command: 'publish(){ git push $2 origin "$1"; }; publish main -u',
+        options: options({ cwd: paths.cwd, ...values }),
+        expected: { kind: 'allow' as const },
+      },
+    ]),
     {
       name: 'allows a shell script whose path expands from a literal assignment',
       command: `S=${tempParent}; bash $S/make-fixture.sh`,

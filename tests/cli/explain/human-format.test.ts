@@ -88,7 +88,7 @@ test('human explain identifies a paranoid interpreter denial', () => {
   expect(text).toContain('BLOCKED (paranoid mode)');
 });
 
-test('human explain names the temp-root repository that permits a git discard', () => {
+function explainInTempRootRepository(command: (repo: string) => string) {
   const home = createTempRoot('explain-temp-root-');
   const root = mkdtempSync(join(tmpdir(), 'explain-temp-root-repo-'));
   const repo = join(root, 'repo');
@@ -96,11 +96,17 @@ test('human explain names the temp-root repository that permits a git discard', 
   mkdirSync(repo, { recursive: true });
   mkdirSync(workspace, { recursive: true });
   runGit(['init', '--quiet'], repo);
-
   const result = explainCommand(
-    `cd '${repo.split(sep).join('/')}'; git reset --hard`,
+    command(repo.split(sep).join('/')),
     { cwd: workspace },
     environmentFor(home, isolationEnv(home, { TMPDIR: tmpdir() })),
+  );
+  return { root, repo, result };
+}
+
+test('human explain names the temp-root repository that permits a git discard', () => {
+  const { root, repo, result } = explainInTempRootRepository(
+    (path) => `cd '${path}'; git reset --hard`,
   );
   expect(result.result).toBe('allowed');
   expect(result.trace?.segments[1]?.steps.map((step) => step.type)).toContain(
@@ -110,5 +116,16 @@ test('human explain names the temp-root repository that permits a git discard', 
   expect(text).toContain('Temp-root relaxation');
   expect(text).toContain(realpathSync(repo));
   expect(text).toContain('Allowed git discard in a temp-root repository');
+  rmSync(root, { recursive: true, force: true });
+});
+
+test('explain names the temp-root repository that permits a discard option passed to a function', () => {
+  const { root, result } = explainInTempRootRepository(
+    (path) => `clean(){ git clean "$1"; }; cd '${path}'; clean -f`,
+  );
+  expect(result.result).toBe('allowed');
+  expect(
+    result.trace?.segments.flatMap((segment) => segment.steps.map((step) => step.type)),
+  ).toContain('temp-root-relaxation');
   rmSync(root, { recursive: true, force: true });
 });
