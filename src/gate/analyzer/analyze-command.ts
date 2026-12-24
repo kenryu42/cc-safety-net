@@ -423,7 +423,13 @@ function analyzeProgram(
         if (result) return { result: { ...result, sourceOffset: node.span.start }, states };
         const definedBody = getCalledFunctionBody(node, analyzedState.functionDefinitions);
         const boundBody =
-          definedBody && bindCalledFunctionArguments(node, definedBody, options.environment.home);
+          definedBody &&
+          bindCalledFunctionArguments(
+            node,
+            definedBody,
+            options.environment.home,
+            analyzedState.shellGitContextState.shellAssignments,
+          );
         const functionBody = boundBody ?? definedBody;
 
         if (functionBody) {
@@ -1827,30 +1833,25 @@ function getCalledFunctionBody(
   return name === undefined ? undefined : functions.get(name);
 }
 
+const MOVES_POSITIONAL_PARAMETERS = /(?<![\w$-])(?:shift|set)(?![\w-])/;
+
 function bindCalledFunctionArguments(
   view: CommandView,
   body: CommandProgram,
   home: string,
+  assignments: ReadonlyMap<string, string>,
 ): CommandProgram | undefined {
-  if (body.dialect !== 'posix' || movesPositionalParameters(body)) return undefined;
+  if (body.dialect !== 'posix' || MOVES_POSITIONAL_PARAMETERS.test(body.source)) return undefined;
   const name = getCalledCommandName(view);
   const bound = bindFunctionArguments(
     view.words.slice(view.words.findIndex((word) => word.text === name) + 1),
-    body.source,
+    body,
     home,
+    assignments,
   );
   if (bound === body.source) return undefined;
   const program = parseCommand(bound, 'posix');
   return program.status === 'complete' ? program : undefined;
-}
-
-function movesPositionalParameters(program: CommandProgram): boolean {
-  return program.nodes.some(
-    (node) =>
-      node.kind === 'function' ||
-      (node.kind === 'group' && movesPositionalParameters(node.body)) ||
-      (node.kind === 'command' && ['shift', 'set'].includes(getCalledCommandName(node) ?? '')),
-  );
 }
 
 function resultFromCommandMatch(

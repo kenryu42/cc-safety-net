@@ -7,7 +7,12 @@ import type {
   CommandWord,
 } from '@/core/shell/model';
 import { DEFAULT_COMMAND_PARSER_LIMITS, parseCommand } from '@/core/shell/parse';
-import { getBasename, normalizeCommandToken, parseShellArgv } from '@/core/shell/tokens';
+import {
+  getBasename,
+  hasUnclosedQuotes,
+  normalizeCommandToken,
+  parseShellArgv,
+} from '@/core/shell/tokens';
 import { projectCommandViews } from '@/core/shell/traversal';
 import type { EnvironmentContext } from '@/gate/analysis';
 import { analysisWordText, isLiteralExecutionSourceWord } from './command-words';
@@ -147,55 +152,142 @@ export function bindLiteralPositionalParameters(
   const values = words.slice(scriptIndex + 1);
   return scriptIndex === -1 || !values.every(isLiteralWord)
     ? script
-    : bindPositionalParameters(values.map(wordText), script);
+    : bindPositionalParameters(values.map(wordText), true, parseCommand(script, 'posix'));
 }
 
 export function bindFunctionArguments(
   words: readonly CommandWord[],
-  script: string,
+  body: CommandProgram,
   home: string,
+  assignments: ReadonlyMap<string, string>,
 ): string {
+  const firstUnknownFieldCount = words.findIndex(
+    (word) => !expandsToOneField(word) && expandKnownVariableWord(word, assignments) === null,
+  );
+  const countedWords =
+    firstUnknownFieldCount === -1 ? words : words.slice(0, firstUnknownFieldCount);
   return bindPositionalParameters(
     [
       null,
-      ...words.map((word) => {
+      ...countedWords.map((word) => {
         if (!isLiteralWord(word)) return null;
-        if (!word.raw.startsWith('~')) return wordText(word);
-        return word.raw === '~' ? home : expandHomeTildeWord(word, home);
+        if (word.raw === '~') return home;
+        if (word.raw.startsWith('~/')) return `${home}${wordText(word).slice(1)}`;
+        return word.raw.startsWith('~') ? null : wordText(word);
       }),
     ],
-    script,
+    firstUnknownFieldCount === -1,
+    body,
   );
 }
 
-function bindPositionalParameters(texts: readonly (string | null)[], script: string): string {
-  const bodyCanChangeFieldSplitting = /\bIFS\b/.test(script);
-  if (bodyCanChangeFieldSplitting) return script;
-  let bound = '';
-  let quote: "'" | '"' | null = null;
-  let index = 0;
-  while (index < script.length) {
-    const char = script[index] ?? '';
-    const reference =
-      quote === "'" ? null : /^\$(?:\{([0-9]+|[@*])\}|([0-9@*]))/.exec(script.slice(index));
-    if (reference) {
-      const parameter = reference[1] ?? reference[2];
+function expandsToOneField(word: CommandWord): boolean {
+  const unquotedRaw = word.raw.replace(/'[^']*'|"(?:[^"\\]|\\.)*"|\\./g, '');
+  return (
+    !/\{[^{}]*(?:,|\.\.)[^{}]*\}/.test(unquotedRaw) &&
+    word.parts.every(
+      (part, index) =>
+        part.provenance === 'literal' ||
+        (part.provenance !== 'glob' && !part.raw.includes('@') && isDoubleQuotedPart(word, index)),
+    )
+  );
+}
+
+function isDoubleQuotedPart(word: CommandWord, index: number): boolean {
+  return hasUnclosedQuotes(
+    word.parts
+      .slice(0, index)
+      .filter((part) => part.provenance === 'literal')
+      .map((part) => part.raw)
+      .join(''),
+  );
+}
+
+type BoundReference = { start: number; text: string; parameter: string; quoted: boolean };
+
+const POSITIONAL_REFERENCE_PART = /^(\$(?:\{([0-9]+|[@*])\}|([0-9@*])))[A-Za-z0-9_]*$/;
+
+function collectPositionalReferences(program: CommandProgram): BoundReference[] | undefined {
+  const nodeReferences = program.nodes.map((node) => {
+    if (node.kind === 'group') return collectPositionalReferences(node.body);
+    if (node.kind !== 'command') return [];
+    const words = [
+      ...node.words,
+      ...node.redirections.flatMap((redirection) =>
+        redirection.target ? [redirection.target] : [],
+      ),
+    ];
+    const unescapesBackticks = words.some((word) =>
+      word.parts.some(
+        (part) =>
+          part.provenance === 'command-substitution' &&
+          part.raw.startsWith('`') &&
+          part.raw.includes('\\'),
+      ),
+    );
+    const nested = node.nested.map(collectPositionalReferences);
+    if (unescapesBackticks || !nested.every((references) => references !== undefined)) {
+      return undefined;
+    }
+    return [
+      ...words.flatMap((word) =>
+        word.parts.flatMap((part, index) => {
+          const reference =
+            part.provenance === 'variable' ? POSITIONAL_REFERENCE_PART.exec(part.raw) : null;
+          return reference
+            ? [
+                {
+                  start: part.span.start,
+                  text: reference[1] ?? '',
+                  parameter: reference[2] ?? reference[3] ?? '',
+                  quoted: isDoubleQuotedPart(word, index),
+                },
+              ]
+            : [];
+        }),
+      ),
+      ...nested.flat(),
+    ];
+  });
+  return nodeReferences.every((references) => references !== undefined)
+    ? nodeReferences.flat()
+    : undefined;
+}
+
+function bindPositionalParameters(
+  values: readonly (string | null)[],
+  countIsKnown: boolean,
+  program: CommandProgram,
+): string {
+  const source = program.source;
+  const references = /\bIFS\b/.test(source) ? undefined : collectPositionalReferences(program);
+  if (!references) return source;
+  const replacements = references
+    .toSorted((left, right) => left.start - right.start)
+    .map((reference) => {
+      const start = reference.start - program.span.start;
+      const end = start + reference.text.length;
+      if (source.slice(start, end) !== reference.text) return undefined;
+      const position = Number(reference.parameter);
       const fields =
-        parameter === '@' || parameter === '*'
-          ? texts.slice(1)
-          : texts.slice(Number(parameter), Number(parameter) + 1);
+        reference.parameter === '@' || reference.parameter === '*'
+          ? countIsKnown
+            ? values.slice(1)
+            : [null]
+          : position < values.length || !countIsKnown
+            ? [values[position] ?? null]
+            : [];
       if (!fields.every((field): field is string => field !== null)) {
-        bound += reference[0];
-        index += reference[0].length;
-        continue;
+        return { start, end, text: reference.text };
       }
-      const unquotedValueWouldGlob = quote !== '"' && fields.some((field) => /[*?[]/.test(field));
-      if (unquotedValueWouldGlob) return script;
-      bound +=
-        quote === '"'
+      if (!reference.quoted && fields.some((field) => /[*?[]/.test(field))) return undefined;
+      return {
+        start,
+        end,
+        text: reference.quoted
           ? fields
               .map((field) => field.replace(/["$`\\]/g, '\\$&'))
-              .join(parameter === '@' ? '" "' : ' ')
+              .join(reference.parameter === '@' ? '" "' : ' ')
           : fields
               .map((field) =>
                 field
@@ -203,23 +295,18 @@ function bindPositionalParameters(texts: readonly (string | null)[], script: str
                   .map((part) => (part ? quoteShellWord(part) : ''))
                   .join(' '),
               )
-              .join(' ');
-      if (bound.length > MAX_POSITIONAL_EXPANSION_CHARACTERS) return script;
-      index += reference[0].length;
-      continue;
-    }
-    if (char === '\\' && quote !== "'") {
-      bound += script.slice(index, index + 2);
-      index += 2;
-      continue;
-    }
-    if ((char === "'" && quote !== '"') || (char === '"' && quote !== "'")) {
-      quote = quote ? null : char;
-    }
-    bound += char;
-    index++;
-  }
-  return bound;
+              .join(' '),
+      };
+    });
+  if (!replacements.every((replacement) => replacement !== undefined)) return source;
+  const bound =
+    replacements
+      .map(
+        (replacement, index) =>
+          `${source.slice(replacements[index - 1]?.end ?? 0, replacement.start)}${replacement.text}`,
+      )
+      .join('') + source.slice(replacements.at(-1)?.end ?? 0);
+  return bound.length > MAX_POSITIONAL_EXPANSION_CHARACTERS ? source : bound;
 }
 
 export function isLiteralHeredoc(heredoc: CommandHeredoc): boolean {
