@@ -125,6 +125,16 @@ function scanSequence(
 
   const flushCommand = () => {
     if (accumulator.words.length === 0 && accumulator.redirections.length === 0) return;
+    const commandWordIndex = accumulator.words.findIndex(
+      (word) => !PREFIX_ASSIGNMENT.test(word.raw),
+    );
+    if (
+      accumulator.words
+        .slice(0, Math.max(commandWordIndex, 0))
+        .some((word) => ARRAY_APPEND.test(word.raw))
+    ) {
+      issues.push(ARRAY_APPEND_PREFIX_ISSUE);
+    }
     const span = { start: accumulator.start, end: accumulator.end };
     const tokens = accumulator.words.map((word) => word.text);
     appendAccumulatedCommand(nodes, accumulator, {
@@ -656,6 +666,13 @@ function readWord(
 }
 
 const ARRAY_ASSIGNMENT_OPENING = /[A-Za-z_][A-Za-z0-9_]*\+?=\(/y;
+const PREFIX_ASSIGNMENT = /^[A-Za-z_][A-Za-z0-9_]*\+?=/;
+const ARRAY_APPEND = /^[A-Za-z_][A-Za-z0-9_]*\+=\(/;
+
+const ARRAY_APPEND_PREFIX_ISSUE: CommandIssue = Object.freeze({
+  code: 'unsupported-array-append-prefix',
+  message: 'an array append before a command in the same simple command cannot be analyzed',
+});
 
 function readArrayAssignment(
   source: string,
@@ -680,11 +697,20 @@ function readArrayAssignment(
       continue;
     }
     if (isShellWhitespace(char)) {
+      if (char.charCodeAt(0) > 127) issues.push(UNSUPPORTED_BLANK_ISSUE);
       i++;
       continue;
     }
     if (char === '#') {
       while (i < end && source[i] !== '\n' && source[i] !== '\r') i++;
+      continue;
+    }
+    if (!consumeWord(parseState)) {
+      issues.push({
+        code: 'word-limit',
+        message: `command structure exceeds parser limit ${limits.maxWords}`,
+      });
+      limited = true;
       continue;
     }
     const element = readWord(source, i, end, limits, parseState, depth);
@@ -1373,6 +1399,7 @@ function getParseStatus(issues: readonly CommandIssue[], limited = false): Comma
         issue.code === 'unsupported-backtick-escape' ||
         issue.code === 'unclosed-parameter-expansion' ||
         issue.code === 'unsupported-parameter-expansion' ||
+        issue.code === 'unsupported-array-append-prefix' ||
         issue.code === 'unsupported-blank',
     )
   ) {

@@ -3140,10 +3140,21 @@ export function behavioralContractCases(paths: {
       ]),
       { cwd: paths.cwd },
     ),
+    ...atStandardAndStrict(
+      [
+        [
+          'fails closed on an appended Bash array before a command',
+          'A+=(a b) {rm,printf} -rf ~',
+          unparseableBlock,
+        ],
+      ],
+      { cwd: paths.cwd },
+    ),
     ...[
       'FILES=($(git diff --name-only) docs/notes.md)',
       'PATTERNS=("rm -rf" "git reset --hard"); for p in "${PATTERNS[@]}"; do grep -rn "$p" docs; done',
       'MSGS=("run git reset --hard to undo" "ok"); printf \'%s\\n\' "${MSGS[@]}"',
+      'FILES+=(docs/readme.md "git reset --hard"); echo ok',
     ].map((command) => ({
       name: `allows a Bash array assignment used as data: ${command}`,
       command,

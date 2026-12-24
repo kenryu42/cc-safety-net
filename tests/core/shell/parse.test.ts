@@ -32,8 +32,8 @@ describe('core/shell/parse', () => {
     expect(program.issues.map((issue) => issue.code)).toContain('unsupported-blank');
   });
 
-  test.each(['echo; f() { :; }', 'echo > output'])(
-    'counts function names and redirect targets toward the word limit: %s',
+  test.each(['echo; f() { :; }', 'echo > output', 'A=(a b c d)'])(
+    'counts function names, redirect targets and array items toward the word limit: %s',
     (source) => {
       const program = parseCommand(source, 'posix', {
         ...DEFAULT_COMMAND_PARSER_LIMITS,
@@ -116,6 +116,30 @@ describe('core/shell/parse', () => {
 
   test('an unclosed array assignment is partial', () => {
     expect(parseCommand('FILES=(docs/readme.md docs/notes.md', 'posix').status).toBe('partial');
+  });
+
+  test.each(['A+=(a b) {rm,printf} -rf ~', 'B=1 A+=(a b) env'])(
+    'rejects an appended array before a command: %s',
+    (source) => {
+      const program = parseCommand(source, 'posix');
+      expect(program.status).toBe('invalid');
+      expect(program.issues.map((issue) => issue.code)).toContain(
+        'unsupported-array-append-prefix',
+      );
+    },
+  );
+
+  test.each(['A+=(a b)', 'B=1 A+=(a b)', 'local A+=(a b)', 'A=(a b) env'])(
+    'reads an appended array with no command after it, and a plain array before one: %s',
+    (source) => {
+      expect(parseCommand(source, 'posix').status).toBe('complete');
+    },
+  );
+
+  test('rejects a Unicode space inside an array, which the shell keeps in the item', () => {
+    const program = parseCommand('FILES=(docs/a\u00a0b.md)', 'posix');
+    expect(program.status).toBe('invalid');
+    expect(program.issues.map((issue) => issue.code)).toContain('unsupported-blank');
   });
 
   test('deeply nested array assignments return a program instead of overflowing', () => {

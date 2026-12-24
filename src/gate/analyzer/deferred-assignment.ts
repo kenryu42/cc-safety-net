@@ -2,7 +2,7 @@ import type { CommandNode, CommandProgram, CommandView, CommandWord } from '@/co
 import { chargeScan } from './text-scanner';
 
 const ASSIGNMENT_PATTERN = /^[A-Za-z_][A-Za-z0-9_]*=/;
-const ARRAY_ASSIGNMENT_OPENING = /^[A-Za-z_][A-Za-z0-9_]*=\(/;
+const ARRAY_ASSIGNMENT_NAME = /^([A-Za-z_][A-Za-z0-9_]*)\+?=\(/;
 
 export function isDataOnlyQuotedAssignment(
   view: CommandView,
@@ -11,9 +11,10 @@ export function isDataOnlyQuotedAssignment(
 ): boolean {
   const word = view.words[0];
   if (!program || !word || view.words.length !== 1 || view.dialect !== 'posix') return false;
-  const closedArray = ARRAY_ASSIGNMENT_OPENING.test(word.raw) && word.parts.at(-1)?.raw === ')';
-  if (word.provenance !== 'literal' || !(word.quoted || closedArray)) return false;
-  const name = /^([A-Za-z_][A-Za-z0-9_]*)=/.exec(word.text)?.[1];
+  const closedArrayName =
+    word.parts.at(-1)?.raw === ')' ? ARRAY_ASSIGNMENT_NAME.exec(word.raw)?.[1] : undefined;
+  if (word.provenance !== 'literal' || !(word.quoted || closedArrayName)) return false;
+  const name = closedArrayName ?? /^([A-Za-z_][A-Za-z0-9_]*)=/.exec(word.text)?.[1];
   if (!name) return false;
   chargeScan(scanWork, program.source, 2);
   const references = {
