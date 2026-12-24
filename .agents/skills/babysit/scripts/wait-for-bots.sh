@@ -57,7 +57,8 @@ def bots: [
       elif $c.state == "success" then "paused (\($c.description))"
       else "error (\($c.description))" end
     elif $c.status != "completed" then "running"
-    else "done (\($c.conclusion))" end)}] as $bots
+    elif $c.conclusion == "success" or $c.conclusion == "neutral" or $c.conclusion == "skipped" then "done (\($c.conclusion))"
+    else "error (\($c.conclusion))" end)}] as $bots
 
 | ([.reviews[] | select((.login | sub("\\[bot\\]$"; "")) as $l | any(bots[]; .login == $l)) | .at] | min) as $first_review
 | (if $first_review == null then 0
