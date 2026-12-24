@@ -197,15 +197,10 @@ braces"); `docs/rm-temp-target-security-findings.md` section 2.
 Aliases, shell functions, `PATH` or `IFS` mutation, sourced files, and disabled built-ins crafted
 to change what command text means at execution time. Tracking is limited to simple assignment-only
 variables (a binding made inside a `then`/`do`/`case` body is forgotten when that body closes),
-literal arguments of a function call (bound at each `$N`, `${N}`, `$@` or `$*` word part the
-parser reads in the body's commands, redirection targets and substitutions, never inside a nested
-function definition or heredoc; an argument that can become zero or several fields, such as an
-unquoted unresolved variable, a glob, a brace expansion or `"$@"`, leaves its own and later
-positions and `$@`/`$*` unbound, and so does a `$'...'` argument; nothing is bound when the body or
-an argument placed in it names `shift` or `set` (a `set` with only options, such as `set -e`, does
-not count), when the body names `IFS` or holds a `$'...'` with a backslash, or when an unquoted value would glob; `$0`, a `~user` argument, a quoted `$@` without
-arguments, and references inside a backtick substitution that escapes a quote, `$`, backslash or
-backtick stay unbound),
+literal arguments of a function call (the body is analyzed as written and, unless it names `shift` or
+`set --`, once more with each literal argument placed at its `$N`, `${N}`, `$@` or `$*`; either
+analysis can block, so a wrongly placed argument never removes a block; `$0`, a `~user` argument, and
+references in a nested function definition or heredoc are not replaced),
 literal `for` lists of at most eight words, explicit `cd` whose operand is literal or expands from
 those variables (a `cd` into a directory that exists at analysis time, or that an earlier `mkdir`
 in the same command created, with no redirection other than a plain `<`, `>`, `>>` or `>|` to

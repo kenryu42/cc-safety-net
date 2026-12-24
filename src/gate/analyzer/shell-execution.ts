@@ -150,149 +150,89 @@ export function bindLiteralPositionalParameters(
 ): string {
   const scriptIndex = findShellScriptIndex(words);
   const values = words.slice(scriptIndex + 1);
-  return scriptIndex === -1 || !values.every(isLiteralWord)
-    ? script
-    : bindPositionalParameters(values.map(wordText), true, parseCommand(script, 'posix'), true);
+  const bodyCanChangeFieldSplitting = /\bIFS\b/.test(script);
+  if (scriptIndex === -1 || !values.every(isLiteralWord) || bodyCanChangeFieldSplitting) {
+    return script;
+  }
+  const texts = values.map(wordText);
+  let bound = '';
+  let quote: "'" | '"' | null = null;
+  let index = 0;
+  while (index < script.length) {
+    const char = script[index] ?? '';
+    const reference =
+      quote === "'" ? null : /^\$(?:\{([0-9]+|[@*])\}|([0-9@*]))/.exec(script.slice(index));
+    if (reference) {
+      const parameter = reference[1] ?? reference[2];
+      const fields =
+        parameter === '@' || parameter === '*' ? texts.slice(1) : [texts[Number(parameter)] ?? ''];
+      const unquotedValueWouldGlob = quote !== '"' && fields.some((field) => /[*?[]/.test(field));
+      if (unquotedValueWouldGlob) return script;
+      bound += expandedFieldsText(fields, parameter, quote === '"');
+      if (bound.length > MAX_POSITIONAL_EXPANSION_CHARACTERS) return script;
+      index += reference[0].length;
+      continue;
+    }
+    if (char === '\\' && quote !== "'") {
+      bound += script.slice(index, index + 2);
+      index += 2;
+      continue;
+    }
+    if ((char === "'" && quote !== '"') || (char === '"' && quote !== "'")) {
+      quote = quote ? null : char;
+    }
+    bound += char;
+    index++;
+  }
+  return bound;
+}
+
+function expandedFieldsText(
+  fields: readonly string[],
+  parameter: string | undefined,
+  quoted: boolean,
+): string {
+  if (quoted) {
+    return fields
+      .map((field) => field.replace(/["$`\\]/g, '\\$&'))
+      .join(parameter === '@' ? '" "' : ' ');
+  }
+  return fields
+    .map((field) =>
+      field
+        .split(/[ \t\n]+/)
+        .map((part) => (part ? quoteShellWord(part) : ''))
+        .join(' '),
+    )
+    .join(' ');
 }
 
 export function bindFunctionArguments(
   words: readonly CommandWord[],
   body: CommandProgram,
   home: string,
-  assignments: ReadonlyMap<string, string>,
 ): string {
-  const firstUnknownFieldCount = words.findIndex(
-    (word) =>
-      word.raw.includes("$'") ||
-      (!expandsToOneField(word) && !expandKnownVariableWord(word, assignments)),
-  );
-  const countedWords =
-    firstUnknownFieldCount === -1 ? words : words.slice(0, firstUnknownFieldCount);
-  return bindPositionalParameters(
-    [
-      null,
-      ...countedWords.map((word) => {
-        if (!isLiteralWord(word)) return null;
-        if (word.raw === '~') return home;
-        if (word.raw.startsWith('~/')) return `${home}${wordText(word).slice(1)}`;
-        return word.raw.startsWith('~') ? null : wordText(word);
-      }),
-    ],
-    firstUnknownFieldCount === -1,
-    body,
-    false,
-  );
-}
-
-function expandsToOneField(word: CommandWord): boolean {
-  const quoted = partsInsideQuotes(word);
-  const unquotedRaw = word.raw.replace(/'[^']*'|"(?:[^"\\]|\\.)*"|\\./g, '');
-  return (
-    !/\{[^{}]*(?:,|\.\.)[^{}]*\}/.test(unquotedRaw) &&
-    word.parts.every(
-      (part, index) =>
-        part.provenance === 'literal' ||
-        (part.provenance !== 'glob' && !part.raw.includes('@') && quoted[index]),
-    )
-  );
-}
-
-function partsInsideQuotes(word: CommandWord): boolean[] {
-  const state = { inSingle: false, inDouble: false, escaped: false };
-  return word.parts.map((part) => {
-    const insideQuotes = state.inSingle || state.inDouble;
-    if (part.provenance === 'literal') {
-      for (const char of part.raw) advanceQuoteScanState(char, state);
-    }
-    return insideQuotes;
+  const values = words.map((word) => {
+    if (!isLiteralWord(word)) return null;
+    if (word.raw === '~') return home;
+    if (word.raw.startsWith('~/')) return `${home}${wordText(word).slice(1)}`;
+    return word.raw.startsWith('~') ? null : wordText(word);
   });
-}
-
-type BoundReference = { start: number; text: string; parameter: string; quoted: boolean };
-
-const POSITIONAL_REFERENCE = /^\$(?:\{([0-9]+|[@*])\}|([0-9@*]))/;
-const BACKTICK_ONLY_ESCAPE = /^`[^]*\\["$\\`]/;
-
-function collectPositionalReferences(
-  program: CommandProgram,
-  bindsEscapedBackticks: boolean,
-): BoundReference[] {
-  return program.nodes.flatMap((node) => {
-    if (node.kind === 'group') return collectPositionalReferences(node.body, bindsEscapedBackticks);
-    if (node.kind !== 'command') return [];
-    const words = [
-      ...node.words,
-      ...node.redirections.flatMap((redirection) =>
-        redirection.target ? [redirection.target] : [],
-      ),
-    ];
-    const nestedQuotesAreUnclear = words.some((word) =>
-      word.parts.some(
-        (part) => part.provenance === 'command-substitution' && BACKTICK_ONLY_ESCAPE.test(part.raw),
-      ),
-    );
-    return [
-      ...words.flatMap((word) => {
-        const quoted = partsInsideQuotes(word);
-        return word.parts.flatMap((part, index) => {
-          const reference =
-            part.provenance === 'variable' ? POSITIONAL_REFERENCE.exec(part.raw) : null;
-          return reference
-            ? [
-                {
-                  start: part.span.start,
-                  text: reference[0],
-                  parameter: reference[1] ?? reference[2] ?? '',
-                  quoted: quoted[index] ?? false,
-                },
-              ]
-            : [];
-        });
-      }),
-      ...(nestedQuotesAreUnclear && !bindsEscapedBackticks
-        ? []
-        : node.nested.flatMap((nested) =>
-            collectPositionalReferences(nested, bindsEscapedBackticks),
-          )),
-    ];
-  });
-}
-
-function bindPositionalParameters(
-  values: readonly (string | null)[],
-  countIsKnown: boolean,
-  program: CommandProgram,
-  bindsEscapedBackticks: boolean,
-): string {
-  const source = program.source;
-  if (/\bIFS\b/.test(source)) return source;
-  const references = collectPositionalReferences(program, bindsEscapedBackticks).toSorted(
-    (left, right) => left.start - right.start,
-  );
+  const source = body.source;
   let bound = '';
   let copied = 0;
-  for (const reference of references) {
-    const start = reference.start - program.span.start;
+  for (const reference of collectPositionalReferences(body).toSorted(
+    (left, right) => left.start - right.start,
+  )) {
+    const start = reference.start - body.span.start;
     const end = start + reference.text.length;
     if (source.slice(start, end) !== reference.text) return source;
-    const fields = positionalFields(reference.parameter, values, countIsKnown);
-    const quotedListIsEmpty =
-      reference.quoted && reference.parameter === '@' && fields.length === 0;
-    if (quotedListIsEmpty || !fields.every((field): field is string => field !== null)) continue;
+    const position = Number(reference.parameter);
+    const fields = Number.isNaN(position) ? values : values.slice(position - 1, position);
+    if (position === 0 || !fields.every((field): field is string => field !== null)) continue;
     if (!reference.quoted && fields.some((field) => /[*?[]/.test(field))) return source;
     bound += source.slice(copied, start);
-    bound += reference.quoted
-      ? fields
-          .map((field) => field.replace(/["$`\\]/g, '\\$&'))
-          .join(reference.parameter === '@' ? '" "' : ' ')
-      : fields
-          .map((field) =>
-            field
-              .split(/[ \t\n]+/)
-              .map((part) => (part ? quoteShellWord(part) : ''))
-              .join(' '),
-          )
-          .join(' ');
+    bound += expandedFieldsText(fields, reference.parameter, reference.quoted);
     if (bound.length > MAX_POSITIONAL_EXPANSION_CHARACTERS) return source;
     copied = end;
   }
@@ -300,14 +240,45 @@ function bindPositionalParameters(
   return bound.length > MAX_POSITIONAL_EXPANSION_CHARACTERS ? source : bound;
 }
 
-function positionalFields(
-  parameter: string,
-  values: readonly (string | null)[],
-  countIsKnown: boolean,
-): readonly (string | null)[] {
-  if (parameter === '@' || parameter === '*') return countIsKnown ? values.slice(1) : [null];
-  const position = Number(parameter);
-  return position < values.length || !countIsKnown ? [values[position] ?? null] : [];
+type BoundReference = { start: number; text: string; parameter: string; quoted: boolean };
+
+const POSITIONAL_REFERENCE = /^\$(?:\{([0-9]+|[@*])\}|([0-9@*]))/;
+
+function collectPositionalReferences(program: CommandProgram): BoundReference[] {
+  return program.nodes.flatMap((node) => {
+    if (node.kind === 'group') return collectPositionalReferences(node.body);
+    if (node.kind !== 'command') return [];
+    const words = [
+      ...node.words,
+      ...node.redirections.flatMap((redirection) =>
+        redirection.target ? [redirection.target] : [],
+      ),
+    ];
+    return [
+      ...words.flatMap(wordPositionalReferences),
+      ...node.nested.flatMap(collectPositionalReferences),
+    ];
+  });
+}
+
+function wordPositionalReferences(word: CommandWord): BoundReference[] {
+  const state = { inSingle: false, inDouble: false, escaped: false };
+  return word.parts.flatMap((part) => {
+    if (part.provenance === 'literal') {
+      for (const char of part.raw) advanceQuoteScanState(char, state);
+    }
+    const reference = part.provenance === 'variable' ? POSITIONAL_REFERENCE.exec(part.raw) : null;
+    return reference
+      ? [
+          {
+            start: part.span.start,
+            text: reference[0],
+            parameter: reference[1] ?? reference[2] ?? '',
+            quoted: state.inDouble,
+          },
+        ]
+      : [];
+  });
 }
 
 export function isLiteralHeredoc(heredoc: CommandHeredoc): boolean {

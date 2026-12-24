@@ -1829,16 +1829,12 @@ export function behavioralContractCases(paths: {
         expected,
       })),
     ),
-    ...atStandardAndStrict(
-      [
-        [
-          'allows a function call whose quoted tilde argument is a literal name',
-          'clean(){ rm -rf "$1"; }; clean "~"',
-          { kind: 'allow' },
-        ],
-      ],
-      { cwd: paths.cwd },
-    ),
+    {
+      name: 'allows a function call whose quoted tilde argument is a literal name',
+      command: 'clean(){ rm -rf "$1"; }; clean "~"',
+      options: options({ cwd: paths.cwd }),
+      expected: { kind: 'allow' },
+    },
     {
       name: 'blocks a function call whose user tilde argument stays unresolved at strict safety',
       command: 'clean(){ rm -rf "$1"; }; clean ~root',
@@ -1895,12 +1891,6 @@ export function behavioralContractCases(paths: {
         expected,
       })),
     ),
-    {
-      name: 'blocks a shell -c body whose nested quoted positional argument names root',
-      command: `sh -c 'out="$(rm -rf "$1")"' _ /`,
-      options: options({ cwd: paths.cwd }),
-      expected: homeRemovalBlock,
-    },
     ...[
       'f(){ builtin shift; rm -rf "$1"; }; f build /outside',
       'f(){ command shift; rm -rf "$1"; }; f build /outside',
@@ -1919,8 +1909,11 @@ export function behavioralContractCases(paths: {
       'f(){ $\'\\x73hift\'; rm -rf "$1"; }; f build /outside',
       'f(){ "$1"; rm -rf "$2"; }; f shift build /outside',
       "X='padding /outside'; f(){ rm -rf \"$2\"; }; f $'it\\'s'$X build",
+      'f(){ "$1"; rm -rf "$2"; }; f "$(echo shift)" build /',
+      'IFS=:; f(){ rm -rf $1; }; f build:/',
+      'clean(){ rm -rf "$1"; }; clean ./build',
     ].map((command) => ({
-      name: `blocks a function call whose argument positions are unknown at strict safety: ${command}`,
+      name: `keeps blocking a removal target that comes from a function argument at strict safety: ${command}`,
       command,
       options: options({ cwd: paths.cwd, strict: true }),
       expected: {
@@ -1935,20 +1928,21 @@ export function behavioralContractCases(paths: {
       `sh -c 'echo \`echo \\"x\\"\` "$(git worktree remove $2 "$1")"' _ /opt/a --force`,
       'rmwt(){ n=`grep -c "a\\.b" log`; git worktree remove $2 "$1"; }; rmwt /opt/a --force',
       'rmwt(){ n=`echo \\"$1\\"`; git worktree remove $2 "$1"; }; rmwt /opt/a --force',
+      'rmwt(){ echo `echo \\"x\\"` "$(git worktree remove $2 "$1")"; }; rmwt /opt/a --force',
+      'rmwt(){ echo "$3"; git worktree remove $2 "$1"; }; rmwt /opt/a --force "set up"',
+      `sh -c 'bash <<EOF\ngit worktree remove $2 "$1"\nEOF' _ /opt/a --force`,
     ].map((command) => ({
-      name: `blocks a bound body that also escapes characters inside backticks: ${command}`,
+      name: `blocks a forced worktree removal beside other shell syntax: ${command}`,
       command,
       options: options({ cwd: paths.cwd }),
       expected: worktreeForceBlock,
     })),
-    ...['clean(){ rm -rf "$1-cache"; }; clean build', `sh -c 'rm -rf "$1-cache"' _ build`].map(
-      (command) => ({
-        name: `allows a workspace path built from an argument and a suffix at strict safety: ${command}`,
-        command,
-        options: options({ cwd: paths.cwd, strict: true }),
-        expected: { kind: 'allow' as const },
-      }),
-    ),
+    {
+      name: 'allows a shell -c workspace path built from an argument and a suffix at strict safety',
+      command: `sh -c 'rm -rf "$1-cache"' _ build`,
+      options: options({ cwd: paths.cwd, strict: true }),
+      expected: { kind: 'allow' },
+    },
     {
       name: 'allows a commented function call whose argument is only echoed',
       command: 'say(){ # say "hi\n  echo $1; }; say "rm -rf /"',

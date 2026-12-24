@@ -421,38 +421,29 @@ function analyzeProgram(
           valuesUnused && !isPipelineConnector(nextConnector),
         );
         if (result) return { result: { ...result, sourceOffset: node.span.start }, states };
-        const definedBody = getCalledFunctionBody(node, analyzedState.functionDefinitions);
+        const functionBody = getCalledFunctionBody(node, analyzedState.functionDefinitions);
         const boundBody =
-          definedBody &&
-          bindCalledFunctionArguments(
-            node,
-            definedBody,
-            options.environment.home,
-            analyzedState.shellGitContextState.shellAssignments,
-          );
-        const functionBody = boundBody ?? definedBody;
-
-        if (functionBody) {
-          options.budget.charge('derivedTokens', countCommandProgramWords(functionBody));
+          functionBody && bindCalledFunctionArguments(node, functionBody, options.environment.home);
+        const analyzeBody = (body: CommandProgram, bodyState: AnalysisState) => {
+          options.budget.charge('derivedTokens', countCommandProgramWords(body));
+          return depth + 1 >= LIMITS.recursionDepth.cap
+            ? recursionLimitAnalysis(node.displayText, options, [bodyState])
+            : analyzeProgram(body, depth + 1, options, originalCwd, [bodyState]);
+        };
+        const boundResult =
+          boundBody && analyzeBody(boundBody, cloneAnalysisState(analyzedState)).result;
+        if (boundResult) {
+          return { result: { ...boundResult, sourceOffset: node.span.start }, states };
         }
         const functionAnalysis = functionBody
-          ? depth + 1 >= LIMITS.recursionDepth.cap
-            ? recursionLimitAnalysis(node.displayText, options, [analyzedState])
-            : analyzeProgram(functionBody, depth + 1, options, originalCwd, [analyzedState])
+          ? analyzeBody(functionBody, analyzedState)
           : {
               result: null,
               states: forkForLoopStates(node, analyzedState).flatMap((loopState) =>
                 forkUncertainCwdStates(node, commandState, loopState, negated),
               ),
             };
-        if (functionAnalysis.result) {
-          return boundBody
-            ? {
-                ...functionAnalysis,
-                result: { ...functionAnalysis.result, sourceOffset: node.span.start },
-              }
-            : functionAnalysis;
-        }
+        if (functionAnalysis.result) return functionAnalysis;
         successStates.push(
           ...getSuccessfulAnalysisStates(
             state,
@@ -1833,34 +1824,21 @@ function getCalledFunctionBody(
   return name === undefined ? undefined : functions.get(name);
 }
 
-const MOVES_POSITIONAL_PARAMETERS = /(?<![\w$/-])(?:shift|set)(?![\w/-])/;
-const SET_WITH_ONLY_OPTIONS =
-  /(?<![\w$/-])set(?:[ \t]+[-+](?:[A-Za-z]*o[ \t]+[a-z]+|[A-Za-z]+))+(?=[ \t]*(?:[;\n&|)]|$)|[ \t]+#)/g;
-const ANSI_C_ESCAPE = /\$'[^']*\\/;
+const MOVES_POSITIONAL_PARAMETERS = /\bshift\b|\bset\s+--/;
 
 function bindCalledFunctionArguments(
   view: CommandView,
   body: CommandProgram,
   home: string,
-  assignments: ReadonlyMap<string, string>,
 ): CommandProgram | undefined {
-  if (body.dialect !== 'posix') return undefined;
+  if (body.dialect !== 'posix' || MOVES_POSITIONAL_PARAMETERS.test(body.source)) return undefined;
   const name = getCalledCommandName(view);
   const bound = bindFunctionArguments(
     view.words.slice(view.words.findIndex((word) => word.text === name) + 1),
     body,
     home,
-    assignments,
   );
-  if (
-    bound === body.source ||
-    ANSI_C_ESCAPE.test(bound) ||
-    MOVES_POSITIONAL_PARAMETERS.test(
-      bound.replace(SET_WITH_ONLY_OPTIONS, '').replace(/\$?["']|\\/g, ''),
-    )
-  ) {
-    return undefined;
-  }
+  if (bound === body.source) return undefined;
   const program = parseCommand(bound, 'posix');
   return program.status === 'complete' ? program : undefined;
 }
