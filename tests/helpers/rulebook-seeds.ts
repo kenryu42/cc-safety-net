@@ -26,7 +26,7 @@ export type SeedLockEntry = {
   display_ref: string;
 };
 
-const DOCKER_PRUNE_RULE: SeedRule = {
+export const DOCKER_PRUNE_RULE: SeedRule = {
   name: 'block-docker-system-prune',
   command: 'docker',
   subcommand: 'system',

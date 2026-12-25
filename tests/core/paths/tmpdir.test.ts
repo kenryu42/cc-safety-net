@@ -101,6 +101,13 @@ describe.skipIf(!POSIX_TEMP_ROOTS)('trusted temp locations', () => {
 });
 
 describe.skipIf(!POSIX_TEMP_ROOTS)('tmpdir trust for a command', () => {
+  const untrustedAssignment = (name: string, value: string) => ({
+    name,
+    env: {},
+    assign: { TMPDIR: value },
+    expected: { overridden: true, trusted: false, effective: value, splitting: false },
+  });
+
   const rows: {
     name: string;
     env: Record<string, string>;
@@ -136,54 +143,25 @@ describe.skipIf(!POSIX_TEMP_ROOTS)('tmpdir trust for a command', () => {
       assign: { TMPDIR: '/tmp/build' },
       expected: { overridden: false, trusted: true, effective: '/tmp/build', splitting: false },
     },
-    {
-      name: 'reports an assignment that moves TMPDIR outside the temp roots',
-      env: {},
-      assign: { TMPDIR: '/Users' },
-      expected: { overridden: true, trusted: false, effective: '/Users', splitting: false },
-    },
+    untrustedAssignment('reports an assignment that moves TMPDIR outside the temp roots', '/Users'),
     {
       name: 'reports an empty assignment, because $TMPDIR/foo would expand to /foo',
       env: { TMPDIR: '/tmp' },
       assign: { TMPDIR: '' },
       expected: { overridden: true, trusted: false, effective: '', splitting: false },
     },
-    {
-      name: 'reports an assignment carrying a variable the value cannot be read through',
-      env: {},
-      assign: { TMPDIR: '/tmp/$x' },
-      expected: { overridden: true, trusted: false, effective: '/tmp/$x', splitting: false },
-    },
-    {
-      name: 'reports an assignment carrying a command substitution',
-      env: {},
-      assign: { TMPDIR: '/tmp/`x`' },
-      expected: { overridden: true, trusted: false, effective: '/tmp/`x`', splitting: false },
-    },
-    {
-      name: 'reports an assignment carrying a glob',
-      env: {},
-      assign: { TMPDIR: '/tmp/*' },
-      expected: { overridden: true, trusted: false, effective: '/tmp/*', splitting: false },
-    },
-    {
-      name: 'reports an assignment carrying a brace expansion',
-      env: {},
-      assign: { TMPDIR: '/tmp/{a,b}' },
-      expected: { overridden: true, trusted: false, effective: '/tmp/{a,b}', splitting: false },
-    },
-    {
-      name: 'reports an assignment carrying an extglob',
-      env: {},
-      assign: { TMPDIR: '/tmp/+(x)' },
-      expected: { overridden: true, trusted: false, effective: '/tmp/+(x)', splitting: false },
-    },
-    {
-      name: 'reports an assignment carrying whitespace the shell would split',
-      env: {},
-      assign: { TMPDIR: '/tmp/a b' },
-      expected: { overridden: true, trusted: false, effective: '/tmp/a b', splitting: false },
-    },
+    untrustedAssignment(
+      'reports an assignment carrying a variable the value cannot be read through',
+      '/tmp/$x',
+    ),
+    untrustedAssignment('reports an assignment carrying a command substitution', '/tmp/`x`'),
+    untrustedAssignment('reports an assignment carrying a glob', '/tmp/*'),
+    untrustedAssignment('reports an assignment carrying a brace expansion', '/tmp/{a,b}'),
+    untrustedAssignment('reports an assignment carrying an extglob', '/tmp/+(x)'),
+    untrustedAssignment(
+      'reports an assignment carrying whitespace the shell would split',
+      '/tmp/a b',
+    ),
     {
       name: 'lets a trusted assignment override an untrusted inherited value',
       env: { TMPDIR: '/Users' },

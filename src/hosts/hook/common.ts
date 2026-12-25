@@ -8,6 +8,7 @@ import {
   projectGuardDenial,
 } from '@/core/denial';
 import { createProcessEnvironment, type Environment } from '@/core/environment';
+import { isRecord } from '@/core/is-record';
 import {
   blocksOnHookFailure,
   ENV_FLAGS,
@@ -167,7 +168,7 @@ async function runHookAdapter<T>(
   if (input === undefined) {
     return;
   }
-  if (!input || typeof input !== 'object' || Array.isArray(input)) {
+  if (!isRecord(input)) {
     adapter.outputDeny(createFailedClosedDenial({ hookFailure: 'unreadable hook input' }));
     return;
   }
@@ -302,25 +303,21 @@ function getHookGuardErrorLabel(stage: GuardStage): string {
   return 'hook analysis failed';
 }
 
-function getRawHookToolInput(input: unknown): unknown {
-  if (!input || typeof input !== 'object' || Array.isArray(input)) return undefined;
-  if (Object.hasOwn(input, 'tool_input')) return (input as Record<string, unknown>).tool_input;
-  const toolCall = (input as Record<string, unknown>).toolCall;
-  if (toolCall && typeof toolCall === 'object' && !Array.isArray(toolCall)) {
-    return (toolCall as Record<string, unknown>).args;
-  }
-  return undefined;
+function toolCallArgs(input: Record<string, unknown>): unknown {
+  const toolCall = input.toolCall;
+  return isRecord(toolCall) ? toolCall.args : undefined;
 }
 
-function getHookAuditCwd(input: unknown): string | null {
-  if (!input || typeof input !== 'object' || Array.isArray(input)) return null;
-  const cwd = (input as Record<string, unknown>).cwd;
+function getRawHookToolInput(input: Record<string, unknown>): unknown {
+  return Object.hasOwn(input, 'tool_input') ? input.tool_input : toolCallArgs(input);
+}
+
+function getHookAuditCwd(input: Record<string, unknown>): string | null {
+  const cwd = input.cwd;
   if (typeof cwd === 'string') return cwd;
-  const toolCall = (input as Record<string, unknown>).toolCall;
-  if (!toolCall || typeof toolCall !== 'object' || Array.isArray(toolCall)) return null;
-  const args = (toolCall as Record<string, unknown>).args;
-  if (!args || typeof args !== 'object' || Array.isArray(args)) return null;
-  const commandCwd = (args as Record<string, unknown>).Cwd;
+  const args = toolCallArgs(input);
+  if (!isRecord(args)) return null;
+  const commandCwd = args.Cwd;
   return typeof commandCwd === 'string' ? commandCwd : null;
 }
 

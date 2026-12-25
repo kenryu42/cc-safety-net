@@ -1,6 +1,7 @@
-import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Environment } from '@/core/environment';
+import { isRecord } from '@/core/is-record';
 import { findClaudeCursorPluginManifest } from '@/hosts/claude-code/detect';
 import {
   CURSOR_HOOK_COMMAND,
@@ -8,21 +9,18 @@ import {
   getCursorHooksPath,
   getCursorPluginDirs,
 } from '@/hosts/cursor/install';
-import type { DetectContext, HookDetection } from '@/hosts/detect/context';
+import { type DetectContext, type HookDetection, readHookConfig } from '@/hosts/detect/context';
 
 function _findCursorManagedEntries(config: unknown): Array<Record<string, unknown>> {
-  if (!config || typeof config !== 'object' || Array.isArray(config)) return [];
-  const hooks = (config as Record<string, unknown>).hooks;
-  if (!hooks || typeof hooks !== 'object' || Array.isArray(hooks)) return [];
-  const preToolUse = (hooks as Record<string, unknown>).preToolUse;
+  if (!isRecord(config)) return [];
+  const hooks = config.hooks;
+  if (!isRecord(hooks)) return [];
+  const preToolUse = hooks.preToolUse;
   if (!Array.isArray(preToolUse)) return [];
 
   return preToolUse.filter(
     (entry): entry is Record<string, unknown> =>
-      !!entry &&
-      typeof entry === 'object' &&
-      !Array.isArray(entry) &&
-      (entry as Record<string, unknown>).command === CURSOR_HOOK_COMMAND,
+      isRecord(entry) && entry.command === CURSOR_HOOK_COMMAND,
   );
 }
 
@@ -114,25 +112,9 @@ export function detect(context: DetectContext): HookDetection {
 function detectHookConfig(context: DetectContext): HookDetection {
   const configPath = getCursorHooksPath(context.environment);
 
-  if (!existsSync(configPath)) {
-    return { platform: 'cursor', status: 'n/a', configPath };
-  }
-
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(readFileSync(configPath, 'utf-8'));
-  } catch (e) {
-    return {
-      platform: 'cursor',
-      status: 'n/a',
-      configPath,
-      errors: [
-        `Failed to parse Cursor hooks config ${configPath}: ${e instanceof Error ? e.message : String(e)}`,
-      ],
-    };
-  }
-
-  const entries = _findCursorManagedEntries(parsed);
+  const config = readHookConfig<unknown>('cursor', 'Cursor', configPath, JSON.parse);
+  if ('status' in config) return config;
+  const entries = _findCursorManagedEntries(config.value);
   if (entries.length === 0) {
     return { platform: 'cursor', status: 'n/a', configPath };
   }

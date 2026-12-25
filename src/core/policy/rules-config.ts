@@ -5,6 +5,7 @@ import {
   type PolicyFilesystemTarget,
   readPolicyFile,
 } from '@/core/io/safe-read';
+import { isRecord } from '@/core/is-record';
 import { COMMAND_PATTERN, MAX_REASON_LENGTH } from '@/core/rules/constants';
 import { RULE_SOURCE_LIMIT, RULE_SOURCE_LIMIT_ERROR } from './resource-limits';
 import { getRulebookSourceSyntaxError } from './source-syntax';
@@ -441,8 +442,4 @@ export function renderIssuePath(path: readonly PropertyKey[]): string {
 
 export function isBlockIntent(value: unknown): boolean {
   return (BLOCK_INTENTS as readonly unknown[]).includes(value);
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return !!value && typeof value === 'object' && !Array.isArray(value);
 }

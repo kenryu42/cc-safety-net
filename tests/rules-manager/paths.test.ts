@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, spyOn, test } from 'bun:test';
 import { join } from 'node:path';
-import { getScopePaths } from '@/rules-manager/paths';
+import type { PolicyFilesystemLabel } from '@/core/io/safe-read';
+import { getScopePaths, type ScopePaths } from '@/rules-manager/paths';
 import type { SyncRulesConfigOptions } from '@/rules-manager/types';
 import {
   createTempRoot,
@@ -11,14 +12,7 @@ import {
 
 afterEach(removeTempRoots);
 
-function scopeOf(paths: {
-  configDir: string;
-  configPath: string;
-  lockPath: string;
-  filesystemScope: { root: string; label: string };
-  configTarget: { path: string };
-  lockTarget: { path: string };
-}) {
+function scopeOf(paths: ScopePaths) {
   return {
     configDir: paths.configDir,
     configPath: paths.configPath,
@@ -39,13 +33,10 @@ function withCwd<T>(cwd: string, run: () => T): T {
   }
 }
 
-function sides(label: string) {
-  const side = (name: string) => {
-    const root = createTempRoot(`${label}-${name}-`);
-    const home = join(root, 'home');
-    return { root, home, project: join(root, 'project'), values: isolationEnv(home) };
-  };
-  return { ported: side('ported') };
+function scopeFixture(label: string) {
+  const root = createTempRoot(`${label}-ported-`);
+  const home = join(root, 'home');
+  return { root, home, project: join(root, 'project'), values: isolationEnv(home) };
 }
 
 const ROWS: Array<{
@@ -113,13 +104,15 @@ const ROWS: Array<{
   },
 ];
 
-function scopeIn(configDir: string, root: string, label: string) {
+function scopeIn(configDir: string, root: string, label: PolicyFilesystemLabel) {
+  const configPath = join(configDir, 'rule.json');
+  const lockPath = join(configDir, 'rule.lock');
   return {
     configDir,
-    configPath: join(configDir, 'rule.json'),
-    lockPath: join(configDir, 'rule.lock'),
-    configTarget: join(configDir, 'rule.json'),
-    lockTarget: join(configDir, 'rule.lock'),
+    configPath,
+    lockPath,
+    configTarget: configPath,
+    lockTarget: lockPath,
     root,
     label,
   };
@@ -127,20 +120,22 @@ function scopeIn(configDir: string, root: string, label: string) {
 
 describe('getScopePaths resolves the scope the shipped module resolves', () => {
   test.each(ROWS)('$name', (row) => {
-    const { ported } = sides('scope-paths');
+    const fixture = scopeFixture('scope-paths');
     expect(
-      scopeOf(getScopePaths(environmentFor(ported.home, ported.values), row.options(ported.root))),
-    ).toEqual(scopeIn(row.configDir(ported.root), row.root(ported.root), row.label));
+      scopeOf(
+        getScopePaths(environmentFor(fixture.home, fixture.values), row.options(fixture.root)),
+      ),
+    ).toEqual(scopeIn(row.configDir(fixture.root), row.root(fixture.root), row.label));
   });
 
   test('an omitted working directory falls back to the process one', () => {
-    const { ported } = sides('scope-paths-cwd');
+    const fixture = scopeFixture('scope-paths-cwd');
     expect(
-      withCwd(ported.project, () =>
-        scopeOf(getScopePaths(environmentFor(ported.home, ported.values), {})),
+      withCwd(fixture.project, () =>
+        scopeOf(getScopePaths(environmentFor(fixture.home, fixture.values), {})),
       ),
     ).toEqual(
-      scopeIn(join(ported.project, '.cc-safety-net', 'rules'), ported.project, 'project policy'),
+      scopeIn(join(fixture.project, '.cc-safety-net', 'rules'), fixture.project, 'project policy'),
     );
   });
 });

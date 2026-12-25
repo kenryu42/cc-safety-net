@@ -246,11 +246,8 @@ async function handleRequest(
   }
 
   if (request.method === 'POST' && url.pathname === '/api/preferences') {
-    const body = await readJsonBody(request);
-    if (!body.ok) {
-      sendJson(response, body.status, { errors: [body.error] });
-      return;
-    }
+    const body = await readJsonBody(request, response);
+    if (!body) return;
     const update = parsePreferenceUpdate(body.value);
     if (!update) {
       sendJson(response, 400, {
@@ -297,22 +294,16 @@ async function handleRequest(
   }
 
   if (request.method === 'POST' && url.pathname === '/api/policy/preview') {
-    const body = await readJsonBody(request);
-    if (!body.ok) {
-      sendJson(response, body.status, { errors: [body.error] });
-      return;
-    }
+    const body = await readJsonBody(request, response);
+    if (!body) return;
     const result = previewUserPolicyForGui(environment, body.value);
     sendJson(response, result.errors.length > 0 ? 400 : 200, result);
     return;
   }
 
   if (request.method === 'POST' && url.pathname === '/api/policy/explain') {
-    const body = await readJsonBody(request);
-    if (!body.ok) {
-      sendJson(response, body.status, { errors: [body.error] });
-      return;
-    }
+    const body = await readJsonBody(request, response);
+    if (!body) return;
     const payload = body.value as { command?: unknown; policy?: unknown } | null;
     if (payload === null || typeof payload.command !== 'string') {
       sendJson(response, 400, { errors: ['command must be a string'] });
@@ -332,11 +323,8 @@ async function handleRequest(
   }
 
   if (request.method === 'POST' && url.pathname === '/api/policy') {
-    const body = await readJsonBody(request);
-    if (!body.ok) {
-      sendJson(response, body.status, { errors: [body.error] });
-      return;
-    }
+    const body = await readJsonBody(request, response);
+    if (!body) return;
     const result = writeUserPolicyFromGui(environment, body.value, options);
     sendJson(response, result.errors.length > 0 ? 400 : 200, result);
     return;
@@ -501,11 +489,8 @@ async function handleRequest(
     request.method === 'POST' &&
     (url.pathname === '/api/install' || url.pathname === '/api/uninstall')
   ) {
-    const body = await readJsonBody(request);
-    if (!body.ok) {
-      sendJson(response, body.status, { errors: [body.error] });
-      return;
-    }
+    const body = await readJsonBody(request, response);
+    if (!body) return;
     const target = (body.value as { target?: unknown } | null)?.target;
     if (typeof target !== 'string' || !INSTALL_TARGETS.some((entry) => entry.target === target)) {
       sendJson(response, 400, { error: 'unknown target' });
@@ -585,11 +570,8 @@ async function readProjectDraft(
 ): Promise<{ dir: string; proposal: unknown } | null> {
   const dir = resolveDraftProjectDir(session, options);
   const revision = session.revision;
-  const body = await readJsonBody(request);
-  if (!body.ok) {
-    sendJson(response, body.status, { errors: [body.error] });
-    return null;
-  }
+  const body = await readJsonBody(request, response);
+  if (!body) return null;
   const payload = body.value as { proposal?: unknown; revision?: unknown } | null;
 
   if (typeof payload?.revision !== 'number') {
@@ -696,25 +678,26 @@ const MAX_JSON_BODY_BYTES = 1_048_576;
 
 async function readJsonBody(
   request: IncomingMessage,
-): Promise<{ ok: true; value: unknown } | { ok: false; status: 400 | 413; error: string }> {
+  response: ServerResponse,
+): Promise<{ value: unknown } | undefined> {
   const chunks: Buffer[] = [];
   let bytes = 0;
   for await (const chunk of request) {
     const buffer = chunk as Buffer;
     bytes += buffer.byteLength;
     if (bytes > MAX_JSON_BODY_BYTES) {
-      return { ok: false, status: 413, error: 'Request body is too large' };
+      sendJson(response, 413, { errors: ['Request body is too large'] });
+      return;
     }
     chunks.push(buffer);
   }
   try {
-    return { ok: true, value: JSON.parse(Buffer.concat(chunks).toString('utf-8') || '{}') };
+    return { value: JSON.parse(Buffer.concat(chunks).toString('utf-8') || '{}') };
   } catch (error) {
-    return {
-      ok: false,
-      status: 400,
-      error: `Invalid JSON: ${error instanceof Error ? error.message : String(error)}`,
-    };
+    sendJson(response, 400, {
+      errors: [`Invalid JSON: ${error instanceof Error ? error.message : String(error)}`],
+    });
+    return;
   }
 }
 

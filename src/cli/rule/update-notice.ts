@@ -3,6 +3,7 @@ import { dirname, join } from 'node:path';
 import { getAuditLogHomeDir } from '@/audit/writer';
 import { checkForUpdates, isNewerVersion } from '@/cli/doctor/updates';
 import type { Environment } from '@/core/environment';
+import { isRecord } from '@/core/is-record';
 import { getPackageVersion } from '@/hosts/system-info';
 
 type UpdateCache = {
@@ -54,12 +55,10 @@ export async function getUpdateNotice(
 }
 
 async function readUpdateCache(path: string, now: number): Promise<UpdateCache> {
-  const value = await readFile(path, 'utf8')
+  const record = await readFile(path, 'utf8')
     .then((json) => JSON.parse(json) as unknown)
     .catch(() => undefined);
-  if (!value || typeof value !== 'object' || Array.isArray(value)) return {};
-
-  const record = value as Record<string, unknown>;
+  if (!isRecord(record)) return {};
   const timestamp = (candidate: unknown) =>
     typeof candidate === 'number' && Number.isFinite(candidate) && candidate <= now
       ? candidate

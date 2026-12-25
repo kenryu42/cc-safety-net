@@ -363,7 +363,8 @@ main {
   padding: var(--card-x);
 }
 
-.card.list {
+.card.list,
+.panel-list {
   display: grid;
   padding: 4px;
 }
@@ -389,11 +390,6 @@ main {
 .panel-head > div:first-child {
   flex: 1 1 0;
   min-width: 0;
-}
-
-.panel-list {
-  display: grid;
-  padding: 4px;
 }
 
 .panel-rows {
@@ -533,11 +529,6 @@ button:hover:not(:disabled),
   background: var(--hover);
 }
 
-button:disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
-}
-
 button svg {
   width: 15px;
   height: 15px;
@@ -639,7 +630,8 @@ textarea {
   padding: 0 10px;
 }
 
-input.mono {
+input.mono,
+textarea {
   font-family: var(--font-mono);
   font-size: 13px;
 }
@@ -647,8 +639,6 @@ input.mono {
 textarea {
   min-height: 96px;
   padding: 8px 10px;
-  font-family: var(--font-mono);
-  font-size: 13px;
   line-height: 1.55;
   resize: vertical;
 }
@@ -663,6 +653,7 @@ textarea::placeholder {
   color: var(--faint);
 }
 
+button:disabled,
 input:disabled {
   opacity: 0.5;
   cursor: not-allowed;
@@ -1004,28 +995,24 @@ input[readonly] {
   font-weight: 500;
 }
 
-.feed-agent {
+.feed-agent,
+.feed-command,
+.feed-rule {
   overflow: hidden;
-  color: var(--muted);
-  font-size: 13px;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.feed-command {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+.feed-agent {
+  color: var(--muted);
+  font-size: 13px;
 }
 
 .feed-rule {
   max-width: 30ch;
-  overflow: hidden;
   color: var(--faint);
   font-family: var(--font-mono);
   font-size: 12.5px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 .day-heading {
@@ -2419,18 +2406,12 @@ button.chip:hover:not(:disabled) {
     grid-template-columns: 72px minmax(0, 1fr);
   }
 
-  .rule-count-row {
-    grid-template-columns: minmax(0, 1fr) auto;
-  }
-
+  .rule-count-row,
   .agent-row {
     grid-template-columns: minmax(0, 1fr) auto;
   }
 
-  .agent-status:empty {
-    display: none;
-  }
-
+  .agent-status:empty,
   .agent-version {
     display: none;
   }
@@ -2443,11 +2424,6 @@ button.chip:hover:not(:disabled) {
 
   .tiles {
     grid-template-columns: minmax(0, 1fr);
-  }
-
-  .panel-head {
-    flex-direction: column;
-    align-items: stretch;
   }
 
   .panel-head .section-actions {
@@ -2476,6 +2452,7 @@ button.chip:hover:not(:disabled) {
     padding-left: 0;
   }
 
+  .panel-head,
   .status-card,
   .savebar,
   .project-bar,

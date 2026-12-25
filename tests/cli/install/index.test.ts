@@ -8,9 +8,8 @@ import type { InstallTarget } from '@/hosts/install/targets';
 import {
   AGY_PLUGIN_BRANCH,
   AGY_PLUGIN_BRANCH_INSTALL,
-  type FlowSpec,
   openCodeV2Script,
-  runSide,
+  runCommandFlow as flow,
 } from '../../helpers/command-flow';
 import { type TreeSpec, writeTree } from '../../helpers/fixture-tree';
 import { fileAt } from '../../helpers/host-differential';
@@ -20,8 +19,6 @@ import {
   DEVIN_CONFIG,
   removeTempRoots,
 } from '../../helpers/temp-home';
-
-const flow = async (spec: FlowSpec) => await runSide(spec);
 
 const TARGET_FLAGS =
   '--amp, --agy-cli, --claude-code, --codex, --cursor, --deepseek-harness, --devin, --droid, --gemini-cli, --copilot-cli, --grok-build, --hermes-agent, --kimi-code, --openclaw, --opencode, --pi, --vscode';

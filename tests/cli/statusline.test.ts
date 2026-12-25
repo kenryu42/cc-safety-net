@@ -8,9 +8,7 @@ import {
 } from '../helpers/cli-fixtures';
 import { removeTempRoots } from '../helpers/temp-home';
 
-afterEach(() => {
-  removeTempRoots();
-});
+afterEach(removeTempRoots);
 
 const HOST_PAYLOAD = '{"model":"x"}';
 

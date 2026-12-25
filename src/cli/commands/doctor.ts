@@ -1,3 +1,4 @@
+import { helpOption } from '@/cli/args';
 import type { Command } from './types';
 
 export const doctorCommand = {
@@ -14,10 +15,7 @@ export const doctorCommand = {
       flags: '--skip-update-check',
       description: 'Skip npm registry version check',
     },
-    {
-      flags: '-h, --help',
-      description: 'Show this help',
-    },
+    helpOption(),
   ],
   examples: [
     'cc-safety-net doctor',

@@ -6,7 +6,7 @@ import { join, sep } from 'node:path';
 import { REASON_DERIVED_COMMAND_WORK_LIMIT } from '@/core/budget';
 import { createTestEnvironment, processPathResolver as portedPaths } from '@/core/environment';
 import { resolveProtectedGitMetadata } from '@/core/git/metadata';
-import type { EffectiveSafetyCapabilities } from '@/core/policy/types';
+import type { AnalysisModeFlag, AnalyzeOptions } from '@/gate/analysis';
 import { analyzeCommand, analyzeOrCapBreach } from '@/gate/analyzer';
 import { REASON_DYNAMIC_SHELL_SOURCE, REASON_RECURSION_LIMIT } from '@/gate/analyzer/reasons';
 import { withLinkedWorktreeFixture } from '../../helpers';
@@ -43,13 +43,11 @@ const processState = new Map([
   ['USER', 'agent'],
 ]);
 
-const environment = createTestEnvironment({
-  env: processState,
-  home: agentHome,
-  tmpdir: scratch,
-  paths: portedPaths,
-});
+function analysisEnvironment(env: Map<string, string>) {
+  return createTestEnvironment({ env, home: agentHome, tmpdir: scratch, paths: portedPaths });
+}
 
+const environment = analysisEnvironment(processState);
 const gitMetadata = resolveProtectedGitMetadata(project, environment);
 
 const customRules = [
@@ -78,18 +76,9 @@ function capabilityState(enabled: boolean) {
   return { enabled, source: 'preset' as const, sources: [] };
 }
 
-type AnalysisMode = {
-  readonly label: string;
-  readonly capabilities: EffectiveSafetyCapabilities;
-  readonly options: {
-    strict?: boolean;
-    paranoidRm?: boolean;
-    paranoidInterpreters?: boolean;
-    worktreeMode?: boolean;
-  };
-};
+type AnalysisMode = ReturnType<typeof mode>;
 
-function mode(label: string, options: AnalysisMode['options']): AnalysisMode {
+function mode(label: string, options: Pick<AnalyzeOptions, AnalysisModeFlag>) {
   return {
     label,
     capabilities: {
@@ -105,6 +94,25 @@ const standard = mode('standard', {});
 const strict = mode('strict', { strict: true });
 const paranoidRm = mode('paranoid_rm', { paranoidRm: true });
 const paranoidInterpreters = mode('paranoid_interpreters', { paranoidInterpreters: true });
+
+const standardOptions = {
+  environment,
+  cwd: project,
+  policySnapshot: snapshot,
+  effectiveCapabilities: standard.capabilities,
+  protectedGitMetadata: gitMetadata,
+};
+
+function worktreeOptions(cwd: string) {
+  return {
+    environment,
+    cwd,
+    policySnapshot: policySnapshot({ worktreeMode: true }),
+    worktreeMode: true,
+    effectiveCapabilities: standard.capabilities,
+    protectedGitMetadata: null,
+  };
+}
 
 function decisionAt(cwd: string, command: string, analysis: AnalysisMode, policy = snapshot) {
   return analyzeOrCapBreach(
@@ -261,47 +269,27 @@ describe('analyzeCommand', () => {
     }
   });
   test('a command substitution inside arithmetic still receives destructive command analysis', () => {
-    const options = {
-      environment,
-      cwd: project,
-      policySnapshot: snapshot,
-      effectiveCapabilities: standard.capabilities,
-      protectedGitMetadata: gitMetadata,
-    };
-    expect(analyzeCommand('echo $((1 + $(git reset --hard)))', options)).toMatchObject({
+    expect(analyzeCommand('echo $((1 + $(git reset --hard)))', standardOptions)).toMatchObject({
       kind: 'deny',
       ruleId: 'git.reset-hard',
     });
-    expect(analyzeCommand('echo $((1 + $(printf 2)))', options)).toBeNull();
+    expect(analyzeCommand('echo $((1 + $(printf 2)))', standardOptions)).toBeNull();
   });
   test.each(['-F,', '-vlabel=ready'])('awk %s still inspects its executable program', (option) => {
-    const options = {
-      environment,
-      cwd: project,
-      policySnapshot: snapshot,
-      effectiveCapabilities: standard.capabilities,
-      protectedGitMetadata: gitMetadata,
-    };
     expect(
-      analyzeCommand(`awk ${option} 'BEGIN { system("git reset --hard") }'`, options),
+      analyzeCommand(`awk ${option} 'BEGIN { system("git reset --hard") }'`, standardOptions),
     ).toMatchObject({
       kind: 'deny',
       ruleId: 'git.reset-hard',
     });
-    expect(analyzeCommand(`awk ${option} 'BEGIN { print "ready" }'`, options)).toBeNull();
+    expect(analyzeCommand(`awk ${option} 'BEGIN { print "ready" }'`, standardOptions)).toBeNull();
   });
   test('an inherited SSH override does not block a Git network command', () => {
     const options = {
-      environment: createTestEnvironment({
-        env: new Map([...processState, ['GIT_SSH_COMMAND', 'custom-ssh']]),
-        home: agentHome,
-        tmpdir: scratch,
-        paths: portedPaths,
-      }),
-      cwd: project,
-      policySnapshot: snapshot,
-      effectiveCapabilities: standard.capabilities,
-      protectedGitMetadata: gitMetadata,
+      ...standardOptions,
+      environment: analysisEnvironment(
+        new Map([...processState, ['GIT_SSH_COMMAND', 'custom-ssh']]),
+      ),
     };
     expect(analyzeCommand('git fetch', options)).toBeNull();
     expect(analyzeCommand('GIT_SSH_COMMAND=custom-ssh git fetch', options)).toMatchObject({
@@ -313,17 +301,10 @@ describe('analyzeCommand', () => {
   test('unsetting inherited GIT_DIR restores the linked-worktree discard context', async () => {
     await withLinkedWorktreeFixture((temporary) => {
       const options = {
-        environment: createTestEnvironment({
-          env: new Map([...processState, ['GIT_DIR', join(temporary.mainWorktree, '.git')]]),
-          home: agentHome,
-          tmpdir: scratch,
-          paths: portedPaths,
-        }),
-        cwd: temporary.linkedWorktree,
-        policySnapshot: policySnapshot({ worktreeMode: true }),
-        worktreeMode: true,
-        effectiveCapabilities: standard.capabilities,
-        protectedGitMetadata: null,
+        ...worktreeOptions(temporary.linkedWorktree),
+        environment: analysisEnvironment(
+          new Map([...processState, ['GIT_DIR', join(temporary.mainWorktree, '.git')]]),
+        ),
       };
       expect(analyzeCommand('git reset --hard', { ...options, environment })).toBeNull();
       expect(analyzeCommand('git reset --hard', options)).toMatchObject({
@@ -350,14 +331,7 @@ describe('analyzeCommand', () => {
 
   test('a parallel replacement string withholds the linked-worktree discard relaxation', async () => {
     await withLinkedWorktreeFixture((temporary) => {
-      const options = {
-        environment,
-        cwd: temporary.linkedWorktree,
-        policySnapshot: policySnapshot({ worktreeMode: true }),
-        worktreeMode: true,
-        effectiveCapabilities: standard.capabilities,
-        protectedGitMetadata: null,
-      };
+      const options = worktreeOptions(temporary.linkedWorktree);
       expect(analyzeCommand('git checkout -- .', options)).toBeNull();
       for (const command of [
         'parallel git checkout -- {} ::: .',
@@ -373,10 +347,7 @@ describe('analyzeCommand', () => {
 
   test('disabling the parallel shell rule still inspects each literal command', () => {
     const options = {
-      environment,
-      cwd: project,
-      protectedGitMetadata: gitMetadata,
-      effectiveCapabilities: standard.capabilities,
+      ...standardOptions,
       policySnapshot: policySnapshot({
         destructiveCommandRuleOverrides: { 'parallel.shell-dynamic': 'off' },
       }),
@@ -1043,18 +1014,13 @@ describe('analyzeCommand', () => {
         'rm.recursive-force-outside-cwd',
       );
     }
-    const cdpathEnvironment = createTestEnvironment({
-      env: new Map([...processState, ['CDPATH', workspace]]),
-      home: agentHome,
-      tmpdir: scratch,
-      paths: portedPaths,
-    });
+    const cdpathEnvironment = analysisEnvironment(
+      new Map([...processState, ['CDPATH', workspace]]),
+    );
     expect(
       analyzeCommand('cd helpers && rm -rf keep', {
-        policySnapshot: snapshot,
-        effectiveCapabilities: standard.capabilities,
+        ...standardOptions,
         environment: cdpathEnvironment,
-        protectedGitMetadata: gitMetadata,
         cwd: plain,
       })?.ruleId,
     ).toBe('rm.recursive-force-outside-cwd');

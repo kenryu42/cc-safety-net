@@ -16,6 +16,7 @@ import {
   createCommandAccumulator,
   createCommandWordParts,
   createParsedCommandWord,
+  inputLimitProgram,
   type WordProvenance,
 } from './model';
 
@@ -71,42 +72,17 @@ const RESERVED_COMMAND_PREFIXES = new Set([
 ]);
 
 export function parsePosixCommand(source: string, limits: CommandParserLimits): CommandProgram {
-  const span = { start: 0, end: source.length };
   if (source.length > limits.maxInputLength) {
-    return {
-      kind: 'program',
-      dialect: 'posix',
-      source,
-      span,
-      status: 'limited',
-      issues: [
-        {
-          code: 'input-limit',
-          message: `command exceeds ${limits.maxInputLength} UTF-16 code units`,
-        },
-      ],
-      nodes: [],
-    };
+    return inputLimitProgram(source, 'posix', limits.maxInputLength);
   }
 
   const parseState = { wordsUsed: 0, maxWords: limits.maxWords, quotedExpansionEnd: Infinity };
   const result = scanSequence(source, 0, source.length, limits, parseState, 0);
-  const issues = [
-    ...result.issues,
-    ...(substitutionFollowsQuotedExpansion(source, parseState.quotedExpansionEnd, result.nodes)
-      ? [QUOTED_PARAMETER_EXPANSION_ISSUE]
-      : []),
-    ...(CONTROL_BLANK.test(source) ? [UNSUPPORTED_BLANK_ISSUE] : []),
-  ];
-  return {
-    kind: 'program',
-    dialect: 'posix',
-    source,
-    span,
-    status: getParseStatus(issues, result.limited),
-    issues,
-    nodes: result.nodes,
-  };
+  if (substitutionFollowsQuotedExpansion(source, parseState.quotedExpansionEnd, result.nodes)) {
+    result.issues.push(QUOTED_PARAMETER_EXPANSION_ISSUE);
+  }
+  if (CONTROL_BLANK.test(source)) result.issues.push(UNSUPPORTED_BLANK_ISSUE);
+  return buildProgram(source, { start: 0, end: source.length }, result);
 }
 
 function scanSequence(
@@ -213,26 +189,14 @@ function scanSequence(
       if (!consumeWord(parseState)) {
         return limitedResult(nodes, issues, i, 'word-limit', limits.maxWords);
       }
-      const inner = scanSequence(
-        source,
-        functionOpening.braceIndex + 1,
-        end,
-        limits,
-        parseState,
-        depth + 1,
-        '}',
-      );
-      const functionEnd = inner.next;
-      const bodySpan = {
-        start: functionOpening.braceIndex + 1,
-        end: inner.closed ? functionEnd - 1 : functionEnd,
-      };
-      const body = buildNestedCommandProgram(source, bodySpan, inner);
+      const bodyStart = functionOpening.braceIndex + 1;
+      const inner = scanSequence(source, bodyStart, end, limits, parseState, depth + 1, '}');
+      const bodyEnd = inner.closed ? inner.next - 1 : inner.next;
       nodes.push({
         kind: 'function',
         name: functionOpening.name,
-        span: { start: i, end: functionEnd },
-        body,
+        span: { start: i, end: inner.next },
+        body: buildProgram(source, { start: bodyStart, end: bodyEnd }, inner),
       } satisfies CommandFunction);
       issues.push(...inner.issues);
       if (inner.pendingHeredocs.length > 0 || containsHeredoc(inner.nodes)) {
@@ -249,7 +213,51 @@ function scanSequence(
           message: 'function body is not closed',
         });
       }
-      i = functionEnd;
+      i = inner.next;
+      continue;
+    }
+
+    if (
+      accumulator.start === -1 &&
+      (char === '(' || (char === '{' && isBraceGroupOpening(source, i, end)))
+    ) {
+      appendMissingConnectorIssue(nodes, issues);
+      if (depth >= limits.maxDepth) {
+        return limitedResult(nodes, issues, i, 'depth-limit', limits.maxDepth);
+      }
+      const bodyStart = i + 1;
+      const inner = scanSequence(
+        source,
+        bodyStart,
+        end,
+        limits,
+        parseState,
+        depth + 1,
+        char === '(' ? ')' : '}',
+      );
+      const bodyEnd = inner.closed ? inner.next - 1 : inner.next;
+      nodes.push({
+        kind: 'group',
+        style: char === '(' ? 'subshell' : 'brace',
+        span: { start: i, end: inner.next },
+        body: buildProgram(source, { start: bodyStart, end: bodyEnd }, inner),
+      } satisfies CommandGroup);
+      issues.push(...inner.issues);
+      if (inner.pendingHeredocs.length > 0 || containsHeredoc(inner.nodes)) {
+        issues.push({
+          code: 'unsupported-heredoc-context',
+          message: 'heredocs attached inside command groups are not supported safely',
+        });
+      }
+      pendingHeredocs.push(...inner.pendingHeredocs);
+      if (inner.limited) return propagatedLimitResult(nodes, issues, inner.next);
+      if (!inner.closed) {
+        issues.push({
+          code: char === '(' ? 'unclosed-subshell' : 'unclosed-brace-group',
+          message: `${char} group is not closed`,
+        });
+      }
+      i = inner.next;
       continue;
     }
 
@@ -279,44 +287,6 @@ function scanSequence(
       });
       nodes.push({ kind: 'unknown', source: char, span: { start: i, end: i + 1 } });
       i++;
-      continue;
-    }
-
-    if (
-      (char === '(' || (char === '{' && isBraceGroupOpening(source, i, end))) &&
-      accumulator.start === -1
-    ) {
-      appendMissingConnectorIssue(nodes, issues);
-      if (depth >= limits.maxDepth) {
-        return limitedResult(nodes, issues, i, 'depth-limit', limits.maxDepth);
-      }
-      const close = char === '(' ? ')' : '}';
-      const inner = scanSequence(source, i + 1, end, limits, parseState, depth + 1, close);
-      const groupEnd = inner.next;
-      const bodySpan = { start: i + 1, end: inner.closed ? groupEnd - 1 : groupEnd };
-      const body = buildNestedCommandProgram(source, bodySpan, inner);
-      nodes.push({
-        kind: 'group',
-        style: char === '(' ? 'subshell' : 'brace',
-        span: { start: i, end: groupEnd },
-        body,
-      } satisfies CommandGroup);
-      issues.push(...inner.issues);
-      if (inner.pendingHeredocs.length > 0 || containsHeredoc(inner.nodes)) {
-        issues.push({
-          code: 'unsupported-heredoc-context',
-          message: 'heredocs attached inside command groups are not supported safely',
-        });
-      }
-      pendingHeredocs.push(...inner.pendingHeredocs);
-      if (inner.limited) return propagatedLimitResult(nodes, issues, inner.next);
-      if (!inner.closed) {
-        issues.push({
-          code: char === '(' ? 'unclosed-subshell' : 'unclosed-brace-group',
-          message: `${char} group is not closed`,
-        });
-      }
-      i = groupEnd;
       continue;
     }
 
@@ -492,10 +462,10 @@ function scanSequence(
   };
 }
 
-function buildNestedCommandProgram(
+function buildProgram(
   source: string,
-  span: { start: number; end: number },
-  result: ScanResult,
+  span: CommandSpan,
+  result: Pick<ScanResult, 'nodes' | 'issues' | 'limited'>,
 ): CommandProgram {
   return {
     kind: 'program',
@@ -629,14 +599,6 @@ function readWord(
       provenance = mergeProvenance(provenance, collected.provenance);
       i = collected.next;
       if (limited) break;
-      continue;
-    }
-
-    if (char === '$') {
-      const variable = appendVariable(source, i, end, text, provenance);
-      text = variable.text;
-      provenance = variable.provenance;
-      i = variable.next;
       continue;
     }
 
@@ -794,13 +756,6 @@ function readDoubleQuoted(
       if (limited) return { text, provenance, nested, issues, next: i, limited };
       continue;
     }
-    if (char === '$') {
-      const variable = appendVariable(source, i, end, text, provenance);
-      text = variable.text;
-      provenance = variable.provenance;
-      i = variable.next;
-      continue;
-    }
     text += char ?? '';
     i++;
   }
@@ -829,9 +784,14 @@ function readSubstitution(
   const close = findSubstitutionEnd(source, start + openLength, end, closing);
   const innerEnd = close === -1 ? end : close;
   const next = close === -1 ? end : close + closing.length;
+  const span = { start: start + openLength, end: innerEnd };
   if (depth >= limits.maxDepth) {
     return {
-      program: limitedProgram(source, start + openLength, innerEnd, 'depth-limit'),
+      program: buildProgram(source, span, {
+        nodes: [],
+        issues: [{ code: 'depth-limit', message: 'command structure exceeds parser limit' }],
+        limited: true,
+      }),
       next,
       provenance: arithmetic ? 'arithmetic' : 'command-substitution',
     };
@@ -869,53 +829,33 @@ function readSubstitution(
       });
     }
     return {
-      program: {
-        kind: 'program',
-        dialect: 'posix',
-        source: source.slice(start + openLength, innerEnd),
-        span: { start: start + openLength, end: innerEnd },
-        status: getParseStatus(arithmeticIssues, arithmeticLimited),
-        issues: arithmeticIssues,
+      program: buildProgram(source, span, {
         nodes: arithmeticNodes,
-      },
+        issues: arithmeticIssues,
+        limited: arithmeticLimited,
+      }),
       next,
       provenance: 'arithmetic',
     };
   }
-  const inner = scanSequence(source, start + openLength, innerEnd, limits, parseState, depth + 1);
-  const substitutionIssue =
-    close === -1
-      ? [
-          {
-            code: 'unclosed-command-substitution',
-            message: `${source.slice(start, start + openLength)} substitution is not closed`,
-          },
-        ]
-      : [];
-  const contextIssue =
-    (backtick || process) && containsHeredoc(inner.nodes)
-      ? [
-          {
-            code: 'unsupported-heredoc-context',
-            message: 'heredocs are supported only in ordinary commands and $(...) substitutions',
-          },
-        ]
-      : [];
-  const escapeIssue =
-    backtick && /\\[\\$`\n]/.test(source.slice(start + openLength, innerEnd))
-      ? [BACKTICK_ESCAPE_ISSUE]
-      : [];
-  const issues = [...inner.issues, ...substitutionIssue, ...contextIssue, ...escapeIssue];
+  const inner = scanSequence(source, span.start, span.end, limits, parseState, depth + 1);
+  if (close === -1) {
+    inner.issues.push({
+      code: 'unclosed-command-substitution',
+      message: `${source.slice(start, span.start)} substitution is not closed`,
+    });
+  }
+  if ((backtick || process) && containsHeredoc(inner.nodes)) {
+    inner.issues.push({
+      code: 'unsupported-heredoc-context',
+      message: 'heredocs are supported only in ordinary commands and $(...) substitutions',
+    });
+  }
+  if (backtick && /\\[\\$`\n]/.test(source.slice(span.start, span.end))) {
+    inner.issues.push(BACKTICK_ESCAPE_ISSUE);
+  }
   return {
-    program: {
-      kind: 'program',
-      dialect: 'posix',
-      source: source.slice(start + openLength, innerEnd),
-      span: { start: start + openLength, end: innerEnd },
-      status: getParseStatus(issues, inner.limited),
-      issues,
-      nodes: inner.nodes,
-    },
+    program: buildProgram(source, span, inner),
     next,
     provenance: 'command-substitution',
   };
@@ -1248,7 +1188,14 @@ function readParameterExpansion(
   nested: CommandProgram[],
   issues: CommandIssue[],
 ) {
-  if (source[start] !== '$' || source[start + 1] !== '{') return null;
+  if (source[start] !== '$') return null;
+  if (source[start + 1] !== '{') {
+    return {
+      provenance: 'variable' as const,
+      next: readVariableEnd(source, start, end),
+      limited: false,
+    };
+  }
   const expansion = scanParameterExpansion(source, start + 2, end);
   const next = expansion.close === -1 ? end : expansion.close + 1;
   if (expansion.close === -1) issues.push(UNCLOSED_PARAMETER_EXPANSION_ISSUE);
@@ -1310,7 +1257,7 @@ function readVariableEnd(source: string, start: number, end: number): number {
   if (source[start + 1] === '$') return start + 2;
   let i = start + 1;
   while (i < end && /[A-Za-z0-9_?@#!*-]/.test(source[i] ?? '')) i++;
-  return i === start + 1 ? start + 1 : i;
+  return i;
 }
 
 function readAnsiCString(source: string, start: number, end: number) {
@@ -1406,21 +1353,6 @@ function getParseStatus(issues: readonly CommandIssue[], limited = false): Comma
     return 'invalid';
   }
   return issues.length > 0 ? 'partial' : 'complete';
-}
-
-function appendVariable(
-  source: string,
-  start: number,
-  end: number,
-  text: string,
-  provenance: WordProvenance,
-) {
-  const next = readVariableEnd(source, start, end);
-  return {
-    text: text + source.slice(start, next),
-    provenance: mergeProvenance(provenance, 'variable'),
-    next,
-  };
 }
 
 function derivePosixWordParts(source: string, start: number, end: number): CommandWordPart[] {
@@ -1804,18 +1736,6 @@ function decodePosixLiteralWord(value: string, maxDepth: number): string | null 
     return null;
   }
   return result.word.text.slice(1);
-}
-
-function limitedProgram(source: string, start: number, end: number, code: string): CommandProgram {
-  return {
-    kind: 'program',
-    dialect: 'posix',
-    source: source.slice(start, end),
-    span: { start, end },
-    status: 'limited',
-    issues: [{ code, message: 'command structure exceeds parser limit' }],
-    nodes: [],
-  };
 }
 
 function limitedResult(

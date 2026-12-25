@@ -32,6 +32,9 @@ type Expectation = 'allow' | { readonly ruleId: string; readonly segment: string
 
 const DENIED_HOME_SSH_CONFIG = { ruleId: 'secret.home.ssh', segment: '.ssh/config' } as const;
 
+const fromProject = (name: string, command: string, expected: Expectation) =>
+  ({ name, command, cwd: 'project', expected }) as const;
+
 const ROWS: readonly {
   readonly name: string;
   readonly command: string;
@@ -39,18 +42,16 @@ const ROWS: readonly {
   readonly expected: Expectation;
   readonly alsoAllows?: string;
 }[] = [
-  {
-    name: 'a cd into home makes a later relative read of the SSH config a denial',
-    command: 'cd ~ && cat .ssh/config',
-    cwd: 'project',
-    expected: DENIED_HOME_SSH_CONFIG,
-  },
-  {
-    name: 'the cd operand itself is still the first candidate the matcher sees',
-    command: 'cd ~/.ssh && cat id_rsa',
-    cwd: 'project',
-    expected: { ruleId: 'secret.home.ssh', segment: '~/.ssh' },
-  },
+  fromProject(
+    'a cd into home makes a later relative read of the SSH config a denial',
+    'cd ~ && cat .ssh/config',
+    DENIED_HOME_SSH_CONFIG,
+  ),
+  fromProject(
+    'the cd operand itself is still the first candidate the matcher sees',
+    'cd ~/.ssh && cat id_rsa',
+    { ruleId: 'secret.home.ssh', segment: '~/.ssh' },
+  ),
   {
     name: 'a subshell that changes directory leaves the parent reading its own directory',
     command: '(cd project && pwd) && cat .ssh/config',
@@ -63,144 +64,118 @@ const ROWS: readonly {
     cwd: 'home',
     expected: DENIED_HOME_SSH_CONFIG,
   },
-  {
-    name: 'a cd into home inside a subshell does not follow the parent out of it',
-    command: '(cd ~ && pwd) && cat .ssh/config',
-    cwd: 'project',
-    expected: 'allow',
-  },
-  {
-    name: 'a cd inside a command substitution ends with the substitution',
-    command: 'x=$(cd ~; ls); cat .ssh/config',
-    cwd: 'project',
-    expected: 'allow',
-  },
-  {
-    name: 'cd - after a cd into home returns to the directory the command started in',
-    command: 'cd ~ && cd - && cat .ssh/config',
-    cwd: 'project',
-    expected: 'allow',
-  },
-  {
-    name: 'a cd inside a subshell group does not move the parent cwd',
-    command: '(cd ~) && cat .ssh/config',
-    cwd: 'project',
-    expected: 'allow',
-  },
-  {
-    name: 'a brace group runs in the current shell, so its cd counts',
-    command: '{ cd ~; } && cat .ssh/config',
-    cwd: 'project',
-    expected: DENIED_HOME_SSH_CONFIG,
-  },
-  {
-    name: 'a read inside the subshell that changed directory resolves against it',
-    command: '(cd ~ && cat .ssh/config)',
-    cwd: 'project',
-    expected: DENIED_HOME_SSH_CONFIG,
-  },
-  {
-    name: 'a nested subshell restores its immediate parent, not the outermost shell',
-    command: '(cd ~ && (cd project; pwd) && cat .ssh/config)',
-    cwd: 'project',
-    expected: DENIED_HOME_SSH_CONFIG,
-  },
-  {
-    name: 'two successive cd - swap twice and end where the first cd went',
-    command: 'cd ~ && cd - && cd - && cat .ssh/config',
-    cwd: 'project',
-    expected: DENIED_HOME_SSH_CONFIG,
-  },
+  fromProject(
+    'a cd into home inside a subshell does not follow the parent out of it',
+    '(cd ~ && pwd) && cat .ssh/config',
+    'allow',
+  ),
+  fromProject(
+    'a cd inside a command substitution ends with the substitution',
+    'x=$(cd ~; ls); cat .ssh/config',
+    'allow',
+  ),
+  fromProject(
+    'cd - after a cd into home returns to the directory the command started in',
+    'cd ~ && cd - && cat .ssh/config',
+    'allow',
+  ),
+  fromProject(
+    'a cd inside a subshell group does not move the parent cwd',
+    '(cd ~) && cat .ssh/config',
+    'allow',
+  ),
+  fromProject(
+    'a brace group runs in the current shell, so its cd counts',
+    '{ cd ~; } && cat .ssh/config',
+    DENIED_HOME_SSH_CONFIG,
+  ),
+  fromProject(
+    'a read inside the subshell that changed directory resolves against it',
+    '(cd ~ && cat .ssh/config)',
+    DENIED_HOME_SSH_CONFIG,
+  ),
+  fromProject(
+    'a nested subshell restores its immediate parent, not the outermost shell',
+    '(cd ~ && (cd project; pwd) && cat .ssh/config)',
+    DENIED_HOME_SSH_CONFIG,
+  ),
+  fromProject(
+    'two successive cd - swap twice and end where the first cd went',
+    'cd ~ && cd - && cd - && cat .ssh/config',
+    DENIED_HOME_SSH_CONFIG,
+  ),
   {
     name: 'cd - with no previous directory leaves the cwd where the command started',
     command: 'cd - && cat .ssh/config',
     cwd: 'home',
     expected: DENIED_HOME_SSH_CONFIG,
   },
-  {
-    name: 'cd - with no previous directory does not invent one either',
-    command: 'cd - && cat .ssh/config',
-    cwd: 'project',
-    expected: 'allow',
-  },
-  {
-    name: 'a function body runs in the current shell, so its cd counts',
-    command: 'f() { cd ~; }; f; cat .ssh/config',
-    cwd: 'project',
-    expected: DENIED_HOME_SSH_CONFIG,
-  },
-  {
-    name: 'a backtick substitution ends with its own directory change',
-    command: 'x=`cd ~; ls`; cat .ssh/config',
-    cwd: 'project',
-    expected: 'allow',
-  },
-  {
-    name: 'a process substitution ends with its own directory change',
-    command: 'cat <(cd ~; ls) && cat .ssh/config',
-    cwd: 'project',
-    expected: 'allow',
-  },
-  {
-    name: 'pushd does not move the tracked cwd',
-    command: 'pushd ~ && cat .ssh/config',
-    cwd: 'project',
-    expected: 'allow',
-  },
-  {
-    name: 'a read before the cd resolves against the directory it actually runs in',
-    command: 'cat .ssh/config && cd ~',
-    cwd: 'project',
-    expected: 'allow',
-  },
-  {
-    name: 'an assignment holding a directory moves the cwd when the cd dereferences it',
-    command: 'd=~; cd "$d" && cat .ssh/config',
-    cwd: 'project',
-    expected: DENIED_HOME_SSH_CONFIG,
-  },
-  {
-    name: 'a cd to an unset variable leaves later relative operands unresolvable',
-    command: 'cd "$UNSET_DIR_XYZ" && cat .ssh/config',
-    cwd: 'project',
-    expected: 'allow',
-  },
-  {
-    name: 'a cd to a command substitution leaves later relative operands unresolvable',
-    command: 'cd $(mktemp -d) && cat .ssh/config',
-    cwd: 'project',
-    expected: 'allow',
-  },
-  {
-    name: 'an operand inside an interpreter body resolves against its segment cwd',
-    command: "cd ~ && sh -c 'cat .ssh/config'",
-    cwd: 'project',
-    expected: DENIED_HOME_SSH_CONFIG,
-  },
-  {
-    name: 'a cd inside a shell interpreter body is walked',
-    command: "sh -c 'cd ~ && cat .ssh/config'",
-    cwd: 'project',
-    expected: DENIED_HOME_SSH_CONFIG,
-  },
-  {
-    name: 'the producer of a pipe resolves against the tracked cwd',
-    command: 'cd ~ && cat .ssh/config | grep Host',
-    cwd: 'project',
-    expected: DENIED_HOME_SSH_CONFIG,
-  },
-  {
-    name: 'a pipe is a boundary, not a scope: the cd before it still counts',
-    command: 'cd ~ | cat .ssh/config',
-    cwd: 'project',
-    expected: DENIED_HOME_SSH_CONFIG,
-  },
-  {
-    name: 'a write redirection target resolves against the tracked cwd',
-    command: 'cd ~ && cat > .ssh/config',
-    cwd: 'project',
-    expected: DENIED_HOME_SSH_CONFIG,
-  },
+  fromProject(
+    'cd - with no previous directory does not invent one either',
+    'cd - && cat .ssh/config',
+    'allow',
+  ),
+  fromProject(
+    'a function body runs in the current shell, so its cd counts',
+    'f() { cd ~; }; f; cat .ssh/config',
+    DENIED_HOME_SSH_CONFIG,
+  ),
+  fromProject(
+    'a backtick substitution ends with its own directory change',
+    'x=`cd ~; ls`; cat .ssh/config',
+    'allow',
+  ),
+  fromProject(
+    'a process substitution ends with its own directory change',
+    'cat <(cd ~; ls) && cat .ssh/config',
+    'allow',
+  ),
+  fromProject('pushd does not move the tracked cwd', 'pushd ~ && cat .ssh/config', 'allow'),
+  fromProject(
+    'a read before the cd resolves against the directory it actually runs in',
+    'cat .ssh/config && cd ~',
+    'allow',
+  ),
+  fromProject(
+    'an assignment holding a directory moves the cwd when the cd dereferences it',
+    'd=~; cd "$d" && cat .ssh/config',
+    DENIED_HOME_SSH_CONFIG,
+  ),
+  fromProject(
+    'a cd to an unset variable leaves later relative operands unresolvable',
+    'cd "$UNSET_DIR_XYZ" && cat .ssh/config',
+    'allow',
+  ),
+  fromProject(
+    'a cd to a command substitution leaves later relative operands unresolvable',
+    'cd $(mktemp -d) && cat .ssh/config',
+    'allow',
+  ),
+  fromProject(
+    'an operand inside an interpreter body resolves against its segment cwd',
+    "cd ~ && sh -c 'cat .ssh/config'",
+    DENIED_HOME_SSH_CONFIG,
+  ),
+  fromProject(
+    'a cd inside a shell interpreter body is walked',
+    "sh -c 'cd ~ && cat .ssh/config'",
+    DENIED_HOME_SSH_CONFIG,
+  ),
+  fromProject(
+    'the producer of a pipe resolves against the tracked cwd',
+    'cd ~ && cat .ssh/config | grep Host',
+    DENIED_HOME_SSH_CONFIG,
+  ),
+  fromProject(
+    'a pipe is a boundary, not a scope: the cd before it still counts',
+    'cd ~ | cat .ssh/config',
+    DENIED_HOME_SSH_CONFIG,
+  ),
+  fromProject(
+    'a write redirection target resolves against the tracked cwd',
+    'cd ~ && cat > .ssh/config',
+    DENIED_HOME_SSH_CONFIG,
+  ),
   {
     name: 'the metadata-only relaxation covers a listing after a cd, not a read',
     command: 'cd ~ && cat .ssh/config && ls .ssh',
@@ -208,12 +183,11 @@ const ROWS: readonly {
     expected: DENIED_HOME_SSH_CONFIG,
     alsoAllows: 'cd ~ && ls .ssh',
   },
-  {
-    name: 'a cd to a directory that does not exist puts later operands under it',
-    command: 'cd /nonexistent-dir-zz && cat .ssh/config',
-    cwd: 'project',
-    expected: 'allow',
-  },
+  fromProject(
+    'a cd to a directory that does not exist puts later operands under it',
+    'cd /nonexistent-dir-zz && cat .ssh/config',
+    'allow',
+  ),
 ];
 
 function evaluate(

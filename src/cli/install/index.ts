@@ -14,6 +14,7 @@ import { colors } from '@/cli/utils/colors';
 import { createProcessEnvironment, type Environment } from '@/core/environment';
 import { atomicWriteFile } from '@/core/io/atomic-write';
 import { stripJsonComments } from '@/core/io/jsonc';
+import { isRecord } from '@/core/is-record';
 import { installAmp, uninstallAmp } from '@/hosts/amp/install';
 import {
   planAntigravityCliInstall,
@@ -359,11 +360,11 @@ function parseJsonSettings(
   preprocess = (raw: string) => raw,
 ): Record<string, unknown> {
   try {
-    const config = JSON.parse(preprocess(readFileSync(configPath, 'utf-8')));
-    if (!config || typeof config !== 'object' || Array.isArray(config)) {
+    const config: unknown = JSON.parse(preprocess(readFileSync(configPath, 'utf-8')));
+    if (!isRecord(config)) {
       throw new Error(`Settings file ${configPath} must be a JSON object`);
     }
-    return config as Record<string, unknown>;
+    return config;
   } catch (error) {
     if (error instanceof SyntaxError) {
       throw new Error(`Failed to parse ${configPath}: ${error.message}`);
@@ -378,13 +379,11 @@ function enableCopilotPlugin(environment: Environment): string | undefined {
 
   const settings = parseJsonSettings(settingsPath, stripJsonComments);
   const enabledPlugins = settings.enabledPlugins;
-  if (!enabledPlugins || typeof enabledPlugins !== 'object' || Array.isArray(enabledPlugins))
-    return;
-  if ((enabledPlugins as Record<string, unknown>)[COPILOT_PLUGIN_ID] !== false) return;
+  if (!isRecord(enabledPlugins) || enabledPlugins[COPILOT_PLUGIN_ID] !== false) return;
 
   const raw = readFileSync(settingsPath, 'utf-8');
   const flipped = raw.replace(new RegExp(`("${COPILOT_PLUGIN_ID}"\\s*:\\s*)false`), '$1true');
-  (enabledPlugins as Record<string, unknown>)[COPILOT_PLUGIN_ID] = true;
+  enabledPlugins[COPILOT_PLUGIN_ID] = true;
   atomicWriteFile(
     settingsPath,
     flipped !== raw ? flipped : `${JSON.stringify(settings, null, 2)}\n`,
@@ -401,10 +400,8 @@ function removePiExtensionsFilter(environment: Environment): string | undefined 
 
   const entry = settings.packages.find(
     (candidate): candidate is Record<string, unknown> =>
-      !!candidate &&
-      typeof candidate === 'object' &&
-      !Array.isArray(candidate) &&
-      isPiSafetyNetPackageSource((candidate as Record<string, unknown>).source) &&
+      isRecord(candidate) &&
+      isPiSafetyNetPackageSource(candidate.source) &&
       'extensions' in candidate,
   );
   if (!entry) return;
@@ -489,14 +486,11 @@ function startResolveInstallTargets(
   args: readonly string[],
   options: RunInstallCommandOptions,
 ): InstallTargetResolution {
-  if (args.length > 0)
-    return {
-      finish: async () => [parseInstallTarget(args, action)],
-    };
-  if (!options.selectTargets && !canPromptInstallTargets(options.input, options.output)) {
-    return {
-      finish: async () => [parseInstallTarget(args, action)],
-    };
+  if (
+    args.length > 0 ||
+    (!options.selectTargets && !canPromptInstallTargets(options.input, options.output))
+  ) {
+    return { finish: async () => [parseInstallTarget(args, action)] };
   }
 
   const detectConfiguredTargets =

@@ -14,7 +14,6 @@ import { parseSimpleWords } from '@/core/shell/traversal';
 import type { AnalyzeNestedOverrides, PathResolver } from '@/gate/analysis';
 import { extractAwkExecutableSources } from './awk';
 import {
-  type ChildProvenance,
   childProvenance,
   collectCommandTemplate,
   type NestedCommandAnalyzeContext,
@@ -97,21 +96,11 @@ const PARALLEL_UNSUPPORTED_INPUT_OPTIONS = new Set([
   '--rpl',
   '--arg-sep',
   '--arg-file-sep',
+  '--env',
 ]);
 const PARALLEL_REMOTE_OPTIONS = new Set(['-S', '--sshlogin', '--slf', '--sshloginfile']);
 const PARALLEL_WORKDIR_OPTIONS = new Set(['--workdir', '--wd']);
 const PARALLEL_APPENDED_SOURCE = '__CC_SAFETY_NET_PARALLEL_SOURCE__';
-
-export interface ParallelAnalyzeContext extends NestedCommandAnalyzeContext {
-  analyzeChild: (
-    tokens: readonly string[],
-    child: ChildProvenance,
-  ) => DestructiveCommandRuleMatch | null;
-  analyzeNested: (
-    command: string,
-    overrides?: AnalyzeNestedOverrides,
-  ) => DestructiveCommandRuleMatch | null;
-}
 
 function firstMatch<T>(
   values: Iterable<T>,
@@ -130,7 +119,7 @@ function dangerousParallelEnvValue(values: Iterable<string>): DestructiveCommand
 
 export function analyzeParallel(
   words: readonly CommandWord[],
-  context: ParallelAnalyzeContext,
+  context: NestedCommandAnalyzeContext,
 ): DestructiveCommandRuleMatch | null {
   const tokens = words.map(analysisWordText);
   const ambientOptions = context.envAssignments?.has('PARALLEL')
@@ -180,11 +169,9 @@ export function analyzeParallel(
     const envValues = [...normalizeChildCommands(template, executionContext)].flatMap(
       (childCommand) => [...childCommand.envAssignments.values()],
     );
-    if (envValues.some(hasExecutableParallelPlaceholder)) {
-      const reason = parallelUnsupportedReason(context);
-      if (reason) return reason;
-    }
-    return null;
+    return envValues.some(hasExecutableParallelPlaceholder)
+      ? parallelUnsupportedReason(context)
+      : null;
   }
 
   if (template.length === 0) {
@@ -206,8 +193,8 @@ export function analyzeParallel(
 function analyzeParallelChildCommand(
   childCommand: NormalizedChildCommand,
   parseResult: ParallelParseResult,
-  context: ParallelAnalyzeContext,
-  executionContext: ParallelAnalyzeContext,
+  context: NestedCommandAnalyzeContext,
+  executionContext: NestedCommandAnalyzeContext,
 ): DestructiveCommandRuleMatch | null {
   const { templateHasPlaceholder, runsRemotely, usesStdin } = parseResult;
   const childTokens = childCommand.tokens;
@@ -263,8 +250,8 @@ function analyzeParallelChildCommand(
 function analyzeParallelChildWords(
   childCommand: NormalizedChildCommand,
   parseResult: ParallelParseResult,
-  context: ParallelAnalyzeContext,
-  executionContext: ParallelAnalyzeContext,
+  context: NestedCommandAnalyzeContext,
+  executionContext: NestedCommandAnalyzeContext,
   nestedOverrides: AnalyzeNestedOverrides | undefined,
   envHasPlaceholder: boolean,
 ): DestructiveCommandRuleMatch | null {
@@ -474,8 +461,8 @@ function analyzeParallelShellSource(
   quoteJobValues: boolean,
   childCommand: NormalizedChildCommand,
   parseResult: ParallelParseResult,
-  context: ParallelAnalyzeContext,
-  executionContext: ParallelAnalyzeContext,
+  context: NestedCommandAnalyzeContext,
+  executionContext: NestedCommandAnalyzeContext,
   nestedOverrides: AnalyzeNestedOverrides | undefined,
 ): DestructiveCommandRuleMatch | null {
   if (parseResult.jobs.length > 0) {
@@ -612,7 +599,7 @@ function executableSourceCanChange<T extends { kind: string; tokenIndex: number;
 function matchParallelStdinPolicyRule(
   tokens: readonly string[],
   usesStdin: boolean,
-  context: ParallelAnalyzeContext,
+  context: NestedCommandAnalyzeContext,
 ): DestructiveCommandRuleMatch | null {
   const rules = context.policy?.rules ?? [];
   if (!usesStdin || rules.length === 0) return null;
@@ -638,7 +625,7 @@ type DynamicParallelFindAnalysis = {
 
 function analyzeDynamicParallelFind(
   tokens: readonly string[],
-  context: ParallelAnalyzeContext,
+  context: NestedCommandAnalyzeContext,
 ): DynamicParallelFindAnalysis {
   const analysis: DynamicParallelFindAnalysis = {
     customResult: null,
@@ -684,20 +671,12 @@ function analyzeDynamicParallelFind(
       continue;
     }
 
+    analysis.executedSource ||= hasParallelPlaceholder(token);
     if (isFindExecPrimary(token)) {
       execTokens = [];
-      analysis.executedSource ||= hasParallelPlaceholder(token);
       continue;
     }
-
-    const arity = getFindPrimaryArity(token);
-    if (arity > 0) {
-      expressionDataArgs = arity;
-      analysis.executedSource ||= hasParallelPlaceholder(token);
-      continue;
-    }
-
-    analysis.executedSource ||= hasParallelPlaceholder(token);
+    expressionDataArgs = getFindPrimaryArity(token);
   }
   analyzeExec();
   return analysis;
@@ -712,7 +691,7 @@ function nestedRmInputCanChangeOptions(tokens: readonly string[]): boolean {
 }
 
 function parallelReason(ruleId: DestructiveCommandRuleId, reason: string) {
-  return (context: ParallelAnalyzeContext): DestructiveCommandRuleMatch | null =>
+  return (context: NestedCommandAnalyzeContext): DestructiveCommandRuleMatch | null =>
     filterDestructiveCommandMatch(destructiveCommandMatch(ruleId, reason), context.policy);
 }
 
@@ -733,7 +712,7 @@ const parallelRmDynamicReason = parallelReason(
 function analyzeParallelRmExpansion(
   tokens: string[],
   cwd: string | undefined,
-  context: ParallelAnalyzeContext,
+  context: NestedCommandAnalyzeContext,
 ): DestructiveCommandRuleMatch | null {
   return filterDestructiveCommandMatch(
     analyzeRmMatch(textCommandWords(tokens), {
@@ -931,7 +910,7 @@ function parseParallelCommand(tokens: readonly string[]): ParallelParseResult {
       i++;
       continue;
     }
-    if (token === '-I' || (token.startsWith('-I') && token.length > 2)) {
+    if (token.startsWith('-I')) {
       unsupported ||= (token === '-I' ? nextToken : token.slice(2)) !== '{}';
       i += token === '-I' ? 2 : 1;
       continue;
@@ -960,11 +939,6 @@ function parseParallelCommand(tokens: readonly string[]): ParallelParseResult {
     if (token === '--pipe' || token === '--pipepart') {
       usesPipe = true;
       i++;
-      continue;
-    }
-    if (optionName === '--env') {
-      unsupported = true;
-      i += attachedValue === undefined ? 2 : 1;
       continue;
     }
     if (PARALLEL_REMOTE_OPTIONS.has(optionName) || (token.startsWith('-S') && token.length > 2)) {

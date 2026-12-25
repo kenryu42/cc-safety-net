@@ -42,8 +42,6 @@ const ATTACHED_VALUE_FLAGS = new Map([
   ['perl', new Set(['0', 'C', 'D', 'V', 'd', 'i', 'l', 'x'])],
 ]);
 
-const PROGRAM_FLAGS = new Map([['python', new Set(['m'])]]);
-
 const LONG_VALUE_FLAGS = new Map([
   [
     'node',
@@ -245,56 +243,46 @@ export function parseInterpreterArgv(tokens: readonly string[]): InterpreterArgv
 
   if (!CODE_FLAGS.has(interpreter)) return { code: null, sources: [], optionsOpen: false };
 
-  const codeArgs: { tokenIndex: number; value: string }[] = [];
   const sources: InterpreterExecutableSource[] = [];
   let executableSourcesValid = true;
+
+  const finish = (mainScriptIndex?: number, optionsOpen = false): InterpreterArgvMetadata => {
+    const inline = sources.filter((source) => source.kind === 'inline-code');
+    const last = inline.at(-1);
+    const code =
+      (interpreter === 'node' ? last?.value : inline.map((source) => source.value).join('\n')) ||
+      null;
+    if (!executableSourcesValid) return { code, sources: [], optionsOpen: false };
+
+    if (inline.length === 0 && mainScriptIndex !== undefined) {
+      const value = tokens[mainScriptIndex];
+      if (value !== undefined) {
+        sources.push({ tokenIndex: mainScriptIndex, kind: 'main-script', value });
+      }
+    }
+    return {
+      code,
+      sources:
+        interpreter === 'node' && inline.length > 1
+          ? sources.filter((source) => source.kind !== 'inline-code' || source === last)
+          : sources,
+      optionsOpen,
+    };
+  };
 
   for (let i = 1; i < tokens.length; i++) {
     const token = tokens[i];
     if (token === undefined) break;
-    if (token === '--') {
-      return finishInterpreterArgv(
-        interpreter,
-        codeArgs,
-        sources,
-        executableSourcesValid,
-        tokens[i + 1] === undefined ? undefined : i + 1,
-        tokens[i + 1],
-      );
-    }
-    if (token === '' || token === '-' || !token.startsWith('-')) {
-      return finishInterpreterArgv(
-        interpreter,
-        codeArgs,
-        sources,
-        executableSourcesValid,
-        i,
-        token,
-      );
-    }
+    if (token === '--') return finish(i + 1);
+    if (token === '-' || !token.startsWith('-')) return finish(i);
 
-    if (interpreter === 'node' && NODE_PRINT_FLAGS.has(token)) {
+    const nodePrint = interpreter === 'node' && NODE_PRINT_FLAGS.has(token);
+    if (nodePrint || isInterpreterCodeFlag(interpreter, token)) {
       const code = tokens[i + 1];
-      if (code === undefined) {
-        return finishInterpreterArgv(interpreter, codeArgs, sources, executableSourcesValid);
-      }
-      if (code.startsWith('-')) continue;
-      codeArgs.push({ tokenIndex: i + 1, value: code });
+      if (code === undefined) return finish();
+      if (nodePrint && code.startsWith('-')) continue;
       sources.push({ tokenIndex: i + 1, kind: 'inline-code', value: code });
-      i++;
-      continue;
-    }
-
-    if (isInterpreterCodeFlag(interpreter, token)) {
-      const code = tokens[i + 1];
-      if (code === undefined) {
-        return finishInterpreterArgv(interpreter, codeArgs, sources, executableSourcesValid);
-      }
-      codeArgs.push({ tokenIndex: i + 1, value: code });
-      sources.push({ tokenIndex: i + 1, kind: 'inline-code', value: code });
-      if (interpreter === 'python') {
-        return finishInterpreterArgv(interpreter, codeArgs, sources, executableSourcesValid);
-      }
+      if (interpreter === 'python') return finish();
       i++;
       continue;
     }
@@ -302,7 +290,6 @@ export function parseInterpreterArgv(tokens: readonly string[]): InterpreterArgv
     const inlineEval = /^--eval=(.*)$/s.exec(token);
     if (supportsInlineEval(interpreter) && inlineEval) {
       const code = inlineEval[1] ?? '';
-      codeArgs.push({ tokenIndex: i, value: code });
       sources.push({ tokenIndex: i, kind: 'inline-code', value: code });
       continue;
     }
@@ -320,7 +307,7 @@ export function parseInterpreterArgv(tokens: readonly string[]): InterpreterArgv
         const value = tokens[i + 1];
         if (value === undefined || value.startsWith('-')) {
           executableSourcesValid = false;
-          return finishInterpreterArgv(interpreter, codeArgs, sources, executableSourcesValid);
+          return finish();
         }
         sources.push({ tokenIndex: i + 1, kind: 'module-file', value });
         i++;
@@ -334,7 +321,7 @@ export function parseInterpreterArgv(tokens: readonly string[]): InterpreterArgv
         (token === '--conditions=' || token === '--diagnostic-dir=' || token === '--title=')) ||
       (interpreter === 'ruby' && (token === '--disable=' || token === '--enable='))
     ) {
-      return finishInterpreterArgv(interpreter, codeArgs, sources, executableSourcesValid);
+      return finish();
     }
 
     if (LONG_VALUE_FLAGS.get(interpreter)?.has(token)) {
@@ -344,7 +331,7 @@ export function parseInterpreterArgv(tokens: readonly string[]): InterpreterArgv
         (value.startsWith('-') && !(interpreter === 'ruby' && RUBY_DASH_VALUE_FLAGS.has(token))) ||
         (interpreter === 'python' && !PYTHON_HASH_PYC_MODES.has(value))
       ) {
-        return finishInterpreterArgv(interpreter, codeArgs, sources, executableSourcesValid);
+        return finish();
       }
       i++;
       continue;
@@ -356,17 +343,17 @@ export function parseInterpreterArgv(tokens: readonly string[]): InterpreterArgv
     for (let optionIndex = 1; optionIndex < token.length; optionIndex++) {
       const option = token[optionIndex];
       if (option === undefined) break;
-      if (PROGRAM_FLAGS.get(interpreter)?.has(option)) {
+      const runsModule = interpreter === 'python' && option === 'm';
+      if (runsModule || (interpreter === 'ruby' && option === 'r')) {
         const attached = token.slice(optionIndex + 1);
         const value = attached || tokens[i + 1];
         if (value !== undefined) {
-          sources.push({
-            tokenIndex: attached ? i : i + 1,
-            kind: 'module-file',
-            value,
-          });
+          sources.push({ tokenIndex: attached ? i : i + 1, kind: 'module-file', value });
         }
-        return finishInterpreterArgv(interpreter, codeArgs, sources, executableSourcesValid);
+        if (runsModule) return finish();
+        executableSourcesValid &&= value !== undefined;
+        if (!attached) i++;
+        break;
       }
       if (CLUSTERED_CODE_FLAGS.get(interpreter)?.has(option)) {
         codeArg = token.slice(optionIndex + 1) || tokens[i + 1];
@@ -383,20 +370,6 @@ export function parseInterpreterArgv(tokens: readonly string[]): InterpreterArgv
           }
           i++;
         }
-        break;
-      }
-      if (interpreter === 'ruby' && option === 'r') {
-        const attached = token.slice(optionIndex + 1);
-        const value = attached || tokens[i + 1];
-        executableSourcesValid &&= value !== undefined;
-        if (value !== undefined) {
-          sources.push({
-            tokenIndex: attached ? i : i + 1,
-            kind: 'module-file',
-            value,
-          });
-        }
-        if (!attached) i++;
         break;
       }
       if (interpreter === 'perl' && (option === 'M' || option === 'm')) {
@@ -419,58 +392,11 @@ export function parseInterpreterArgv(tokens: readonly string[]): InterpreterArgv
     }
     if (codeArg === undefined) continue;
     const tokenIndex = consumesNext ? i + 1 : i;
-    codeArgs.push({ tokenIndex, value: codeArg });
     sources.push({ tokenIndex, kind: 'inline-code', value: codeArg });
-    if (interpreter === 'python') {
-      return finishInterpreterArgv(interpreter, codeArgs, sources, executableSourcesValid);
-    }
+    if (interpreter === 'python') return finish();
     if (consumesNext) i++;
   }
-  return finishInterpreterArgv(
-    interpreter,
-    codeArgs,
-    sources,
-    executableSourcesValid,
-    undefined,
-    undefined,
-    true,
-  );
-}
-
-function finishInterpreterArgv(
-  interpreter: string,
-  codeArgs: readonly { tokenIndex: number; value: string }[],
-  sources: readonly InterpreterExecutableSource[],
-  executableSourcesValid: boolean,
-  mainScriptIndex?: number,
-  mainScript?: string,
-  optionsOpen = false,
-): InterpreterArgvMetadata {
-  const effectiveCodeArgs = interpreter === 'node' ? codeArgs.slice(-1) : codeArgs;
-  const effectiveCodeIndexes = new Set(effectiveCodeArgs.map((codeArg) => codeArg.tokenIndex));
-  const executableSources = sources.filter(
-    (source) => source.kind !== 'inline-code' || effectiveCodeIndexes.has(source.tokenIndex),
-  );
-  if (
-    executableSourcesValid &&
-    codeArgs.length === 0 &&
-    mainScriptIndex !== undefined &&
-    mainScript !== undefined
-  ) {
-    executableSources.push({
-      tokenIndex: mainScriptIndex,
-      kind: 'main-script',
-      value: mainScript,
-    });
-  }
-  return {
-    code:
-      (interpreter === 'node'
-        ? effectiveCodeArgs[0]?.value
-        : effectiveCodeArgs.map((codeArg) => codeArg.value).join('\n')) || null,
-    sources: executableSourcesValid ? executableSources : [],
-    optionsOpen: executableSourcesValid && optionsOpen,
-  };
+  return finish(undefined, true);
 }
 
 function extractNodeLongLoader(token: string): { attached: boolean; value: string } | undefined {

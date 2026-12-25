@@ -22,9 +22,7 @@ import {
   removeTempRoots,
 } from '../helpers/temp-home';
 
-afterEach(() => {
-  removeTempRoots();
-});
+afterEach(removeTempRoots);
 
 const HOUR = 60 * 60 * 1000;
 const DAY = 24 * HOUR;

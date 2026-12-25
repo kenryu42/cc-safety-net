@@ -1,46 +1,35 @@
+import { helpOption } from '@/cli/args';
 import { getIntegrationDisplayName, installIntegrationMetadata } from '@/hosts/catalog';
 import type { Command } from './types';
 
-export const installCommand = {
-  name: 'install' as const,
-  description: 'Install CC Safety Net into a coding agent CLI',
-  usage: 'install [TARGET_FLAG]',
-  options: [
-    ...installIntegrationMetadata.map((integration) => ({
-      flags: integration.flag,
-      description: `Install ${getIntegrationDisplayName(integration.id)} ${integration.artifactKind}`,
-    })),
-    { flags: '-h, --help', description: 'Show this help' },
-  ],
-  examples: [
-    'cc-safety-net install',
-    ...installIntegrationMetadata.map((integration) => `cc-safety-net install ${integration.flag}`),
-  ],
-} satisfies Command;
+function integrationCommand<Name extends 'install' | 'uninstall'>(name: Name) {
+  const action = name === 'install' ? 'Install' : 'Uninstall';
+  const command = `cc-safety-net ${name}`;
+  return {
+    name,
+    description: `${action} CC Safety Net ${name === 'install' ? 'into' : 'from'} a coding agent CLI`,
+    usage: `${name} [TARGET_FLAG]`,
+    options: [
+      ...installIntegrationMetadata.map((integration) => ({
+        flags: integration.flag,
+        description: `${action} ${getIntegrationDisplayName(integration.id)} ${integration.artifactKind}`,
+      })),
+      helpOption(),
+    ],
+    examples: [
+      command,
+      ...installIntegrationMetadata.map((integration) => `${command} ${integration.flag}`),
+    ],
+  } satisfies Command;
+}
 
-export const uninstallCommand = {
-  name: 'uninstall' as const,
-  description: 'Uninstall CC Safety Net from a coding agent CLI',
-  usage: 'uninstall [TARGET_FLAG]',
-  options: [
-    ...installIntegrationMetadata.map((integration) => ({
-      flags: integration.flag,
-      description: `Uninstall ${getIntegrationDisplayName(integration.id)} ${integration.artifactKind}`,
-    })),
-    { flags: '-h, --help', description: 'Show this help' },
-  ],
-  examples: [
-    'cc-safety-net uninstall',
-    ...installIntegrationMetadata.map(
-      (integration) => `cc-safety-net uninstall ${integration.flag}`,
-    ),
-  ],
-} satisfies Command;
+export const installCommand = integrationCommand('install');
+export const uninstallCommand = integrationCommand('uninstall');
 
 export const updateCommand = {
   name: 'update' as const,
   description: 'Update every installed CC Safety Net integration to the latest version',
   usage: 'update',
-  options: [{ flags: '-h, --help', description: 'Show this help' }],
+  options: [helpOption()],
   examples: ['cc-safety-net update'],
 } satisfies Command;

@@ -1,5 +1,20 @@
 const STABLE_SEMVER = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/;
 
+export const releaseManifests = {
+  package: 'package.json',
+  claude: '.claude-plugin/plugin.json',
+  codex: '.codex-plugin/plugin.json',
+  cursor: '.cursor-plugin/plugin.json',
+  kimi: 'kimi.plugin.json',
+} as const;
+
+export function requiredArgument(name: string): string {
+  const index = process.argv.indexOf(name);
+  const value = index === -1 ? undefined : process.argv[index + 1];
+  if (value) return value;
+  throw new Error(`${name} is required`);
+}
+
 export function assertReleaseVersion(version: string): string {
   if (STABLE_SEMVER.test(version)) return version;
   throw new Error(`Release version must be a stable semantic version: ${version}`);

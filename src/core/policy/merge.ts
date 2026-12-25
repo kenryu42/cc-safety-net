@@ -1,32 +1,22 @@
 import { SECRET_DEFAULT_OFF_RULE_ID_SET } from '@/core/rules/secret';
-import {
-  SAFETY_LEVEL_CAPABILITIES,
-  SAFETY_OVERRIDE_KEYS,
-  type SafetyLevelCapability,
-} from './safety-level';
-import type { DestructiveCommandRuleOverride, GuiPolicy, PolicySafetyLevel } from './types';
+import { SAFETY_LEVEL_CAPABILITIES, SAFETY_OVERRIDE_KEYS } from './safety-level';
+import type { GuiPolicy, PolicySafetyLevel } from './types';
 
 const LEVEL_RANK: Record<PolicySafetyLevel, number> = { standard: 0, strict: 1, paranoid: 2 };
 
 export type ProjectPolicyProjection = {
-  safety?: {
-    level?: PolicySafetyLevel;
-    overrides?: Partial<Record<SafetyLevelCapability, boolean>>;
-  };
-  workflow?: { worktree_mode?: boolean };
-  destructive_command_protection?: {
-    enabled?: boolean;
-    overrides?: Record<string, DestructiveCommandRuleOverride>;
-    allow_paths?: string[];
-  };
-  secret_protection?: {
-    enabled?: boolean;
-    overrides?: Record<string, DestructiveCommandRuleOverride>;
-    deny_paths?: string[];
-    allow_paths?: string[];
-  };
+  safety?: Partial<GuiPolicy['safety']>;
+  workflow?: Partial<GuiPolicy['workflow']>;
+  destructive_command_protection?: Partial<
+    Pick<GuiPolicy['destructive_command_protection'], 'enabled' | 'overrides' | 'allow_paths'>
+  >;
+  secret_protection?: Partial<
+    Pick<GuiPolicy['secret_protection'], 'enabled' | 'overrides' | 'deny_paths' | 'allow_paths'>
+  >;
 };
 
+const PROTECTIONS = ['destructive_command_protection', 'secret_protection'] as const;
+type Protection = (typeof PROTECTIONS)[number];
 type Weakening = { field: string; message: string };
 
 export function mergeProjectPolicy(
@@ -42,8 +32,20 @@ export function mergeProjectPolicy(
     Object.fromEntries(
       Object.entries(entries ?? {}).filter(([key]) => !ignored.has(`${field}.${key}`)),
     );
-  const keptPaths = (field: string, paths: readonly string[] | undefined) =>
-    paths?.filter((path) => !ignored.has(`${field}.${path}`));
+  const protection = (section: Protection) => ({
+    enabled: kept(`${section}.enabled`, project[section]?.enabled) ?? user[section].enabled,
+    overrides: {
+      ...user[section].overrides,
+      ...keptEntries(`${section}.overrides`, project[section]?.overrides),
+    },
+  });
+  const allowPaths = (section: Protection) =>
+    unionPaths(
+      user[section].allow_paths,
+      project[section]?.allow_paths?.filter(
+        (path) => !ignored.has(`${section}.allow_paths.${path}`),
+      ),
+    );
   const policy: GuiPolicy = {
     version: 1,
     safety: {
@@ -59,42 +61,16 @@ export function mergeProjectPolicy(
         user.workflow.worktree_mode,
     },
     destructive_command_protection: {
-      enabled:
-        kept(
-          'destructive_command_protection.enabled',
-          project.destructive_command_protection?.enabled,
-        ) ?? user.destructive_command_protection.enabled,
-      overrides: {
-        ...user.destructive_command_protection.overrides,
-        ...keptEntries(
-          'destructive_command_protection.overrides',
-          project.destructive_command_protection?.overrides,
-        ),
-      },
-      allow_paths: unionPaths(
-        user.destructive_command_protection.allow_paths,
-        keptPaths(
-          'destructive_command_protection.allow_paths',
-          project.destructive_command_protection?.allow_paths,
-        ),
-      ),
+      ...protection('destructive_command_protection'),
+      allow_paths: allowPaths('destructive_command_protection'),
     },
     secret_protection: {
-      enabled:
-        kept('secret_protection.enabled', project.secret_protection?.enabled) ??
-        user.secret_protection.enabled,
-      overrides: {
-        ...user.secret_protection.overrides,
-        ...keptEntries('secret_protection.overrides', project.secret_protection?.overrides),
-      },
+      ...protection('secret_protection'),
       deny_paths: unionPaths(
         user.secret_protection.deny_paths,
         project.secret_protection?.deny_paths,
       ),
-      allow_paths: unionPaths(
-        user.secret_protection.allow_paths,
-        keptPaths('secret_protection.allow_paths', project.secret_protection?.allow_paths),
-      ),
+      allow_paths: allowPaths('secret_protection'),
     },
     audit: user.audit,
   };
@@ -112,96 +88,57 @@ function collectWeakenings(
 ): Weakening[] {
   const level = project.safety?.level;
   const capabilities = SAFETY_LEVEL_CAPABILITIES[sessionLevel];
-  return [
-    ...(level && LEVEL_RANK[level] < LEVEL_RANK[user.safety.level]
-      ? [
-          {
-            field: 'safety.level',
-            message: `project policy lowers level: ${user.safety.level} -> ${level}`,
-          },
-        ]
-      : []),
-    ...SAFETY_OVERRIDE_KEYS.flatMap((key) =>
+  const weakenings: Weakening[] = [];
+  const report = (field: string, message: string) => {
+    weakenings.push({ field, message: `project policy ${message}` });
+  };
+  if (level && LEVEL_RANK[level] < LEVEL_RANK[user.safety.level]) {
+    report('safety.level', `lowers level: ${user.safety.level} -> ${level}`);
+  }
+  for (const key of SAFETY_OVERRIDE_KEYS) {
+    if (
       project.safety?.overrides?.[key] === false &&
       (user.safety.overrides[key] ?? capabilities[key])
-        ? [{ field: `safety.overrides.${key}`, message: `project policy disables ${key}` }]
-        : [],
-    ),
-    ...(project.workflow?.worktree_mode === true && !user.workflow.worktree_mode
-      ? [
-          {
-            field: 'workflow.worktree_mode',
-            message: 'project policy enables worktree mode relaxations',
-          },
-        ]
-      : []),
-    ...(project.destructive_command_protection?.enabled === false &&
+    ) {
+      report(`safety.overrides.${key}`, `disables ${key}`);
+    }
+  }
+  if (project.workflow?.worktree_mode === true && !user.workflow.worktree_mode) {
+    report('workflow.worktree_mode', 'enables worktree mode relaxations');
+  }
+  if (
+    project.destructive_command_protection?.enabled === false &&
     user.destructive_command_protection.enabled
-      ? [
-          {
-            field: 'destructive_command_protection.enabled',
-            message: 'project policy disables destructive command protection',
-          },
-        ]
-      : []),
-    ...(project.secret_protection?.enabled === false && user.secret_protection.enabled
-      ? [
-          {
-            field: 'secret_protection.enabled',
-            message: 'project policy disables secret protection',
-          },
-        ]
-      : []),
-    ...disabledRules(
-      'destructive_command_protection.overrides',
-      project.destructive_command_protection?.overrides,
-      (id) =>
-        user.destructive_command_protection.enabled &&
-        user.destructive_command_protection.overrides[id] !== 'off',
-    ),
-    ...disabledRules(
-      'secret_protection.overrides',
-      project.secret_protection?.overrides,
-      (id) =>
-        user.secret_protection.enabled &&
-        (user.secret_protection.overrides[id] === 'on'
-          ? true
-          : user.secret_protection.overrides[id] !== 'off' &&
-            !SECRET_DEFAULT_OFF_RULE_ID_SET.has(id)),
-    ),
+  ) {
+    report('destructive_command_protection.enabled', 'disables destructive command protection');
+  }
+  if (project.secret_protection?.enabled === false && user.secret_protection.enabled) {
+    report('secret_protection.enabled', 'disables secret protection');
+  }
 
-    ...(user.destructive_command_protection.enabled
-      ? addedPaths(
-          user.destructive_command_protection.allow_paths,
-          project.destructive_command_protection?.allow_paths,
-        ).map((path) => ({
-          field: `destructive_command_protection.allow_paths.${path}`,
-          message: `project policy adds destructive allow path: ${path}`,
-        }))
-      : []),
-    ...(user.secret_protection.enabled
-      ? addedPaths(user.secret_protection.allow_paths, project.secret_protection?.allow_paths).map(
-          (path) => ({
-            field: `secret_protection.allow_paths.${path}`,
-            message: `project policy adds secret allow path: ${path}`,
-          }),
-        )
-      : []),
-  ];
-}
-
-function disabledRules(
-  field: string,
-  overrides: Record<string, DestructiveCommandRuleOverride> | undefined,
-  wasEnabled: (id: string) => boolean,
-): Weakening[] {
-  return Object.entries(overrides ?? {}).flatMap(([id, override]) =>
-    override === 'off' && wasEnabled(id)
-      ? [{ field: `${field}.${id}`, message: `project policy disables rule ${id}` }]
-      : [],
-  );
-}
-
-function addedPaths(user: readonly string[], project: readonly string[] | undefined): string[] {
-  return (project ?? []).filter((path) => !user.includes(path));
+  for (const section of PROTECTIONS) {
+    if (!user[section].enabled) continue;
+    for (const [id, override] of Object.entries(project[section]?.overrides ?? {})) {
+      if (override !== 'off') continue;
+      const setting = user[section].overrides[id];
+      if (setting === 'off') continue;
+      if (
+        section === 'secret_protection' &&
+        setting !== 'on' &&
+        SECRET_DEFAULT_OFF_RULE_ID_SET.has(id)
+      )
+        continue;
+      report(`${section}.overrides.${id}`, `disables rule ${id}`);
+    }
+  }
+  for (const section of PROTECTIONS) {
+    if (!user[section].enabled) continue;
+    const kind = section === 'secret_protection' ? 'secret' : 'destructive';
+    project[section]?.allow_paths?.forEach((path) => {
+      if (!user[section].allow_paths.includes(path)) {
+        report(`${section}.allow_paths.${path}`, `adds ${kind} allow path: ${path}`);
+      }
+    });
+  }
+  return weakenings;
 }

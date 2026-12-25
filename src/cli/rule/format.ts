@@ -1,3 +1,4 @@
+import { reportCommandErrors } from '@/cli/args';
 import type {
   ActiveRulebookSummary,
   CommandToolEntry,
@@ -17,7 +18,7 @@ export function printRuleChangeResult(
   action: string,
 ): void {
   if (!result.ok) {
-    printResultErrors(result);
+    reportCommandErrors(result.errors);
     return;
   }
   printSuccessfulRuleChange(result, action);
@@ -34,7 +35,7 @@ export function printRuleAddResult(
     return;
   }
   if (!result.ok) {
-    printResultErrors(result);
+    reportCommandErrors(result.errors);
     return;
   }
   if (result.add.added.length > 0) {
@@ -167,8 +168,4 @@ function getMergedOverrides(
       return !!entry[1] && typeof entry[1] === 'object';
     })
     .map(([key, value]) => ({ key, value }));
-}
-
-function printResultErrors(result: { errors: string[] }): void {
-  for (const error of result.errors) console.error(error);
 }

@@ -1,4 +1,5 @@
 import type { BlockIntent } from '@/core/decision';
+import { isRecord } from '@/core/is-record';
 import { COMMAND_PATTERN, MAX_REASON_LENGTH } from '@/core/rules/constants';
 import type { CustomRuleMatch } from '@/core/rules/types';
 import {
@@ -324,8 +325,4 @@ function unlistedRuleCommandIssues(rulebook: Record<string, unknown>): Issue[] {
     if (typeof command !== 'string' || allowed.has(command)) return [];
     return [custom(['rules', index, 'command'], `"${command}" must be listed in allowed_commands`)];
   });
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return !!value && typeof value === 'object' && !Array.isArray(value);
 }

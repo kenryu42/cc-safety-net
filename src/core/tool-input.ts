@@ -63,18 +63,6 @@ export const TOOL_INPUT_LIMITS = Object.freeze({
   maxKeys: 10_000,
 });
 
-type ToolInputTraversalState = {
-  nodes: number;
-  keys: number;
-  ancestors: Set<object>;
-};
-
-type ToolInputObjectSnapshot = {
-  object: object;
-  array: boolean;
-  entries: readonly (readonly [string, unknown])[];
-};
-
 /** @internal */
 export function normalizeToolName(toolName: string): string {
   return toolName.replace(/[-_\s]/g, '').toLowerCase();
@@ -110,98 +98,50 @@ export function extractPathLikeToolValues(
   input: unknown,
   pathLikeKeys: ReadonlySet<string>,
 ): string[] {
-  return extractPathLikeToolValuesAt(
-    input,
-    pathLikeKeys,
-    false,
-    { nodes: 0, keys: 0, ancestors: new Set() },
-    1,
-  );
-}
-
-function extractPathLikeToolValuesAt(
-  input: unknown,
-  pathLikeKeys: ReadonlySet<string>,
-  underPathLikeKey: boolean,
-  state: ToolInputTraversalState,
-  depth: number,
-): string[] {
-  const snapshot = snapshotToolInputObject(input, state, depth);
-  if (typeof input === 'string') return underPathLikeKey ? [input] : [];
-  if (!snapshot) return [];
-  const values = snapshot.entries.flatMap(([key, value]) =>
-    extractPathLikeToolValuesAt(
-      value,
-      pathLikeKeys,
-      snapshot.array ? underPathLikeKey : pathLikeKeys.has(normalizeToolInputKey(key)),
-      state,
-      depth + 1,
-    ),
-  );
-  state.ancestors.delete(snapshot.object);
-  return values;
-}
-
-function normalizeToolInputKey(key: string): string {
-  return key.replace(/-/g, '_').toLowerCase();
+  return collectToolInputStrings(input, pathLikeKeys, false);
 }
 
 export function extractPatchTargetsFromToolInput(input: unknown): string[] {
-  return extractPatchTexts(input, true, { nodes: 0, keys: 0, ancestors: new Set() }, 1).flatMap(
-    extractPatchTargetsFromText,
-  );
+  return collectToolInputStrings(input, PATCH_TEXT_KEYS, true).flatMap(extractPatchTargetsFromText);
 }
 
-function extractPatchTexts(
+function collectToolInputStrings(
   input: unknown,
-  allowString: boolean,
-  state: ToolInputTraversalState,
-  depth: number,
+  matchingKeys: ReadonlySet<string>,
+  includeRootString: boolean,
 ): string[] {
-  const snapshot = snapshotToolInputObject(input, state, depth);
-  if (typeof input === 'string') return allowString ? [input] : [];
-  if (!snapshot) return [];
-  const texts = snapshot.entries.flatMap(([key, value]) =>
-    extractPatchTexts(
-      value,
-      snapshot.array ? allowString : PATCH_TEXT_KEYS.has(normalizeToolInputKey(key)),
-      state,
-      depth + 1,
-    ),
-  );
-  state.ancestors.delete(snapshot.object);
-  return texts;
-}
+  const ancestors = new Set<object>();
+  let nodes = 0;
+  let keyCount = 0;
 
-function enterToolInputValue(input: unknown, state: ToolInputTraversalState, depth: number): void {
-  state.nodes++;
-  if (
-    (input !== null && typeof input === 'object' && depth > TOOL_INPUT_LIMITS.maxDepth) ||
-    state.nodes > TOOL_INPUT_LIMITS.maxNodes
-  ) {
-    throwToolInputLimit();
-  }
-}
+  const visit = (value: unknown, includeString: boolean, depth: number): string[] => {
+    if (++nodes > TOOL_INPUT_LIMITS.maxNodes) throwToolInputLimit();
+    if (typeof value === 'string') return includeString ? [value] : [];
+    if (!value || typeof value !== 'object') return [];
+    if (depth > TOOL_INPUT_LIMITS.maxDepth) throwToolInputLimit();
+    const array = assertSafeToolInputObject(value);
+    if (ancestors.has(value)) throwToolInputLimit();
+    const keys = Reflect.ownKeys(value);
+    keyCount += keys.length;
+    if (keyCount > TOOL_INPUT_LIMITS.maxKeys) throwToolInputLimit();
+    const entries = keys.flatMap((key): (readonly [string, unknown])[] => {
+      const descriptor = Object.getOwnPropertyDescriptor(value, key);
+      if (!descriptor || descriptor.get || descriptor.set) throwToolInputLimit();
+      return typeof key === 'string' && descriptor.enumerable ? [[key, descriptor.value]] : [];
+    });
+    ancestors.add(value);
+    const strings = entries.flatMap(([key, child]) =>
+      visit(
+        child,
+        array ? includeString : matchingKeys.has(key.replace(/-/g, '_').toLowerCase()),
+        depth + 1,
+      ),
+    );
+    ancestors.delete(value);
+    return strings;
+  };
 
-function snapshotToolInputObject(
-  input: unknown,
-  state: ToolInputTraversalState,
-  depth: number,
-): ToolInputObjectSnapshot | null {
-  enterToolInputValue(input, state, depth);
-  if (!input || typeof input !== 'object') return null;
-  const array = assertSafeToolInputObject(input);
-  if (state.ancestors.has(input)) throwToolInputLimit();
-  const keys = Reflect.ownKeys(input);
-  state.keys += keys.length;
-  if (state.keys > TOOL_INPUT_LIMITS.maxKeys) throwToolInputLimit();
-  const entries = keys.flatMap((key): (readonly [string, unknown])[] => {
-    const descriptor = Object.getOwnPropertyDescriptor(input, key);
-    if (!descriptor || descriptor.get || descriptor.set) throwToolInputLimit();
-    return typeof key === 'string' && descriptor.enumerable ? [[key, descriptor.value]] : [];
-  });
-  state.ancestors.add(input);
-  return { object: input, array, entries };
+  return visit(input, includeRootString, 1);
 }
 
 function assertSafeToolInputObject(input: object): boolean {

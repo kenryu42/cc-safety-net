@@ -3,6 +3,7 @@ import { dirname, join } from 'node:path';
 import type { Environment } from '@/core/environment';
 import { atomicWriteFile } from '@/core/io/atomic-write';
 import { stripJsonComments } from '@/core/io/jsonc';
+import { isRecord } from '@/core/is-record';
 import {
   canonicalPreToolUseEntry,
   isInstalledOnceCanonically,
@@ -24,10 +25,6 @@ function getDroidSettingsPath(environment: Environment): string {
 
 function getDroidLegacyHooksPath(environment: Environment): string {
   return join(environment.home, '.factory', 'hooks', 'hooks.json');
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
 function readDroidJson(configPath: string): unknown {

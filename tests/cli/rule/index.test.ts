@@ -11,6 +11,7 @@ import {
 } from '../../helpers/cli-differential';
 import type { TreeSpec } from '../../helpers/fixture-tree';
 import {
+  DOCKER_PRUNE_RULE,
   json,
   legacyConfig,
   oversizedRulebook,
@@ -23,9 +24,7 @@ import {
 } from '../../helpers/rulebook-seeds';
 import { removeTempRoots } from '../../helpers/temp-home';
 
-afterEach(() => {
-  removeTempRoots();
-});
+afterEach(removeTempRoots);
 
 const P = 'project/.cc-safety-net/rules';
 const U = 'home/.cc-safety-net/rules';
@@ -1064,13 +1063,6 @@ describe('tool', () => {
 
 describe('a rewrite of rule.json keeps the declared command tools', () => {
   const DECLARED = { command_tools: ['ops_bash', { name: 'ops_run_background', cwd: 'cwd' }] };
-  const legacyRule = {
-    name: 'block-docker-system-prune',
-    command: 'docker',
-    subcommand: 'system',
-    block_args: ['prune'],
-    reason: 'Use targeted cleanup instead.',
-  };
   for (const [name, args, files, expected] of [
     [
       'add',
@@ -1101,7 +1093,7 @@ describe('a rewrite of rule.json keeps the declared command tools', () => {
       ['migrate'],
       {
         [`${P}/rule.json`]: rulesConfig([], DECLARED),
-        'project/.safety-net.json': legacyConfig([legacyRule]),
+        'project/.safety-net.json': legacyConfig([DOCKER_PRUNE_RULE]),
       },
       rulesConfig(['project-rules'], DECLARED),
     ],
@@ -1131,15 +1123,8 @@ describe('migrate', () => {
   }, 60_000);
 
   test('a project legacy config becomes a rulebook and --cleanup deletes the original', async () => {
-    const legacyRule = {
-      name: 'block-docker-system-prune',
-      command: 'docker',
-      subcommand: 'system',
-      block_args: ['prune'],
-      reason: 'Use targeted cleanup instead.',
-    };
     const outcome = await rule(['migrate', '--cleanup'], {
-      'project/.safety-net.json': legacyConfig([legacyRule]),
+      'project/.safety-net.json': legacyConfig([DOCKER_PRUNE_RULE]),
     });
     expect(outcome.exitCode).toBe(0);
     expect(outcome.stdout.split('\n')[0]).toBe(
@@ -1155,7 +1140,7 @@ describe('migrate', () => {
         author: 'project',
         migrated_from: '.safety-net.json',
         allowed_commands: ['docker'],
-        rules: [legacyRule],
+        rules: [DOCKER_PRUNE_RULE],
         tests: [
           {
             command: 'docker system prune',

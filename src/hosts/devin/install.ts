@@ -3,6 +3,7 @@ import { dirname, join } from 'node:path';
 import type { Environment } from '@/core/environment';
 import { atomicWriteFile } from '@/core/io/atomic-write';
 import { stripJsonComments } from '@/core/io/jsonc';
+import { isRecord } from '@/core/is-record';
 import {
   canonicalPreToolUseEntry,
   isInstalledOnceCanonically,
@@ -28,10 +29,6 @@ export function getDevinConfigPath(environment: Environment, platform = process.
       ? environment.env.get('APPDATA') || join(environment.home, 'AppData', 'Roaming')
       : environment.env.get('XDG_CONFIG_HOME') || join(environment.home, '.config');
   return join(configHome, 'devin', 'config.json');
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
 function readJson(path: string): { ok: true; value: unknown } | { ok: false; message: string } {

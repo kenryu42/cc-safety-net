@@ -1,3 +1,4 @@
+import { helpOption } from '@/cli/args';
 import type { Command } from './types';
 
 export const logsCommand = {
@@ -64,10 +65,7 @@ export const logsCommand = {
       flags: '--json',
       description: 'Output entries as JSON',
     },
-    {
-      flags: '-h, --help',
-      description: 'Show this help',
-    },
+    helpOption(),
   ],
   examples: [
     'cc-safety-net logs --id 3fa9c2d1a70e8b42',

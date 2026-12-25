@@ -66,10 +66,7 @@ export type AnalyzerRuleContext = {
     cwd: string | null | undefined,
   ) => DestructiveCommandRuleMatch | null;
 
-  readonly analyzeChild: (
-    tokens: readonly string[],
-    child: ChildProvenance,
-  ) => DestructiveCommandRuleMatch | null;
+  readonly analyzeChild: NestedCommandAnalyzeContext['analyzeChild'];
 };
 
 type AnalyzerRule = {
@@ -137,23 +134,11 @@ export const ANALYZER_RULES: readonly AnalyzerRule[] = [
   },
   {
     heads: new Set(['xargs']),
-    analyze: (context) =>
-      analyzeXargs(context.words, {
-        ...nestedCommandAnalyzeContext(context),
-        analyzeChild: context.analyzeChild,
-        analyzeNested: (command, overrides) =>
-          matchFromBlockResult(context.options.analyzeNested(command, overrides)),
-      }),
+    analyze: (context) => analyzeXargs(context.words, nestedCommandAnalyzeContext(context)),
   },
   {
     heads: new Set(['parallel']),
-    analyze: (context) =>
-      analyzeParallel(context.words, {
-        ...nestedCommandAnalyzeContext(context),
-        analyzeChild: context.analyzeChild,
-        analyzeNested: (command, overrides) =>
-          matchFromBlockResult(context.options.analyzeNested(command, overrides)),
-      }),
+    analyze: (context) => analyzeParallel(context.words, nestedCommandAnalyzeContext(context)),
   },
 ];
 
@@ -171,6 +156,9 @@ function nestedCommandAnalyzeContext(context: AnalyzerRuleContext): NestedComman
     envAssignments: context.envAssignments,
     worktreeMode: context.options.worktreeMode,
     policy: context.options.policy,
+    analyzeChild: context.analyzeChild,
+    analyzeNested: (command, overrides) =>
+      matchFromBlockResult(context.options.analyzeNested(command, overrides)),
   };
 }
 

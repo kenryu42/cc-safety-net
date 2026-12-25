@@ -57,46 +57,34 @@ export function resolveEffectiveDestructiveCommandRules(
           : undefined;
         const inheritedEnabled = capability?.enabled ?? true;
         const override = policy.destructiveCommandRuleOverrides[rule.id];
-        const state = rule.catastrophic
-          ? {
+        if (rule.catastrophic) {
+          return [
+            rule.id,
+            Object.freeze({
               enabled: true,
               inheritedEnabled: true,
               changesInherited: false,
               source: 'catastrophic' as const,
               ...(override ? { override } : {}),
-            }
-          : policy.destructiveCommandProtectionEnabled
-            ? override
-              ? {
-                  enabled: override === 'on',
-                  inheritedEnabled,
-                  changesInherited: (override === 'on') !== inheritedEnabled,
-                  source: 'rule_override' as const,
-                  ...(rule.activationCapability
-                    ? { activationCapability: rule.activationCapability }
-                    : {}),
-                  override,
-                }
-              : {
-                  enabled: inheritedEnabled,
-                  inheritedEnabled,
-                  changesInherited: false,
-                  source: capability?.source ?? ('built_in_default' as const),
-                  ...(rule.activationCapability
-                    ? { activationCapability: rule.activationCapability }
-                    : {}),
-                }
-            : {
-                enabled: false,
-                inheritedEnabled,
-                changesInherited: false,
-                source: 'master_disabled' as const,
-                ...(rule.activationCapability
-                  ? { activationCapability: rule.activationCapability }
-                  : {}),
-                ...(override ? { override } : {}),
-              };
-        return [rule.id, Object.freeze(state)];
+            }),
+          ] as const;
+        }
+
+        const masterDisabled = !policy.destructiveCommandProtectionEnabled;
+        const enabled = !masterDisabled && (override ? override === 'on' : inheritedEnabled);
+        const state: EffectiveDestructiveCommandRuleState = {
+          enabled,
+          inheritedEnabled,
+          changesInherited: !masterDisabled && enabled !== inheritedEnabled,
+          source: masterDisabled
+            ? 'master_disabled'
+            : override
+              ? 'rule_override'
+              : (capability?.source ?? 'built_in_default'),
+          ...(rule.activationCapability ? { activationCapability: rule.activationCapability } : {}),
+          ...(override ? { override } : {}),
+        };
+        return [rule.id, Object.freeze(state)] as const;
       }),
     ),
   );

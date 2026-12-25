@@ -1,4 +1,4 @@
-import { parseCommandArgs, reportCommandArgErrors } from '@/cli/args';
+import { parseCommandArgs, reportCommandErrors } from '@/cli/args';
 import type { DoctorOptions } from '@/hosts/doctor-types';
 
 export function parseDoctorFlags(args: string[]): DoctorOptions | null {
@@ -9,7 +9,7 @@ export function parseDoctorFlags(args: string[]): DoctorOptions | null {
     },
     args,
   );
-  if (reportCommandArgErrors(parsed.errors)) return null;
+  if (reportCommandErrors(parsed.errors)) return null;
 
   return { json: parsed.flags.json, skipUpdateCheck: parsed.flags.skipUpdateCheck };
 }

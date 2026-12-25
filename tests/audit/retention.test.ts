@@ -1,11 +1,11 @@
 import { afterEach, describe, expect, test } from 'bun:test';
-import { existsSync, mkdirSync, mkdtempSync, rmSync, statSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { existsSync, mkdirSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { pruneExpiredAuditLogs } from '@/audit/retention';
 import { createTestEnvironment } from '@/core/environment';
 import { writeAuditFixture } from '../helpers/audit-fixture';
 import { snapshotTree } from '../helpers/fixture-tree';
+import { createTempRoot, removeTempRoots } from '../helpers/temp-home';
 
 const NOW_MS = Date.parse('2026-05-17T12:34:56.789Z');
 const HOUR_MS = 60 * 60 * 1000;
@@ -31,21 +31,8 @@ const POLICIES = [
   { name: 'a malformed policy', content: '{ not json', removed: REMOVED_AT_THIRTY_DAYS },
 ];
 
-const roots: string[] = [];
-
-function makeRoot(label: string): string {
-  const root = mkdtempSync(
-    join(
-      process.env.CC_SAFETY_NET_TEST_TMPDIR ?? tmpdir(),
-      `cc-safety-net-next-retention-${label}-`,
-    ),
-  );
-  roots.push(root);
-  return root;
-}
-
 function prepare(label: string, policy: string | null) {
-  const container = makeRoot(label);
+  const container = createTempRoot(`cc-safety-net-next-retention-${label}-`);
   const tree = join(container, 'tree');
   const configRoot = join(container, 'config');
   mkdirSync(configRoot, { recursive: true });
@@ -54,7 +41,7 @@ function prepare(label: string, policy: string | null) {
 }
 
 function prepareEmpty(label: string) {
-  const container = makeRoot(label);
+  const container = createTempRoot(`cc-safety-net-next-retention-${label}-`);
   const configRoot = join(container, 'config');
   const logs = join(container, 'logs');
   mkdirSync(configRoot, { recursive: true });
@@ -67,9 +54,7 @@ const at = (ms: number) => () => new Date(ms);
 const environmentFor = (configRoot: string) =>
   createTestEnvironment({ env: new Map([['CC_SAFETY_NET_HOME', configRoot]]) });
 
-afterEach(() => {
-  for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true });
-});
+afterEach(removeTempRoots);
 
 describe('audit retention parity', () => {
   for (const policy of POLICIES) {

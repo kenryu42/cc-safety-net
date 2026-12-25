@@ -141,9 +141,7 @@ afterAll(() => {
   rmSync(buildRoot, { recursive: true, force: true });
 });
 
-afterEach(() => {
-  removeTempRoots();
-});
+afterEach(removeTempRoots);
 
 function runSide(outdir: string, journey: Journey): Outcome {
   const root = createTempRoot('packed-ported-');

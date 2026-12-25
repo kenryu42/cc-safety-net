@@ -12,28 +12,27 @@ export type AuditFailureStage =
 
 export type AuditErrorCode = AnalysisErrorCode | 'unparseable-command' | 'unexpected-error';
 
-type AuditLogDecision = 'allow' | 'deny';
-
-export interface AuditLogEntry {
-  ts: string;
-  id?: string;
-  v?: string;
-  sessionId?: string;
-  decision?: AuditLogDecision;
+export interface AuditLogMetadata {
+  decision?: 'allow' | 'deny';
   agent?: string;
   shape?: string;
-
   level?: EffectiveSafetyLevel;
-
   configFallback?: true;
   toolName?: string;
-  command: string;
-  segment: string;
-  truncated?: boolean;
-  reason: string;
   ruleId?: string;
   intent?: BlockIntent;
   failureStage?: AuditFailureStage;
   errorCode?: AuditErrorCode;
+}
+
+export interface AuditLogEntry extends AuditLogMetadata {
+  ts: string;
+  id?: string;
+  v?: string;
+  sessionId?: string;
+  command: string;
+  segment: string;
+  truncated?: boolean;
+  reason: string;
   cwd?: string | null;
 }

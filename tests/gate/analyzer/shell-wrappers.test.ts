@@ -53,6 +53,14 @@ describe('gate/analyzer/shell-wrappers', () => {
   });
 
   test('startup loading is reported per shell and per interactive mode', () => {
+    const noStartup = {
+      argvSource: null,
+      argvSourceApplies: false,
+      envName: null,
+      envSourceApplies: false,
+    };
+    const bash = { ...noStartup, envName: 'BASH_ENV' } as const;
+    const sh = { ...noStartup, envName: 'ENV' } as const;
     const rows: readonly {
       readonly tokens: readonly string[];
       readonly metadata: ShellStartupLoaderMetadata;
@@ -60,129 +68,31 @@ describe('gate/analyzer/shell-wrappers', () => {
       {
         tokens: ['bash', '--rcfile', 'profile', '-i'],
         metadata: {
+          ...bash,
           argvSource: { kind: 'literal', value: 'profile' },
           argvSourceApplies: true,
-          envName: 'BASH_ENV',
-          envSourceApplies: false,
         },
       },
-      {
-        tokens: ['bash', '--rcfile'],
-        metadata: {
-          argvSource: { kind: 'absent' },
-          argvSourceApplies: false,
-          envName: 'BASH_ENV',
-          envSourceApplies: false,
-        },
-      },
-      {
-        tokens: ['sh', '-i'],
-        metadata: {
-          argvSource: null,
-          argvSourceApplies: false,
-          envName: 'ENV',
-          envSourceApplies: true,
-        },
-      },
-      {
-        tokens: ['bash', '-c', 'echo hi'],
-        metadata: {
-          argvSource: null,
-          argvSourceApplies: false,
-          envName: 'BASH_ENV',
-          envSourceApplies: true,
-        },
-      },
-      {
-        tokens: ['bash', '-i', '-c', 'echo hi'],
-        metadata: {
-          argvSource: null,
-          argvSourceApplies: false,
-          envName: 'BASH_ENV',
-          envSourceApplies: false,
-        },
-      },
+      { tokens: ['bash', '--rcfile'], metadata: { ...bash, argvSource: { kind: 'absent' } } },
+      { tokens: ['sh', '-i'], metadata: { ...sh, envSourceApplies: true } },
+      { tokens: ['bash', '-c', 'echo hi'], metadata: { ...bash, envSourceApplies: true } },
+      { tokens: ['bash', '-i', '-c', 'echo hi'], metadata: bash },
       {
         tokens: ['bash', '--init-file', 'first.sh', '--rcfile', 'second.sh', '-i', '-c', 'echo hi'],
         metadata: {
+          ...bash,
           argvSource: { kind: 'literal', value: 'second.sh' },
           argvSourceApplies: true,
-          envName: 'BASH_ENV',
-          envSourceApplies: false,
         },
       },
-      {
-        tokens: ['bash', '--rcfile=inline.sh', '-i', '-c', 'echo hi'],
-        metadata: {
-          argvSource: null,
-          argvSourceApplies: false,
-          envName: 'BASH_ENV',
-          envSourceApplies: false,
-        },
-      },
-      {
-        tokens: ['bash', '-i', '--rcfile', 'evil.sh', '-c', 'echo hi'],
-        metadata: {
-          argvSource: null,
-          argvSourceApplies: false,
-          envName: 'BASH_ENV',
-          envSourceApplies: false,
-        },
-      },
-      {
-        tokens: ['dash', '-c', 'echo hi'],
-        metadata: {
-          argvSource: null,
-          argvSourceApplies: false,
-          envName: 'ENV',
-          envSourceApplies: false,
-        },
-      },
-      {
-        tokens: ['ksh', '-i'],
-        metadata: {
-          argvSource: null,
-          argvSourceApplies: false,
-          envName: 'ENV',
-          envSourceApplies: true,
-        },
-      },
-      {
-        tokens: ['zsh', '-i'],
-        metadata: {
-          argvSource: null,
-          argvSourceApplies: false,
-          envName: null,
-          envSourceApplies: false,
-        },
-      },
-      {
-        tokens: ['busybox', 'sh', '-c', 'echo hi'],
-        metadata: {
-          argvSource: null,
-          argvSourceApplies: false,
-          envName: null,
-          envSourceApplies: false,
-        },
-      },
-      {
-        tokens: ['sh', '-i', '+i'],
-        metadata: {
-          argvSource: null,
-          argvSourceApplies: false,
-          envName: 'ENV',
-          envSourceApplies: true,
-        },
-      },
-      {
-        tokens: [],
-        metadata: {
-          argvSource: null,
-          argvSourceApplies: false,
-          envName: null,
-          envSourceApplies: false,
-        },
-      },
+      { tokens: ['bash', '--rcfile=inline.sh', '-i', '-c', 'echo hi'], metadata: bash },
+      { tokens: ['bash', '-i', '--rcfile', 'evil.sh', '-c', 'echo hi'], metadata: bash },
+      { tokens: ['dash', '-c', 'echo hi'], metadata: sh },
+      { tokens: ['ksh', '-i'], metadata: { ...sh, envSourceApplies: true } },
+      { tokens: ['zsh', '-i'], metadata: noStartup },
+      { tokens: ['busybox', 'sh', '-c', 'echo hi'], metadata: noStartup },
+      { tokens: ['sh', '-i', '+i'], metadata: { ...sh, envSourceApplies: true } },
+      { tokens: [], metadata: noStartup },
     ];
     for (const row of rows)
       expect(extractShellStartupLoaderMetadata(row.tokens), label(row.tokens)).toStrictEqual(
@@ -191,208 +101,44 @@ describe('gate/analyzer/shell-wrappers', () => {
   });
 
   test('the argv split names the command, the script and stdin mode', () => {
+    const noCommand = {
+      command: null,
+      commandIndex: null,
+      scriptIndex: null,
+      readsStdinAsCommands: false,
+    };
+    const stdin = { ...noCommand, readsStdinAsCommands: true };
+    const inline = (commandIndex: number, command: string) => ({
+      ...noCommand,
+      command,
+      commandIndex,
+    });
     const rows: readonly {
       readonly tokens: readonly string[];
       readonly parsed: ReturnType<typeof parseShellArgv>;
     }[] = [
-      {
-        tokens: ['bash', '-c', 'rm -rf /tmp/x'],
-        parsed: {
-          command: 'rm -rf /tmp/x',
-          commandIndex: 2,
-          scriptIndex: null,
-          readsStdinAsCommands: false,
-        },
-      },
-      {
-        tokens: ['bash', '-c', '--', 'rm -rf /tmp/x'],
-        parsed: {
-          command: 'rm -rf /tmp/x',
-          commandIndex: 3,
-          scriptIndex: null,
-          readsStdinAsCommands: false,
-        },
-      },
-      {
-        tokens: ['bash', '-lc', 'rm -rf /tmp/x'],
-        parsed: {
-          command: 'rm -rf /tmp/x',
-          commandIndex: 2,
-          scriptIndex: null,
-          readsStdinAsCommands: false,
-        },
-      },
-      {
-        tokens: ['bash', '--', '-c', 'rm -rf /tmp/x'],
-        parsed: {
-          command: null,
-          commandIndex: null,
-          scriptIndex: 2,
-          readsStdinAsCommands: false,
-        },
-      },
-      {
-        tokens: ['bash', '-nc', 'rm -rf /'],
-        parsed: {
-          command: 'rm -rf /',
-          commandIndex: 2,
-          scriptIndex: null,
-          readsStdinAsCommands: false,
-        },
-      },
-      {
-        tokens: ['bash', '-s', 'arg'],
-        parsed: {
-          command: null,
-          commandIndex: null,
-          scriptIndex: null,
-          readsStdinAsCommands: true,
-        },
-      },
-      {
-        tokens: ['bash', '-', 'arg'],
-        parsed: {
-          command: null,
-          commandIndex: null,
-          scriptIndex: null,
-          readsStdinAsCommands: true,
-        },
-      },
-      {
-        tokens: ['bash', 'script.sh', '-c', 'x'],
-        parsed: {
-          command: null,
-          commandIndex: null,
-          scriptIndex: 1,
-          readsStdinAsCommands: false,
-        },
-      },
-      {
-        tokens: ['bash'],
-        parsed: {
-          command: null,
-          commandIndex: null,
-          scriptIndex: null,
-          readsStdinAsCommands: true,
-        },
-      },
-      {
-        tokens: ['bash', '-c'],
-        parsed: {
-          command: null,
-          commandIndex: null,
-          scriptIndex: null,
-          readsStdinAsCommands: false,
-        },
-      },
-      {
-        tokens: [],
-        parsed: {
-          command: null,
-          commandIndex: null,
-          scriptIndex: null,
-          readsStdinAsCommands: true,
-        },
-      },
-      {
-        tokens: ['bash', '--rcfile', 'evil.sh', '-c', 'x'],
-        parsed: {
-          command: 'x',
-          commandIndex: 4,
-          scriptIndex: null,
-          readsStdinAsCommands: false,
-        },
-      },
-      {
-        tokens: ['bash', '--rcfile=inline.sh', '-c', 'x'],
-        parsed: {
-          command: 'x',
-          commandIndex: 3,
-          scriptIndex: null,
-          readsStdinAsCommands: false,
-        },
-      },
-      {
-        tokens: ['ksh', '-o', 'notify', '-c', 'echo hi'],
-        parsed: {
-          command: 'echo hi',
-          commandIndex: 4,
-          scriptIndex: null,
-          readsStdinAsCommands: false,
-        },
-      },
-      {
-        tokens: ['ksh', '-o-c', 'echo hi'],
-        parsed: {
-          command: 'echo hi',
-          commandIndex: 2,
-          scriptIndex: null,
-          readsStdinAsCommands: false,
-        },
-      },
-      {
-        tokens: ['bash', '--rcfile'],
-        parsed: {
-          command: null,
-          commandIndex: null,
-          scriptIndex: null,
-          readsStdinAsCommands: true,
-        },
-      },
-      {
-        tokens: ['bash', '-O', '-c', 'echo ok'],
-        parsed: {
-          command: null,
-          commandIndex: null,
-          scriptIndex: 3,
-          readsStdinAsCommands: false,
-        },
-      },
-      {
-        tokens: ['bash', '-O', 'extglob', '-lc', 'echo ok'],
-        parsed: {
-          command: 'echo ok',
-          commandIndex: 4,
-          scriptIndex: null,
-          readsStdinAsCommands: false,
-        },
-      },
-      {
-        tokens: ['ksh', '-oc', 'echo ok'],
-        parsed: {
-          command: 'echo ok',
-          commandIndex: 2,
-          scriptIndex: null,
-          readsStdinAsCommands: false,
-        },
-      },
-      {
-        tokens: ['sh', '+e', '-c', 'echo ok'],
-        parsed: {
-          command: 'echo ok',
-          commandIndex: 3,
-          scriptIndex: null,
-          readsStdinAsCommands: false,
-        },
-      },
-      {
-        tokens: ['fish', '-c', 'echo ok'],
-        parsed: {
-          command: 'echo ok',
-          commandIndex: 2,
-          scriptIndex: null,
-          readsStdinAsCommands: false,
-        },
-      },
-      {
-        tokens: ['busybox', 'sh', '-c', 'echo hi'],
-        parsed: {
-          command: null,
-          commandIndex: null,
-          scriptIndex: 1,
-          readsStdinAsCommands: false,
-        },
-      },
+      { tokens: ['bash', '-c', 'rm -rf /tmp/x'], parsed: inline(2, 'rm -rf /tmp/x') },
+      { tokens: ['bash', '-c', '--', 'rm -rf /tmp/x'], parsed: inline(3, 'rm -rf /tmp/x') },
+      { tokens: ['bash', '-lc', 'rm -rf /tmp/x'], parsed: inline(2, 'rm -rf /tmp/x') },
+      { tokens: ['bash', '--', '-c', 'rm -rf /tmp/x'], parsed: { ...noCommand, scriptIndex: 2 } },
+      { tokens: ['bash', '-nc', 'rm -rf /'], parsed: inline(2, 'rm -rf /') },
+      { tokens: ['bash', '-s', 'arg'], parsed: stdin },
+      { tokens: ['bash', '-', 'arg'], parsed: stdin },
+      { tokens: ['bash', 'script.sh', '-c', 'x'], parsed: { ...noCommand, scriptIndex: 1 } },
+      { tokens: ['bash'], parsed: stdin },
+      { tokens: ['bash', '-c'], parsed: noCommand },
+      { tokens: [], parsed: stdin },
+      { tokens: ['bash', '--rcfile', 'evil.sh', '-c', 'x'], parsed: inline(4, 'x') },
+      { tokens: ['bash', '--rcfile=inline.sh', '-c', 'x'], parsed: inline(3, 'x') },
+      { tokens: ['ksh', '-o', 'notify', '-c', 'echo hi'], parsed: inline(4, 'echo hi') },
+      { tokens: ['ksh', '-o-c', 'echo hi'], parsed: inline(2, 'echo hi') },
+      { tokens: ['bash', '--rcfile'], parsed: stdin },
+      { tokens: ['bash', '-O', '-c', 'echo ok'], parsed: { ...noCommand, scriptIndex: 3 } },
+      { tokens: ['bash', '-O', 'extglob', '-lc', 'echo ok'], parsed: inline(4, 'echo ok') },
+      { tokens: ['ksh', '-oc', 'echo ok'], parsed: inline(2, 'echo ok') },
+      { tokens: ['sh', '+e', '-c', 'echo ok'], parsed: inline(3, 'echo ok') },
+      { tokens: ['fish', '-c', 'echo ok'], parsed: inline(2, 'echo ok') },
+      { tokens: ['busybox', 'sh', '-c', 'echo hi'], parsed: { ...noCommand, scriptIndex: 1 } },
     ];
     for (const row of rows)
       expect(parseShellArgv(row.tokens), label(row.tokens)).toStrictEqual(row.parsed);

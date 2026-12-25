@@ -5,11 +5,7 @@ import { PolicyFilesystemError, readPolicyFile } from '@/core/io/safe-read';
 import { resolveCommandAnalysisContext } from '@/core/policy/analysis-context';
 import { validateRulesConfigFile } from '@/core/policy/config-file';
 import { getCCSafetyNetEnvModes } from '@/core/policy/env';
-import {
-  getPolicyPaths,
-  getProjectRulesConfigPath,
-  getUserRulesConfigPath,
-} from '@/core/policy/paths';
+import { getPolicyPaths } from '@/core/policy/paths';
 import { createPolicySnapshot, loadPolicySnapshot } from '@/core/policy/snapshot';
 import type {
   CustomRuleMetadata,
@@ -218,54 +214,24 @@ function preAnalysisRule(decision: CommandDenial) {
   return 'secret-protection:findSensitiveTargetInSemanticFacts';
 }
 
-interface GetConfigSourceOptions {
-  cwd: string;
-
-  userConfigDir?: string;
-}
-
 function getConfigSource(
   environment: Environment,
-  options: GetConfigSourceOptions,
-): {
-  configSource: string | null;
-  configValid: boolean;
-} {
-  const projectPath = getProjectRulesConfigPath(options.cwd);
-  const userPath = getUserRulesConfigPath(environment, options);
-  const paths = getPolicyPaths(environment, {
-    cwd: options.cwd,
-    userConfigDir: options.userConfigDir,
-  });
-
-  try {
-    if (readPolicyFile(paths.projectConfigTarget) !== null) {
-      const validation = validateRulesConfigFile(paths.projectConfigTarget);
-      if (validation.errors.length === 0) {
-        return { configSource: projectPath, configValid: true };
-      }
-      return { configSource: projectPath, configValid: false };
+  options: { cwd: string; userConfigDir?: string },
+) {
+  const paths = getPolicyPaths(environment, options);
+  for (const [configSource, target] of [
+    [paths.projectConfigPath, paths.projectConfigTarget],
+    [paths.userConfigPath, paths.userConfigTarget],
+  ] as const) {
+    try {
+      if (readPolicyFile(target) === null) continue;
+      return { configSource, configValid: validateRulesConfigFile(target).errors.length === 0 };
+    } catch (error) {
+      if (error instanceof PolicyFilesystemError) return { configSource, configValid: false };
+      throw error;
     }
-  } catch (error) {
-    if (error instanceof PolicyFilesystemError) {
-      return { configSource: projectPath, configValid: false };
-    }
-    throw error;
   }
-
-  try {
-    if (readPolicyFile(paths.userConfigTarget) !== null) {
-      const validation = validateRulesConfigFile(paths.userConfigTarget);
-      return { configSource: userPath, configValid: validation.errors.length === 0 };
-    }
-
-    return { configSource: null, configValid: true };
-  } catch (error) {
-    if (error instanceof PolicyFilesystemError) {
-      return { configSource: userPath, configValid: false };
-    }
-    throw error;
-  }
+  return { configSource: null, configValid: true };
 }
 
 function identifyModeGatedCandidate(

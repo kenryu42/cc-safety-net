@@ -73,44 +73,31 @@ function hasInterpreterRm(text: ScannedText): boolean {
       continue;
     }
     const escapedLineFeedEnd = getInterpreterEscapedLineFeedEnd(text, i);
-    if (char === '\n' || escapedLineFeedEnd !== -1) {
-      active = false;
-      recursive = false;
-      force = false;
-      tokenStart = -1;
-      if (escapedLineFeedEnd !== -1) i = escapedLineFeedEnd - 1;
+    const lineEnd = char === '\n' || escapedLineFeedEnd !== -1;
+    const commandEnd = char === ';' || char === '&' || char === '|' || i === scanLength(text);
+    if (!lineEnd && !commandEnd && !isEcmaWhitespace(char)) {
+      if (tokenStart < 0) tokenStart = i;
       continue;
     }
-    if (char === ';' || char === '&' || char === '|' || i === scanLength(text)) {
-      if (tokenStart >= 0) {
-        const flags = interpreterRmFlags(text, tokenStart, i);
-        recursive ||= flags.recursive;
-        force ||= flags.force;
-      }
-      if (recursive && force) return true;
-      active = false;
-      recursive = false;
-      force = false;
-      tokenStart = -1;
-      continue;
-    }
-    if (isEcmaWhitespace(char)) {
-      if (tokenStart < 0) continue;
-      if (fixedAt(text, tokenStart, '--') && i - tokenStart === 2) {
-        active = false;
-        recursive = false;
-        force = false;
-        tokenStart = -1;
-        continue;
-      }
+    const optionsEnd =
+      !lineEnd &&
+      !commandEnd &&
+      tokenStart >= 0 &&
+      fixedAt(text, tokenStart, '--') &&
+      i - tokenStart === 2;
+    if (tokenStart >= 0 && !lineEnd && !optionsEnd) {
       const flags = interpreterRmFlags(text, tokenStart, i);
       recursive ||= flags.recursive;
       force ||= flags.force;
       if (recursive && force) return true;
-      tokenStart = -1;
-      continue;
     }
-    if (tokenStart < 0) tokenStart = i;
+    tokenStart = -1;
+    if (lineEnd || commandEnd || optionsEnd) {
+      active = false;
+      recursive = false;
+      force = false;
+      if (escapedLineFeedEnd !== -1) i = escapedLineFeedEnd - 1;
+    }
   }
   return false;
 }

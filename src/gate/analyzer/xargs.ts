@@ -6,10 +6,9 @@ import { destructiveCommandMatch } from '@/core/rules/destructive';
 import type { DestructiveCommandRuleMatch, PolicyRule } from '@/core/rules/types';
 import type { CommandWord } from '@/core/shell/model';
 import { normalizeCommandToken, parseShellArgv } from '@/core/shell/tokens';
-import type { AnalyzeNestedOverrides, EnvironmentContext } from '@/gate/analysis';
+import type { EnvironmentContext } from '@/gate/analysis';
 import { AWK_EXECUTABLE_SOURCE_SELECTORS, parseAwkArgv } from './awk';
 import {
-  type ChildProvenance,
   childProvenance,
   type NestedCommandAnalyzeContext,
   normalizeChildCommands,
@@ -43,20 +42,9 @@ const SHELL_EXPANSION_RE =
   /\$(?:([0-9]+|[@*]|[A-Za-z_][A-Za-z0-9_]*)|\{!?([0-9]+|[@*]|[A-Za-z_][A-Za-z0-9_]*)(?:[^}]*)\})/g;
 const POSITIONAL_SHELL_PARAMETER_RE = /^(?:[0-9]+|[@*])$/;
 
-export interface XargsAnalyzeContext extends NestedCommandAnalyzeContext {
-  analyzeChild: (
-    tokens: readonly string[],
-    child: ChildProvenance,
-  ) => DestructiveCommandRuleMatch | null;
-  analyzeNested: (
-    command: string,
-    overrides?: AnalyzeNestedOverrides,
-  ) => DestructiveCommandRuleMatch | null;
-}
-
 export function analyzeXargs(
   words: readonly CommandWord[],
-  context: XargsAnalyzeContext,
+  context: NestedCommandAnalyzeContext,
 ): DestructiveCommandRuleMatch | null {
   const tokens = words.map(analysisWordText);
   const { childStart, replacementToken } = extractXargsChildCommandWithInfo(tokens);
@@ -184,7 +172,7 @@ function xargsInputCanChangeExecutedSource(
   wrapperEnvAssignments: ReadonlyMap<string, string>,
   dynamicInput: boolean,
   environment: EnvironmentContext,
-  analyzeNested?: XargsAnalyzeContext['analyzeNested'],
+  analyzeNested?: NestedCommandAnalyzeContext['analyzeNested'],
 ): boolean {
   if (SHELL_WRAPPERS.has(childHead)) {
     if (isShellSyntaxCheck(childTokens)) return false;
@@ -262,7 +250,7 @@ function xargsInputCanChangeExecutedSource(
 function replacementIsInertShellArgument(
   source: string,
   replacementToken: string,
-  analyzeNested: XargsAnalyzeContext['analyzeNested'] | undefined,
+  analyzeNested: NestedCommandAnalyzeContext['analyzeNested'] | undefined,
 ): boolean {
   if (analyzeNested === undefined) return false;
   const token = replacementToken.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -325,7 +313,7 @@ function executableSourceInputCanChange<
 function xargsInputCanSupplyWrapperChild(
   tokens: readonly string[],
   replacementToken: string | null,
-  context: XargsAnalyzeContext,
+  context: NestedCommandAnalyzeContext,
 ): boolean {
   if (tokens.length === 0 || (tokens[0] ?? '').toLowerCase() === 'command') return false;
   const originalHeads = new Set(
@@ -377,7 +365,7 @@ function xargsInputIsDynamic(
 function shellArgvTokensCanSelectExecutableSource(
   tokens: readonly string[],
   replacementToken: string,
-  analyzeNested?: XargsAnalyzeContext['analyzeNested'],
+  analyzeNested?: NestedCommandAnalyzeContext['analyzeNested'],
 ): boolean {
   const baseline = parseShellArgv(tokens);
   const source = baseline.commandIndex === null ? '' : (tokens[baseline.commandIndex] ?? '');
@@ -460,7 +448,6 @@ function findInputCanChangeExecutedSource(
   if (replacementToken === null) return true;
 
   let inExpression = false;
-  let expressionDataArgs = 0;
 
   for (let index = 1; index < childTokens.length; index++) {
     const token = childTokens[index] ?? '';
@@ -471,11 +458,6 @@ function findInputCanChangeExecutedSource(
       continue;
     }
     inExpression = true;
-
-    if (expressionDataArgs > 0) {
-      expressionDataArgs--;
-      continue;
-    }
 
     if (isFindExecPrimary(token)) {
       const execCommand = getFindExecCommand(childTokens, index);
@@ -507,14 +489,8 @@ function findInputCanChangeExecutedSource(
       continue;
     }
 
-    const arity = getFindPrimaryArity(token);
-    if (arity > 0) {
-      expressionDataArgs = arity;
-      if (token.includes(replacementToken)) return true;
-      continue;
-    }
-
     if (token.includes(replacementToken)) return true;
+    index += getFindPrimaryArity(token);
   }
 
   return false;
@@ -563,32 +539,19 @@ export function extractXargsChildCommandWithInfo(tokens: readonly string[]): Xar
       return { childStart: i, replacementToken };
     }
 
-    if (token === '-I') {
-      replacementToken = (tokens[i + 1] as string | undefined) ?? '{}';
+    if (token === '-I' || token === '-J') {
+      replacementToken = tokens[i + 1] ?? '{}';
       i += 2;
       continue;
     }
-    if (token.startsWith('-I') && token.length > 2) {
+    if (token.startsWith('-I')) {
       replacementToken = token.slice(2);
       i++;
       continue;
     }
-
-    if (token === '--replace') {
-      replacementToken = '{}';
+    if (token === '--replace' || token.startsWith('--replace=')) {
+      replacementToken = token.slice('--replace='.length) || '{}';
       i++;
-      continue;
-    }
-    if (token.startsWith('--replace=')) {
-      const value = token.slice('--replace='.length);
-      replacementToken = value === '' ? '{}' : value;
-      i++;
-      continue;
-    }
-
-    if (token === '-J') {
-      replacementToken = (tokens[i + 1] as string | undefined) ?? '{}';
-      i += 2;
       continue;
     }
 

@@ -14,7 +14,7 @@ export function samples(values: readonly unknown[]): unknown[] {
 
 export const named = (value: unknown) => String(JSON.stringify(value)).slice(0, 300);
 
-export const USER_POLICY_VALUES: readonly unknown[] = [
+const USER_POLICY_VALUES: readonly unknown[] = [
   { version: 1 },
   {
     version: 1,
@@ -344,7 +344,16 @@ const SWAPPED_PATHS = ['~', '/', '$HOME', '   '] as const;
 
 type Container = Record<string, unknown> | unknown[];
 
-export function mutate(value: unknown, random: () => number): unknown {
+export function userPolicyDocuments(): readonly unknown[] {
+  const random = createSeededRandom(FUZZ_SEED);
+  return USER_POLICY_VALUES.concat(
+    Array.from({ length: 200 }, (_unused, index) =>
+      mutate(USER_POLICY_VALUES[index % USER_POLICY_VALUES.length], random),
+    ),
+  );
+}
+
+function mutate(value: unknown, random: () => number): unknown {
   return Array.from({ length: 1 + Math.floor(random() * 3) }).reduce<unknown>(
     (current) => applyEdit(current, random),
     value,

@@ -419,6 +419,10 @@ export function isTrustedTempDescendantTarget(
   );
 }
 
+const HOME_TARGETS = new Set(
+  ['~', '$HOME', '${HOME}'].flatMap((home) => [home, `${home}/`, `${home}/*`]),
+);
+
 export function isDangerousRootOrHomeTarget(path: string, targetIsLiteral = false): boolean {
   const trimmed = path.trim();
   const normalized = posix.normalize(trimmed);
@@ -443,25 +447,7 @@ export function isDangerousRootOrHomeTarget(path: string, targetIsLiteral = fals
     return true;
   }
 
-  if (!targetIsLiteral && (normalized === '~' || normalized === '~/' || normalized === '~/*')) {
-    return true;
-  }
-
-  if (
-    !targetIsLiteral &&
-    (normalized === '$HOME' || normalized === '$HOME/' || normalized === '$HOME/*')
-  ) {
-    return true;
-  }
-
-  if (
-    !targetIsLiteral &&
-    (normalized === '${HOME}' || normalized === '${HOME}/' || normalized === '${HOME}/*')
-  ) {
-    return true;
-  }
-
-  return false;
+  return !targetIsLiteral && HOME_TARGETS.has(normalized);
 }
 
 function isCanonicalHomeTarget(
@@ -719,13 +705,13 @@ function isCwdSelfTarget(
 function isTargetWithinCwd(
   target: string,
   originalCwd: string,
-  effectiveCwd: string | undefined,
+  effectiveCwd: string,
   dynamic: boolean,
   targetIsLiteral: boolean,
   paths: PathResolver,
   budget: Budget,
 ): boolean {
-  const resolveCwd = effectiveCwd ?? originalCwd;
+  if (dynamic || target.startsWith('../')) return false;
   if (
     !targetIsLiteral &&
     (target.startsWith('~') || target.startsWith('$HOME') || target.startsWith('${HOME}'))
@@ -733,51 +719,12 @@ function isTargetWithinCwd(
     return false;
   }
 
-  if (dynamic) {
-    return false;
-  }
-
-  if (target.startsWith('/') || /^[A-Za-z]:[\\/]/.test(target)) {
-    try {
-      return isResolvedPathWithinCwd(target, originalCwd, paths, budget);
-    } catch {
-      return false;
-    }
-  }
-
-  if (
-    target.startsWith('./') ||
-    target.startsWith('.\\') ||
-    (!target.includes('/') && !target.includes('\\'))
-  ) {
-    try {
-      return isResolvedPathWithinCwd(resolve(resolveCwd, target), originalCwd, paths, budget);
-    } catch {
-      return false;
-    }
-  }
-
-  if (target.startsWith('../')) {
-    return false;
-  }
-
+  const absolute = target.startsWith('/') || /^[A-Za-z]:[\\/]/.test(target);
   try {
-    return isResolvedPathWithinCwd(resolve(resolveCwd, target), originalCwd, paths, budget);
-  } catch {
-    return false;
-  }
-}
-
-function isResolvedPathWithinCwd(
-  resolvedTarget: string,
-  cwd: string,
-  paths: PathResolver,
-  budget: Budget,
-): boolean {
-  try {
+    const resolved = absolute ? target : resolve(effectiveCwd, target);
     return isNormalizedPathWithin(
-      resolveExistingPath(resolvedTarget, paths, budget),
-      resolveExistingPath(cwd, paths, budget),
+      resolveExistingPath(resolved, paths, budget),
+      resolveExistingPath(originalCwd, paths, budget),
     );
   } catch {
     return false;

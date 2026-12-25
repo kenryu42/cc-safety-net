@@ -11,9 +11,8 @@ import {
 } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { listAuditLogFiles } from '@/audit/reader';
-import type { AuditLogEntry } from '@/core/audit';
 import { buildRuntimeBundles } from '../../scripts/build-runtime';
+import { readAuditEntries } from '../helpers';
 
 const liveEnabled = process.env.CC_SAFETY_NET_E2E_LIVE === '1';
 const claudeBinary = Bun.which('claude');
@@ -424,13 +423,4 @@ function runGit(args: string[], cwd: string) {
       GIT_COMMITTER_EMAIL: 'safety-net@example.test',
     },
   });
-}
-
-function readAuditEntries(home: string) {
-  return listAuditLogFiles(join(home, '.cc-safety-net', 'logs')).flatMap((file) =>
-    readFileSync(file, 'utf8')
-      .split('\n')
-      .filter(Boolean)
-      .map((line) => JSON.parse(line) as AuditLogEntry),
-  );
 }

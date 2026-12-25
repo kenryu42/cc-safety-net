@@ -6,7 +6,6 @@ import type { HookDetection } from '@/hosts/detect/context';
 import type { InstallResult } from '@/hosts/install/types';
 import {
   describeOutcome,
-  type Outcome,
   type TreeEntry,
   type TreeSpec,
   withHomePlaceholder,
@@ -64,20 +63,7 @@ type HostActions = {
   uninstall: () => InstallResult;
 };
 
-type LifecycleStep = {
-  result: Outcome<InstallResult>;
-  detection: HookDetection;
-  tree: TreeEntry[];
-};
-
-type HostLifecycle = {
-  install: LifecycleStep;
-  reinstall: LifecycleStep;
-  uninstall: LifecycleStep;
-  finalUninstall: Outcome<InstallResult>;
-};
-
-function hostLifecycle(home: string, actions: HostActions): HostLifecycle {
+function hostLifecycle(home: string, actions: HostActions) {
   const step = (run: () => InstallResult) => ({
     result: describeOutcome(run),
     detection: actions.detect(),
@@ -103,13 +89,12 @@ export function hostRunner(run: (environment: Environment) => HostActions) {
         tree: result.tree,
       };
     },
-    detection: async (seed: TreeSpec, env?: Record<string, string>) =>
-      (await differential({ seed, env }, (environment) => run(environment).detect())).outcome,
+    detection: detectionRunner((environment) => run(environment).detect()),
   };
 }
 
 export function expectRow(
-  steps: HostLifecycle | undefined,
+  steps: ReturnType<typeof hostLifecycle> | undefined,
   expected: {
     file: string;
     alreadyInstalled: boolean;

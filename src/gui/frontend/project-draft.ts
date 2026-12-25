@@ -1,69 +1,39 @@
-import type { BlockIntent } from '@/core/decision';
+import type { ProjectPolicyProjection } from '@/core/policy/merge';
 import type { SafetyLevelCapability } from '@/core/policy/safety-level';
+import type { GuiPolicy, PolicySafetyLevel, RuleMessage } from '@/core/policy/types';
 
-export type SafetyLevel = 'standard' | 'strict' | 'paranoid';
-export type RuleOverrides = Record<string, 'on' | 'off'>;
-export type RuleMessage = { reason: string; intent?: BlockIntent };
+export type SafetyLevel = PolicySafetyLevel;
+export type RuleOverrides = GuiPolicy['secret_protection']['overrides'];
 export type RuleMessages = Record<string, RuleMessage>;
-export type Policy = {
+export type Policy = Omit<GuiPolicy, 'version' | 'safety'> & {
   version: number;
   safety: {
     level: SafetyLevel;
     overrides: Record<SafetyLevelCapability, boolean | undefined>;
   };
-  workflow: { worktree_mode: boolean };
-  destructive_command_protection: {
-    enabled: boolean;
-    overrides: RuleOverrides;
-    messages?: RuleMessages;
-    allow_paths: string[];
-  };
-  secret_protection: {
-    enabled: boolean;
-    overrides: RuleOverrides;
-    messages?: RuleMessages;
-    deny_paths: string[];
-    allow_paths: string[];
-  };
-  audit: { retention_days: number };
 };
-export type ProjectProposal = {
+export type ProjectProposal = Omit<ProjectPolicyProjection, 'safety'> & {
   version?: number;
   safety?: { level?: SafetyLevel; overrides?: Record<string, boolean> };
-  workflow?: { worktree_mode?: boolean };
-  destructive_command_protection?: {
-    enabled?: boolean;
-    overrides?: RuleOverrides;
-    allow_paths?: string[];
-  };
-  secret_protection?: {
-    enabled?: boolean;
-    overrides?: RuleOverrides;
-    deny_paths?: string[];
-    allow_paths?: string[];
-  };
 };
 
 export const clonePolicy = (policy: Policy): Policy => JSON.parse(JSON.stringify(policy));
 
-const markedOverrides = (
-  marked: Set<string>,
-  section: string,
-  overrides: Record<string, unknown>,
-) =>
-  Object.fromEntries(
-    Object.entries(overrides).filter(
-      ([key, value]) => value !== undefined && marked.has(`${section}.overrides.${key}`),
-    ),
-  );
-const withOverrides = (overrides: Record<string, unknown>) =>
-  Object.keys(overrides).length > 0 ? { overrides } : {};
-
 export const collectProjectProposal = (marked: Set<string>, policy: Policy) => {
+  const markedOverrides = (
+    section: 'safety' | 'destructive_command_protection' | 'secret_protection',
+  ) => {
+    const overrides = Object.fromEntries(
+      Object.entries(policy[section].overrides).filter(
+        ([key, value]) => value !== undefined && marked.has(`${section}.overrides.${key}`),
+      ),
+    );
+    return Object.keys(overrides).length > 0 ? { overrides } : {};
+  };
   const sections: Record<string, Record<string, unknown>> = {
     safety: {
       ...(marked.has('safety.level') ? { level: policy.safety.level } : {}),
-      ...withOverrides(markedOverrides(marked, 'safety', policy.safety.overrides)),
+      ...markedOverrides('safety'),
     },
     workflow: marked.has('workflow.worktree_mode')
       ? { worktree_mode: policy.workflow.worktree_mode }
@@ -72,13 +42,7 @@ export const collectProjectProposal = (marked: Set<string>, policy: Policy) => {
       ...(marked.has('destructive_command_protection.enabled')
         ? { enabled: policy.destructive_command_protection.enabled }
         : {}),
-      ...withOverrides(
-        markedOverrides(
-          marked,
-          'destructive_command_protection',
-          policy.destructive_command_protection.overrides,
-        ),
-      ),
+      ...markedOverrides('destructive_command_protection'),
       ...(marked.has('destructive_command_protection.allow_paths')
         ? { allow_paths: policy.destructive_command_protection.allow_paths }
         : {}),
@@ -87,9 +51,7 @@ export const collectProjectProposal = (marked: Set<string>, policy: Policy) => {
       ...(marked.has('secret_protection.enabled')
         ? { enabled: policy.secret_protection.enabled }
         : {}),
-      ...withOverrides(
-        markedOverrides(marked, 'secret_protection', policy.secret_protection.overrides),
-      ),
+      ...markedOverrides('secret_protection'),
       ...(marked.has('secret_protection.deny_paths')
         ? { deny_paths: policy.secret_protection.deny_paths }
         : {}),

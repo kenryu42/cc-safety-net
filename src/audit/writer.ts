@@ -1,14 +1,10 @@
 import { appendFileSync, mkdirSync } from 'node:fs';
 import { isAbsolute, join } from 'node:path';
-import type { AuditErrorCode, AuditFailureStage, AuditLogEntry } from '@/core/audit';
-import type { BlockIntent } from '@/core/decision';
+import type { AuditLogEntry, AuditLogMetadata } from '@/core/audit';
 import type { Environment } from '@/core/environment';
-import type { EffectiveSafetyLevel } from '@/core/policy/types';
 import { randomHex16 } from '@/core/random-hex';
 import { redactSecrets } from '@/core/redaction';
 import { pruneExpiredAuditLogs } from './retention';
-
-type AuditLogDecision = 'allow' | 'deny';
 
 declare const __PKG_VERSION__: string | undefined;
 
@@ -49,17 +45,7 @@ export function writeAuditLog(
   segment: string,
   reason: string,
   cwd: string | null,
-  options: {
-    decision?: AuditLogDecision;
-    agent?: string;
-    shape?: string;
-    level?: EffectiveSafetyLevel;
-    configFallback?: true;
-    toolName?: string;
-    ruleId?: string;
-    intent?: BlockIntent;
-    failureStage?: AuditFailureStage;
-    errorCode?: AuditErrorCode;
+  options: AuditLogMetadata & {
     now?: () => Date;
     createId?: () => string;
   } = {},

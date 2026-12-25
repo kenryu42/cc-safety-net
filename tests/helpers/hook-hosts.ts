@@ -81,12 +81,10 @@ const REQUESTED_OUTSIDE = {
   reason: cwdReason('requested', 'outside-workspace'),
 } as const;
 
+const deniedBy = (ruleId: string): HookOutcome => ({ document: 'deny', audit: 'deny', ruleId });
+
 const OUTCOMES: Readonly<Record<string, HookOutcome>> = {
-  'a denied command': {
-    document: 'deny',
-    audit: 'deny',
-    ruleId: 'git.push-force',
-  },
+  'a denied command': deniedBy('git.push-force'),
   'an allowed command': { document: 'none', audit: 'allow' },
   'an allowed command under the blocked-only audit scope': {
     document: 'none',
@@ -100,20 +98,12 @@ const OUTCOMES: Readonly<Record<string, HookOutcome>> = {
   'a payload without a tool name': MALFORMED,
   'a payload with a blank tool name': MALFORMED,
   'a read tool over a relative path': { document: 'none', audit: 'none' },
-  'a read tool over a private key': {
-    document: 'deny',
-    audit: 'deny',
-    ruleId: 'secret.home.ssh',
-  },
+  'a read tool over a private key': deniedBy('secret.home.ssh'),
   'a read tool input nested past the traversal limit': FAILED_CLOSED,
   'a payload without a cwd': { document: 'none', audit: 'allow' },
   'a cwd that is a regular file': SESSION_UNUSABLE,
   'a cwd that does not exist': SESSION_UNUSABLE,
-  'a denied command under a malformed user policy': {
-    document: 'deny',
-    audit: 'deny',
-    ruleId: 'git.reset-hard',
-  },
+  'a denied command under a malformed user policy': deniedBy('git.reset-hard'),
   'a command that breaches an analysis limit': {
     document: 'deny',
     audit: 'deny',
@@ -133,89 +123,31 @@ const OUTCOMES: Readonly<Record<string, HookOutcome>> = {
     audit: 'deny',
     stderr: 1,
   },
-  'a denied command a skill runs while loading': {
-    document: 'deny',
-    audit: 'deny',
-    ruleId: 'git.reset-hard',
-  },
+  'a denied command a skill runs while loading': deniedBy('git.reset-hard'),
   'an allowed command a skill runs while loading': { document: 'none', audit: 'allow' },
-  'a denied PowerShell command': {
-    document: 'deny',
-    audit: 'deny',
-    ruleId: 'powershell.remove-item-recursive-force-root-or-home',
-  },
+  'a denied PowerShell command': deniedBy('powershell.remove-item-recursive-force-root-or-home'),
   'an allowed PowerShell command': { document: 'none', audit: 'allow' },
-  'a destructive Monitor command': {
-    document: 'deny',
-    audit: 'deny',
-    ruleId: 'git.reset-hard',
-  },
+  'a destructive Monitor command': deniedBy('git.reset-hard'),
   'a Monitor watch without a command': { document: 'none', audit: 'none' },
-  'a PowerShell removal Copilot sends as Bash': {
-    document: 'deny',
-    audit: 'deny',
-    ruleId: 'powershell.remove-item-recursive-force-root-or-home',
-  },
-  'a denied command in object tool args': {
-    document: 'deny',
-    audit: 'deny',
-    ruleId: 'git.reset-hard',
-  },
+  'a PowerShell removal Copilot sends as Bash': deniedBy(
+    'powershell.remove-item-recursive-force-root-or-home',
+  ),
+  'a denied command in object tool args': deniedBy('git.reset-hard'),
   'an allowed command in object tool args': {
     document: 'none',
     audit: 'allow',
   },
-  'a raw apply_patch string onto a private key': {
-    document: 'deny',
-    audit: 'deny',
-    ruleId: 'secret.home.ssh',
-  },
-  'a JSON-encoded apply_patch string onto a private key': {
-    document: 'deny',
-    audit: 'deny',
-    ruleId: 'secret.home.ssh',
-  },
-  'a Grep over a private key directory in paths': {
-    document: 'deny',
-    audit: 'deny',
-    ruleId: 'secret.home.ssh',
-  },
-  'an Edit whose input is a raw patch onto a private key': {
-    document: 'deny',
-    audit: 'deny',
-    ruleId: 'secret.home.ssh',
-  },
-  'a destructive monitor command': {
-    document: 'deny',
-    audit: 'deny',
-    ruleId: 'git.reset-hard',
-  },
-  'a Glob over dotenv files in patterns': {
-    document: 'deny',
-    audit: 'deny',
-    ruleId: 'secret.basename.env',
-  },
-  'a grep over private keys in glob_pattern': {
-    document: 'deny',
-    audit: 'deny',
-    ruleId: 'secret.ext.pem',
-  },
-  'a recursive delete from a home process cwd': {
-    document: 'deny',
-    audit: 'deny',
-    ruleId: 'rm.recursive-force-home-cwd',
-  },
-  'a destructive line written to a process': {
-    document: 'deny',
-    audit: 'deny',
-    ruleId: 'git.reset-hard',
-  },
+  'a raw apply_patch string onto a private key': deniedBy('secret.home.ssh'),
+  'a JSON-encoded apply_patch string onto a private key': deniedBy('secret.home.ssh'),
+  'a Grep over a private key directory in paths': deniedBy('secret.home.ssh'),
+  'an Edit whose input is a raw patch onto a private key': deniedBy('secret.home.ssh'),
+  'a destructive monitor command': deniedBy('git.reset-hard'),
+  'a Glob over dotenv files in patterns': deniedBy('secret.basename.env'),
+  'a grep over private keys in glob_pattern': deniedBy('secret.ext.pem'),
+  'a recursive delete from a home process cwd': deniedBy('rm.recursive-force-home-cwd'),
+  'a destructive line written to a process': deniedBy('git.reset-hard'),
   'a keypress written to a process': { document: 'none', audit: 'none' },
-  'a destructive line written to a process as key input': {
-    document: 'deny',
-    audit: 'deny',
-    ruleId: 'git.reset-hard',
-  },
+  'a destructive line written to a process as key input': deniedBy('git.reset-hard'),
   'a prompt answer written to a process as key input': { document: 'none', audit: 'allow' },
   'an undocumented key token written to a process': FAILED_CLOSED,
   'a line written to a process as both text and key input': FAILED_CLOSED,
@@ -226,11 +158,9 @@ const OUTCOMES: Readonly<Record<string, HookOutcome>> = {
   'a destructive line split by Ctrl-D': FAILED_CLOSED,
   'text written to a process followed by an editing key': FAILED_CLOSED,
   'text written to a process followed by Enter': { document: 'none', audit: 'allow' },
-  'a recursive delete whose workdir is the home directory': {
-    document: 'deny',
-    audit: 'deny',
-    ruleId: 'rm.recursive-force-root-or-home',
-  },
+  'a recursive delete whose workdir is the home directory': deniedBy(
+    'rm.recursive-force-root-or-home',
+  ),
   'a transcript under the Codex home': { document: 'none', audit: 'allow' },
   'a transcript under the Copilot home': { document: 'none', audit: 'allow' },
   'a transcript under the Claude config directory': {
@@ -246,64 +176,32 @@ const OUTCOMES: Readonly<Record<string, HookOutcome>> = {
   'a tool cwd that does not exist': REQUESTED_UNUSABLE,
   'a blank tool cwd': MALFORMED,
   'a tool cwd that is not a string': MALFORMED,
-  'a recursive delete whose dir_path is the home directory': {
-    document: 'deny',
-    audit: 'deny',
-    ruleId: 'rm.recursive-force-home-cwd',
-  },
-  'a recursive delete whose dir_path is below the home session cwd': {
-    document: 'deny',
-    audit: 'deny',
-    ruleId: 'rm.recursive-force-home-cwd',
-  },
-  'a dir_path outside the session cwd': {
-    document: 'deny',
-    audit: 'deny',
-    ruleId: 'rm.recursive-force-home-cwd',
-  },
+  'a recursive delete whose dir_path is the home directory': deniedBy(
+    'rm.recursive-force-home-cwd',
+  ),
+  'a recursive delete whose dir_path is below the home session cwd': deniedBy(
+    'rm.recursive-force-home-cwd',
+  ),
+  'a dir_path outside the session cwd': deniedBy('rm.recursive-force-home-cwd'),
   'a dir_path that does not exist': REQUESTED_UNUSABLE,
   'an empty dir_path': { document: 'none', audit: 'allow' },
   'a whitespace-only dir_path': MALFORMED,
   'a dir_path that is not a string': MALFORMED,
-  'a grep_search whose dir_path is an npmrc file': {
-    document: 'deny',
-    audit: 'deny',
-    ruleId: 'secret.basename.npmrc',
-  },
-  'a grep_search over private keys in include_pattern': {
-    document: 'deny',
-    audit: 'deny',
-    ruleId: 'secret.basename.id-rsa',
-  },
+  'a grep_search whose dir_path is an npmrc file': deniedBy('secret.basename.npmrc'),
+  'a grep_search over private keys in include_pattern': deniedBy('secret.basename.id-rsa'),
   'a list_directory over the ssh directory': { document: 'none', audit: 'none' },
   'a glob whose dir_path is the ssh directory': { document: 'none', audit: 'none' },
-  'a read_file of an at-prefixed npmrc': {
-    document: 'deny',
-    audit: 'deny',
-    ruleId: 'secret.basename.npmrc',
-  },
-  'a read_file of an npmrc path holding a NUL byte': {
-    document: 'deny',
-    audit: 'deny',
-    ruleId: 'secret.basename.npmrc',
-  },
+  'a read_file of an at-prefixed npmrc': deniedBy('secret.basename.npmrc'),
+  'a read_file of an npmrc path holding a NUL byte': deniedBy('secret.basename.npmrc'),
   'a read_file of an at-prefixed name that exists as written': {
     document: 'none',
     audit: 'none',
   },
   'a read_file under an at-prefixed directory that exists': { document: 'none', audit: 'none' },
-  'a read_file of an at-slash path into the ssh directory': {
-    document: 'deny',
-    audit: 'deny',
-    ruleId: 'secret.home.ssh',
-  },
+  'a read_file of an at-slash path into the ssh directory': deniedBy('secret.home.ssh'),
   'tool args that are not a string': { document: 'deny', audit: 'deny', failsOpen: true },
   'tool args that are not JSON': { document: 'deny', audit: 'deny', failsOpen: true },
-  'a powershell command': {
-    document: 'deny',
-    audit: 'deny',
-    ruleId: 'powershell.remove-item-recursive-force-root-or-home',
-  },
+  'a powershell command': deniedBy('powershell.remove-item-recursive-force-root-or-home'),
   'a blank session id': { document: 'none', audit: 'none' },
   'a working directory inside the workspace roots': {
     document: 'allow',
@@ -324,23 +222,11 @@ const OUTCOMES: Readonly<Record<string, HookOutcome>> = {
   },
   'no workspace paths': { document: 'none', audit: 'allow' },
   'a read_file of an ordinary file without a workspace': { document: 'none', audit: 'none' },
-  'a read_file of a private key without a workspace': {
-    document: 'deny',
-    audit: 'deny',
-    ruleId: 'secret.home.ssh',
-  },
-  'a destructive command without a workspace': {
-    document: 'deny',
-    audit: 'deny',
-    ruleId: 'git.reset-hard',
-  },
+  'a read_file of a private key without a workspace': deniedBy('secret.home.ssh'),
+  'a destructive command without a workspace': deniedBy('git.reset-hard'),
   'a blank workspace path': HOOK_FAILURE,
   'a blank Cwd': MALFORMED,
-  'a destructive line sent to a background task': {
-    document: 'deny',
-    audit: 'deny',
-    ruleId: 'git.reset-hard',
-  },
+  'a destructive line sent to a background task': deniedBy('git.reset-hard'),
   'a background task status check': { document: 'none', audit: 'none' },
   'view targets past the path-canonicalization budget': {
     document: 'deny',
@@ -349,36 +235,16 @@ const OUTCOMES: Readonly<Record<string, HookOutcome>> = {
   'tool input the host truncated': { document: 'deny', audit: 'deny' },
   'a cwd inside the workspace root': { document: 'allow', audit: 'allow' },
   'a cwd outside the workspace root': SESSION_OUTSIDE,
-  'a destructive run_terminal_cmd command': {
-    document: 'deny',
-    audit: 'deny',
-    ruleId: 'git.reset-hard',
-  },
-  'a destructive bash command': {
-    document: 'deny',
-    audit: 'deny',
-    ruleId: 'git.reset-hard',
-  },
-  'a destructive Shell command': {
-    document: 'deny',
-    audit: 'deny',
-    ruleId: 'git.reset-hard',
-  },
+  'a destructive run_terminal_cmd command': deniedBy('git.reset-hard'),
+  'a destructive bash command': deniedBy('git.reset-hard'),
+  'a destructive Shell command': deniedBy('git.reset-hard'),
   'a bash workdir outside the workspace root': REQUESTED_OUTSIDE,
   'a bash workdir relative to the session cwd': { document: 'allow', audit: 'allow' },
   'a blank bash workdir': MALFORMED,
   'a Shell working_directory inside the workspace root': { document: 'allow', audit: 'allow' },
   'a Shell working_directory outside the workspace root': REQUESTED_OUTSIDE,
-  'a bash delete of its own workdir': {
-    document: 'deny',
-    audit: 'deny',
-    ruleId: 'rm.recursive-force-cwd-self',
-  },
-  'a Shell delete of its own working_directory': {
-    document: 'deny',
-    audit: 'deny',
-    ruleId: 'rm.recursive-force-cwd-self',
-  },
+  'a bash delete of its own workdir': deniedBy('rm.recursive-force-cwd-self'),
+  'a Shell delete of its own working_directory': deniedBy('rm.recursive-force-cwd-self'),
   'a workdir that exists': { document: 'none', audit: 'allow' },
   'a workdir that does not exist': REQUESTED_UNUSABLE,
   'a blank workdir': MALFORMED,
@@ -586,14 +452,16 @@ const noWorkspacePayload = (name: string, args: Record<string, unknown>) =>
     toolCall: { name, args },
   });
 
-const grokPayload = (fixture: HookFixture, overrides: Record<string, unknown>) =>
-  JSON.stringify({
+const grokRow = (fixture: HookFixture, name: string, overrides: Record<string, unknown>) => ({
+  name,
+  stdin: JSON.stringify({
     sessionId: SESSION,
     cwd: fixture.project,
     toolName: 'run_terminal_command',
     toolInput: { command: 'git status' },
     ...overrides,
-  });
+  }),
+});
 
 const droidShaped = (payload: Payload) => ({
   session_id: SESSION,
@@ -616,6 +484,11 @@ const devinShaped = (payload: Payload) => ({
 
 const devinPayload = (tool: string, args: Record<string, unknown>) =>
   JSON.stringify(devinShaped({ tool, args }));
+
+const devinWrite = (name: string, input: { text_input?: string; bytes_input?: string }) => ({
+  name,
+  stdin: devinPayload('write_to_process', { shell_id: 'a8be43', ...input }),
+});
 
 const hermesPayload = (fixture: HookFixture, workdir: string | null) =>
   JSON.stringify({
@@ -1105,108 +978,66 @@ const HOST_SPECS: readonly HostSpec[] = [
       toolInput: payload.args,
     }),
     extraRows: (fixture) => [
-      {
-        name: 'a destructive monitor command',
-        stdin: grokPayload(fixture, {
-          toolName: 'monitor',
-          toolInput: { command: 'git reset --hard', description: 'reset' },
-        }),
-      },
-      {
-        name: 'tool input the host truncated',
-        stdin: grokPayload(fixture, { toolInputTruncated: true }),
-      },
-      {
-        name: 'a cwd inside the workspace root',
-        stdin: grokPayload(fixture, {
-          workspaceRoot: fixture.project,
-          cwd: join(fixture.project, 'sub'),
-        }),
-      },
-      {
-        name: 'a cwd outside the workspace root',
-        stdin: grokPayload(fixture, {
-          workspaceRoot: fixture.project,
-          cwd: fixture.outside,
-        }),
-      },
-      {
-        name: 'a destructive run_terminal_cmd command',
-        stdin: grokPayload(fixture, {
-          toolName: 'run_terminal_cmd',
-          toolInput: { command: 'git reset --hard' },
-        }),
-      },
-      {
-        name: 'a destructive bash command',
-        stdin: grokPayload(fixture, {
-          toolName: 'bash',
-          toolInput: { command: 'git reset --hard', workdir: fixture.project },
-        }),
-      },
-      {
-        name: 'a destructive Shell command',
-        stdin: grokPayload(fixture, {
-          toolName: 'Shell',
-          toolInput: { command: 'git reset --hard', working_directory: fixture.project },
-        }),
-      },
-      {
-        name: 'a bash workdir outside the workspace root',
-        stdin: grokPayload(fixture, {
-          workspaceRoot: fixture.project,
-          toolName: 'bash',
-          toolInput: { command: 'git status', workdir: fixture.outside },
-        }),
-      },
-      {
-        name: 'a bash workdir relative to the session cwd',
-        stdin: grokPayload(fixture, {
-          workspaceRoot: fixture.project,
-          cwd: join(fixture.project, 'sub'),
-          toolName: 'bash',
-          toolInput: { command: 'git status', workdir: '..' },
-        }),
-      },
-      {
-        name: 'a blank bash workdir',
-        stdin: grokPayload(fixture, {
-          toolName: 'bash',
-          toolInput: { command: 'git status', workdir: ' ' },
-        }),
-      },
-      {
-        name: 'a Shell working_directory inside the workspace root',
-        stdin: grokPayload(fixture, {
-          workspaceRoot: fixture.project,
-          toolName: 'Shell',
-          toolInput: { command: 'git status', working_directory: join(fixture.project, 'sub') },
-        }),
-      },
-      {
-        name: 'a Shell working_directory outside the workspace root',
-        stdin: grokPayload(fixture, {
-          workspaceRoot: fixture.project,
-          toolName: 'Shell',
-          toolInput: { command: 'git status', working_directory: fixture.outside },
-        }),
-      },
-      {
-        name: 'a bash delete of its own workdir',
-        stdin: grokPayload(fixture, {
-          workspaceRoot: fixture.project,
-          toolName: 'bash',
-          toolInput: { command: 'rm -rf ../sub', workdir: 'sub' },
-        }),
-      },
-      {
-        name: 'a Shell delete of its own working_directory',
-        stdin: grokPayload(fixture, {
-          workspaceRoot: fixture.project,
-          toolName: 'Shell',
-          toolInput: { command: 'rm -rf ../sub', working_directory: join(fixture.project, 'sub') },
-        }),
-      },
+      grokRow(fixture, 'a destructive monitor command', {
+        toolName: 'monitor',
+        toolInput: { command: 'git reset --hard', description: 'reset' },
+      }),
+      grokRow(fixture, 'tool input the host truncated', { toolInputTruncated: true }),
+      grokRow(fixture, 'a cwd inside the workspace root', {
+        workspaceRoot: fixture.project,
+        cwd: join(fixture.project, 'sub'),
+      }),
+      grokRow(fixture, 'a cwd outside the workspace root', {
+        workspaceRoot: fixture.project,
+        cwd: fixture.outside,
+      }),
+      grokRow(fixture, 'a destructive run_terminal_cmd command', {
+        toolName: 'run_terminal_cmd',
+        toolInput: { command: 'git reset --hard' },
+      }),
+      grokRow(fixture, 'a destructive bash command', {
+        toolName: 'bash',
+        toolInput: { command: 'git reset --hard', workdir: fixture.project },
+      }),
+      grokRow(fixture, 'a destructive Shell command', {
+        toolName: 'Shell',
+        toolInput: { command: 'git reset --hard', working_directory: fixture.project },
+      }),
+      grokRow(fixture, 'a bash workdir outside the workspace root', {
+        workspaceRoot: fixture.project,
+        toolName: 'bash',
+        toolInput: { command: 'git status', workdir: fixture.outside },
+      }),
+      grokRow(fixture, 'a bash workdir relative to the session cwd', {
+        workspaceRoot: fixture.project,
+        cwd: join(fixture.project, 'sub'),
+        toolName: 'bash',
+        toolInput: { command: 'git status', workdir: '..' },
+      }),
+      grokRow(fixture, 'a blank bash workdir', {
+        toolName: 'bash',
+        toolInput: { command: 'git status', workdir: ' ' },
+      }),
+      grokRow(fixture, 'a Shell working_directory inside the workspace root', {
+        workspaceRoot: fixture.project,
+        toolName: 'Shell',
+        toolInput: { command: 'git status', working_directory: join(fixture.project, 'sub') },
+      }),
+      grokRow(fixture, 'a Shell working_directory outside the workspace root', {
+        workspaceRoot: fixture.project,
+        toolName: 'Shell',
+        toolInput: { command: 'git status', working_directory: fixture.outside },
+      }),
+      grokRow(fixture, 'a bash delete of its own workdir', {
+        workspaceRoot: fixture.project,
+        toolName: 'bash',
+        toolInput: { command: 'rm -rf ../sub', workdir: 'sub' },
+      }),
+      grokRow(fixture, 'a Shell delete of its own working_directory', {
+        workspaceRoot: fixture.project,
+        toolName: 'Shell',
+        toolInput: { command: 'rm -rf ../sub', working_directory: join(fixture.project, 'sub') },
+      }),
     ],
   },
   {
@@ -1259,100 +1090,38 @@ const HOST_SPECS: readonly HostSpec[] = [
         stdin: devinPayload('exec', { command: 'rm -rf build' }),
         processCwd: fixture.home,
       },
-      {
-        name: 'a destructive line written to a process',
-        stdin: devinPayload('write_to_process', {
-          shell_id: 'a8be43',
-          text_input: 'git reset --hard',
-        }),
-      },
-      {
-        name: 'a keypress written to a process',
-        stdin: devinPayload('write_to_process', {
-          shell_id: 'a8be43',
-          bytes_input: '<CR>',
-        }),
-      },
-      {
-        name: 'a destructive line written to a process as key input',
-        stdin: devinPayload('write_to_process', {
-          shell_id: 'a8be43',
-          bytes_input: 'git reset --hard<CR>',
-        }),
-      },
-      {
-        name: 'a prompt answer written to a process as key input',
-        stdin: devinPayload('write_to_process', {
-          shell_id: 'a8be43',
-          bytes_input: 'y<CR>',
-        }),
-      },
-      {
-        name: 'an undocumented key token written to a process',
-        stdin: devinPayload('write_to_process', {
-          shell_id: 'a8be43',
-          bytes_input: 'git st<TAB><CR>',
-        }),
-      },
-      {
-        name: 'a line written to a process as both text and key input',
-        stdin: devinPayload('write_to_process', {
-          shell_id: 'a8be43',
-          text_input: 'echo ok',
-          bytes_input: '<C-u>git reset --hard<CR>',
-        }),
-      },
-      {
-        name: 'a line erased by a key before a destructive line',
-        stdin: devinPayload('write_to_process', {
-          shell_id: 'a8be43',
-          bytes_input: 'echo ok<C-u>git reset --hard<CR>',
-        }),
-      },
-      {
-        name: 'a line edited by backspace',
-        stdin: devinPayload('write_to_process', {
-          shell_id: 'a8be43',
-          bytes_input: 'git reset --hardx<BS><CR>',
-        }),
-      },
-      {
-        name: 'an editor command after escape',
-        stdin: devinPayload('write_to_process', {
-          shell_id: 'a8be43',
-          bytes_input: 'i hello<ESC>:wq<CR>',
-        }),
-      },
-      {
-        name: 'an aborted line before a destructive line',
-        stdin: devinPayload('write_to_process', {
-          shell_id: 'a8be43',
-          bytes_input: 'echo ok<C-c>git reset --hard<CR>',
-        }),
-      },
-      {
-        name: 'a destructive line split by Ctrl-D',
-        stdin: devinPayload('write_to_process', {
-          shell_id: 'a8be43',
-          bytes_input: 'git reset<C-d> --hard<CR>',
-        }),
-      },
-      {
-        name: 'text written to a process followed by an editing key',
-        stdin: devinPayload('write_to_process', {
-          shell_id: 'a8be43',
-          text_input: 'git reset --hardx',
-          bytes_input: '<BS><CR>',
-        }),
-      },
-      {
-        name: 'text written to a process followed by Enter',
-        stdin: devinPayload('write_to_process', {
-          shell_id: 'a8be43',
-          text_input: 'y',
-          bytes_input: '<CR>',
-        }),
-      },
+      devinWrite('a destructive line written to a process', { text_input: 'git reset --hard' }),
+      devinWrite('a keypress written to a process', { bytes_input: '<CR>' }),
+      devinWrite('a destructive line written to a process as key input', {
+        bytes_input: 'git reset --hard<CR>',
+      }),
+      devinWrite('a prompt answer written to a process as key input', { bytes_input: 'y<CR>' }),
+      devinWrite('an undocumented key token written to a process', {
+        bytes_input: 'git st<TAB><CR>',
+      }),
+      devinWrite('a line written to a process as both text and key input', {
+        text_input: 'echo ok',
+        bytes_input: '<C-u>git reset --hard<CR>',
+      }),
+      devinWrite('a line erased by a key before a destructive line', {
+        bytes_input: 'echo ok<C-u>git reset --hard<CR>',
+      }),
+      devinWrite('a line edited by backspace', { bytes_input: 'git reset --hardx<BS><CR>' }),
+      devinWrite('an editor command after escape', { bytes_input: 'i hello<ESC>:wq<CR>' }),
+      devinWrite('an aborted line before a destructive line', {
+        bytes_input: 'echo ok<C-c>git reset --hard<CR>',
+      }),
+      devinWrite('a destructive line split by Ctrl-D', {
+        bytes_input: 'git reset<C-d> --hard<CR>',
+      }),
+      devinWrite('text written to a process followed by an editing key', {
+        text_input: 'git reset --hardx',
+        bytes_input: '<BS><CR>',
+      }),
+      devinWrite('text written to a process followed by Enter', {
+        text_input: 'y',
+        bytes_input: '<CR>',
+      }),
       {
         name: 'a recursive delete whose workdir is the home directory',
         stdin: devinPayload('exec', { command: 'rm -rf *', workdir: fixture.home }),

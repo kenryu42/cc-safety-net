@@ -23,13 +23,14 @@ afterAll(() => {
   fixture.remove();
 });
 
-const unusableCwd: Outcome = {
-  returned: {
-    kind: 'deny',
-    reason: createCwdDenial({ directory: 'requested', problem: 'unusable', cwd: '' }).reason,
-    ruleId: 'cwd.requested-unusable',
-  },
-};
+function denied(ruleId: string, reason: string): Outcome {
+  return { returned: { kind: 'deny', reason, ruleId } };
+}
+
+const unusableCwd = denied(
+  'cwd.requested-unusable',
+  createCwdDenial({ directory: 'requested', problem: 'unusable', cwd: '' }).reason,
+);
 const allowed: Outcome = { returned: { kind: 'allow' } };
 
 const ROWS: readonly Row[] = [
@@ -81,62 +82,40 @@ const ROWS: readonly Row[] = [
   {
     name: 'a delete that reaches the protected policy config',
     input: { command: 'rm -rf /', cwd: fixture.project },
-    expected: {
-      returned: {
-        kind: 'deny',
-        reason:
-          'This path contains the protected policy config and you must not modify or delete it.',
-        ruleId: 'guard.policy-config',
-      },
-    },
+    expected: denied(
+      'guard.policy-config',
+      'This path contains the protected policy config and you must not modify or delete it.',
+    ),
   },
   {
     name: 'a shell wrapper whose script is a variable',
     input: { command: 'sh -c "$CMD"', cwd: fixture.project },
-    expected: {
-      returned: {
-        kind: 'deny',
-        reason:
-          'shell execution source cannot be verified safely. Use a literal command string or ask the user to run it manually.',
-        ruleId: 'analysis.dynamic-shell-source',
-      },
-    },
+    expected: denied(
+      'analysis.dynamic-shell-source',
+      'shell execution source cannot be verified safely. Use a literal command string or ask the user to run it manually.',
+    ),
   },
   {
     name: 'an unparseable command in strict mode',
     input: { command: "echo 'unterminated", cwd: fixture.project },
     env: { CC_SAFETY_NET_STRICT: '1' },
-    expected: {
-      returned: {
-        kind: 'deny',
-        reason:
-          'Command could not be safely analyzed (strict mode). Simplify the command and retry, or ask the user to verify.',
-        ruleId: 'analysis.strict-unparseable',
-      },
-    },
+    expected: denied(
+      'analysis.strict-unparseable',
+      'Command could not be safely analyzed (strict mode). Simplify the command and retry, or ask the user to verify.',
+    ),
   },
   {
     name: 'a read of a private key',
     input: { command: 'cat ~/.ssh/id_rsa', cwd: fixture.project },
-    expected: {
-      returned: {
-        kind: 'deny',
-        reason: 'Access to a sensitive path is not allowed.',
-        ruleId: 'secret.home.ssh',
-      },
-    },
+    expected: denied('secret.home.ssh', 'Access to a sensitive path is not allowed.'),
   },
   {
     name: 'a recursive delete from a directory the walk cannot follow',
     input: { command: 'cd .. && rm -rf build', cwd: fixture.project },
-    expected: {
-      returned: {
-        kind: 'deny',
-        reason:
-          'rm -rf outside cwd is blocked. Retry deleting only explicit paths inside the current directory; escalate for anything outside it.',
-        ruleId: 'rm.recursive-force-outside-cwd',
-      },
-    },
+    expected: denied(
+      'rm.recursive-force-outside-cwd',
+      'rm -rf outside cwd is blocked. Retry deleting only explicit paths inside the current directory; escalate for anything outside it.',
+    ),
   },
   {
     name: 'a cwd with a trailing separator',

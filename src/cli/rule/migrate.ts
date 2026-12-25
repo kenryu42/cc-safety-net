@@ -1,4 +1,5 @@
 import { dirname, join } from 'node:path';
+import { reportCommandErrors } from '@/cli/args';
 import type { Environment } from '@/core/environment';
 import {
   getPolicyFilesystemTargetForPath,
@@ -95,15 +96,12 @@ async function migrateRulesScope(
 
   const legacy = readLegacyRulesConfig(legacyContent);
   if (!legacy.ok) {
-    for (const error of legacy.errors) console.error(error);
+    reportCommandErrors(legacy.errors);
     return false;
   }
 
   const loaded = readRulesConfig(scope.configTarget);
-  if (loaded.errors.length > 0) {
-    for (const error of loaded.errors) console.error(error);
-    return false;
-  }
+  if (reportCommandErrors(loaded.errors)) return false;
 
   const config = loaded.config ?? DEFAULT_CONFIG;
   const rulebookName = getMigratedRulebookName(
@@ -131,7 +129,7 @@ async function migrateRulesScope(
   );
   if (!result.ok) {
     restoreFiles(snapshots);
-    for (const error of result.errors) console.error(error);
+    reportCommandErrors(result.errors);
     return false;
   }
 

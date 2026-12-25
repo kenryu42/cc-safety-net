@@ -12,7 +12,13 @@ import type { CommandAnalysisPolicy } from '@/core/policy/types';
 import { AWK_INTERPRETERS, DISPLAY_COMMANDS, SHELL_WRAPPERS } from '@/core/rules/constants';
 import { checkPolicyRuleMatch } from '@/core/rules/custom';
 import { destructiveCommandMatch } from '@/core/rules/destructive';
-import { type CommandView, type CommandWord, isPowerShellValueStatement } from '@/core/shell/model';
+import {
+  type CommandView,
+  type CommandWord,
+  isBarePowerShellCallOperator,
+  isBareWord,
+  isPowerShellValueStatement,
+} from '@/core/shell/model';
 import {
   getBasename,
   hasUnclosedQuotes,
@@ -204,6 +210,8 @@ export function analyzeSegment(
   const cwdForRm = prelude.cwd === null ? undefined : (prelude.cwd ?? baseCwdForRm);
   const originalCwdForRm = prelude.cwd === null ? undefined : originalCwd;
   const nestedEffectiveCwd = prelude.cwd === undefined ? options.effectiveCwd : prelude.cwd;
+  const analyzeNested = (command: string) =>
+    options.analyzeNested(command, { effectiveCwd: nestedEffectiveCwd, envAssignments });
   const operandShellCwd = prelude.cwd === undefined ? options.effectiveCwd : null;
 
   const allowTmpdirVar = child
@@ -261,15 +269,12 @@ export function analyzeSegment(
       : normalizedHead === 'trap' && !stream
         ? extractTrapSource(words)
         : undefined;
-  if (stream && child && normalizedHead === 'eval') {
+  if (stream && normalizedHead === 'eval') {
     if (shellBuiltinSource?.kind === 'dynamic') {
-      return childShellDynamicResult(child, options.policy);
+      return enabledBlockResult(child.shellDynamicMatch, options.policy);
     }
     if (shellBuiltinSource?.kind === 'literal') {
-      const result = options.analyzeNested(shellBuiltinSource.source, {
-        effectiveCwd: nestedEffectiveCwd,
-        envAssignments,
-      });
+      const result = analyzeNested(shellBuiltinSource.source);
       if (result) return result;
     }
     return childDynamicSourceResult(child, options.policy);
@@ -304,38 +309,32 @@ export function analyzeSegment(
   if (shellWrapperHead) {
     if (isShellSyntaxCheck(stripped)) return null;
     if (hasUnidentifiableCommandString(stripped)) return dynamicShellSourceResult(trace);
-    if (stream && child) {
+    if (stream) {
+      const dynamicShell = () => enabledBlockResult(child.shellDynamicMatch, options.policy);
       const streamDashCArg = extractDashCArg(stripped);
       if (streamDashCArg) {
         if (child.dynamicSourceInput ?? child.dynamicInput) {
-          const dynamic = childShellDynamicResult(child, options.policy);
+          const dynamic = dynamicShell();
           if (dynamic) return dynamic;
         }
         if (shellSourceHasUnresolvedDynamicExecutionCarrier(streamDashCArg)) {
-          const dynamic = childShellDynamicResult(child, options.policy);
+          const dynamic = dynamicShell();
           if (dynamic) return dynamic;
         }
-        return options.analyzeNested(streamDashCArg, {
-          effectiveCwd: nestedEffectiveCwd,
-          envAssignments,
-        });
+        return analyzeNested(streamDashCArg);
       }
       const streamScript = extractShellScriptOperandSource(words);
-      if (streamScript.kind === 'dynamic') return childShellDynamicResult(child, options.policy);
-      if (streamScript.kind === 'literal') {
-        return child.dynamicSourceInput ? childShellDynamicResult(child, options.policy) : null;
-      }
-      return (child.dynamicSourceInput ?? child.dynamicInput)
-        ? childShellDynamicResult(child, options.policy)
-        : null;
+      if (streamScript.kind === 'dynamic') return dynamicShell();
+      const dynamic =
+        streamScript.kind === 'literal'
+          ? child.dynamicSourceInput
+          : (child.dynamicSourceInput ?? child.dynamicInput);
+      return dynamic ? dynamicShell() : null;
     }
     if (embedded) {
       const embeddedDashCArg = extractDashCArg(stripped);
       const embeddedResult = embeddedDashCArg
-        ? options.analyzeNested(embeddedDashCArg, {
-            effectiveCwd: nestedEffectiveCwd,
-            envAssignments,
-          })
+        ? analyzeNested(embeddedDashCArg)
         : extractShellScriptOperandSource(words).kind === 'dynamic'
           ? dynamicShellSourceResult(trace)
           : null;
@@ -380,10 +379,7 @@ export function analyzeSegment(
           innerCommand: traceInnerCommand,
           depth: depth + 1,
         });
-        const result = options.analyzeNested(source, {
-          effectiveCwd: nestedEffectiveCwd,
-          envAssignments,
-        });
+        const result = analyzeNested(source);
         if (result) return result;
         return shellSourceHasUnresolvedDynamicExecutionCarrier(source)
           ? dynamicShellSourceResult(trace)
@@ -426,10 +422,7 @@ export function analyzeSegment(
           innerCommand: stdinSource.source,
           depth: depth + 1,
         });
-        return options.analyzeNested(stdinSource.source, {
-          effectiveCwd: nestedEffectiveCwd,
-          envAssignments,
-        });
+        return analyzeNested(stdinSource.source);
       }
     }
   }
@@ -468,7 +461,7 @@ export function analyzeSegment(
 
   if (!child) {
     const parsedWords = prelude.rewritten ? words : prelude.words;
-    const dotSources = dialect === 'powershell' && isBarePowerShellDotSource(parsedWords[0]);
+    const dotSources = dialect === 'powershell' && isBareWord(parsedWords[0], '.');
     for (const index of powerShellScriptOperandIndexes(
       dialect,
       normalizedHead,
@@ -527,12 +520,7 @@ export function analyzeSegment(
       return dynamicShellSourceResult(trace);
     }
     const awkMatch = analyzeAwkSystemCallMatch(stripped, (command) =>
-      matchFromBlockResult(
-        options.analyzeNested(command, {
-          effectiveCwd: nestedEffectiveCwd,
-          envAssignments,
-        }),
-      ),
+      matchFromBlockResult(analyzeNested(command)),
     );
     const awkReason = filterDestructiveCommandMatch(awkMatch, options.policy);
     if (awkReason) {
@@ -587,37 +575,13 @@ export function analyzeSegment(
       return dynamicShellSourceResult(trace);
     }
     const codeArg = extractInterpreterCodeArg(stripped);
-    if (stream && child) {
-      return analyzeStreamInterpreterChild(
-        normalizedHead,
-        codeArg,
-        nestedEffectiveCwd,
-        envAssignments,
-        options,
-        child,
-      );
-    }
+    if (stream) trace = undefined;
     if (codeArg) {
-      const paranoidInterpreterRuleEnabled = destructiveCommandRuleIsEnabled(
-        options.policy,
-        'interpreter.one-liner-paranoid',
-        !!options.paranoidInterpreters,
-      );
-      trace?.recordSegment({
-        type: 'interpreter',
-        interpreter: normalizedHead,
-        codeArg,
-        paranoidBlocked: paranoidInterpreterRuleEnabled,
-      });
-      if (paranoidInterpreterRuleEnabled) {
-        const match = filterDestructiveCommandMatch(
-          destructiveCommandMatch('interpreter.one-liner-paranoid', REASON_INTERPRETER_BLOCKED),
-          options.policy,
-        );
-        if (match) return blockResultFromMatch(match);
+      const paranoid = matchParanoidInterpreter(normalizedHead, codeArg, options, trace);
+      if (paranoid) return blockResultFromMatch(paranoid);
+      if (isInterpreterDisplayOnly(normalizedHead, codeArg)) {
+        return stream ? childDynamicSourceResult(child, options.policy) : null;
       }
-
-      if (isInterpreterDisplayOnly(normalizedHead, codeArg)) return null;
 
       trace?.recordSegment({
         type: 'recurse',
@@ -632,23 +596,11 @@ export function analyzeSegment(
       });
       if (innerReason && !isInterpreterShellParseNoise(innerReason, codeArg)) return innerReason;
 
-      if (containsDangerousCode(codeArg, undefined, !options.strict)) {
-        const match = filterDestructiveCommandMatch(
-          destructiveCommandMatch('interpreter.dangerous-command', REASON_INTERPRETER_DANGEROUS),
-          options.policy,
-        );
-        if (match) {
-          trace?.recordSegment({
-            type: 'dangerous-text',
-            token: codeArg,
-            matched: true,
-            reason: REASON_INTERPRETER_DANGEROUS,
-          });
-          return blockResultFromMatch(match);
-        }
-      }
+      const dangerous = matchDangerousInterpreterCode(codeArg, options, trace);
+      if (dangerous) return blockResultFromMatch(dangerous);
       trace = undefined;
     }
+    if (stream) return childDynamicSourceResult(child, options.policy);
   }
 
   if (normalizedHead === 'busybox' && stripped.length > 1) {
@@ -715,7 +667,7 @@ export function analyzeSegment(
     effectiveCwd: nestedEffectiveCwd,
     options: analyzerOptions,
     analyzeChildTokens: (childTokens, childCwd) =>
-      stream && child
+      stream
         ? analyzeChildCommand(childTokens, depth, analyzerOptions, {
             ...child,
             cwd: childCwd ?? undefined,
@@ -761,7 +713,7 @@ export function analyzeSegment(
     return blockResultFromMatch(commandResult);
   }
 
-  if (stream && child && (normalizedHead === 'rm' || normalizedHead === 'rmdir')) {
+  if (stream && (normalizedHead === 'rm' || normalizedHead === 'rmdir')) {
     const dynamicRmPolicyApplies =
       normalizedHead === 'rm' &&
       (hasRecursiveForceFlags(stripped) ||
@@ -775,7 +727,7 @@ export function analyzeSegment(
     if (!dynamicRmPolicyApplies) return null;
     return (
       (child.dynamicRmInput ? childDynamicSourceResult(child, options.policy) : null) ??
-      childDynamicRmResult(child, options.policy)
+      (child.dynamicInput ? enabledBlockResult(child.rmDynamicMatch, options.policy) : null)
     );
   }
 
@@ -848,7 +800,7 @@ export function analyzeSegment(
     return blockResultFromMatch(customResult);
   }
 
-  return stream && child ? childDynamicSourceResult(child, options.policy) : null;
+  return stream ? childDynamicSourceResult(child, options.policy) : null;
 }
 
 /** @internal */
@@ -921,45 +873,44 @@ function analyzeEmbeddedSuffix(
   return null;
 }
 
-function analyzeStreamInterpreterChild(
-  normalizedHead: string,
-  codeArg: string | null | undefined,
-  effectiveCwd: string | null | undefined,
-  envAssignments: ReadonlyMap<string, string>,
-  options: InternalOptions,
-  child: ChildProvenance,
-): AnalyzeBlockResult | null {
-  if (!codeArg) return childDynamicSourceResult(child, options.policy);
-  if (
-    destructiveCommandRuleIsEnabled(
-      options.policy,
-      'interpreter.one-liner-paranoid',
-      !!options.paranoidInterpreters,
-    )
-  ) {
-    const paranoid = filterDestructiveCommandMatch(
-      destructiveCommandMatch('interpreter.one-liner-paranoid', REASON_INTERPRETER_BLOCKED),
-      options.policy,
-    );
-    if (paranoid) return blockResultFromMatch(paranoid);
+export function matchParanoidInterpreter(
+  interpreter: string,
+  codeArg: string,
+  options: Pick<InternalOptions, 'policy' | 'paranoidInterpreters'>,
+  trace: CommandTraceContext | undefined,
+) {
+  const paranoidBlocked = destructiveCommandRuleIsEnabled(
+    options.policy,
+    'interpreter.one-liner-paranoid',
+    !!options.paranoidInterpreters,
+  );
+  trace?.recordSegment({ type: 'interpreter', interpreter, codeArg, paranoidBlocked });
+  if (!paranoidBlocked) return null;
+  return filterDestructiveCommandMatch(
+    destructiveCommandMatch('interpreter.one-liner-paranoid', REASON_INTERPRETER_BLOCKED),
+    options.policy,
+  );
+}
+
+export function matchDangerousInterpreterCode(
+  codeArg: string,
+  options: Pick<InternalOptions, 'policy' | 'strict'>,
+  trace: CommandTraceContext | undefined,
+) {
+  if (!containsDangerousCode(codeArg, undefined, !options.strict)) return null;
+  const match = filterDestructiveCommandMatch(
+    destructiveCommandMatch('interpreter.dangerous-command', REASON_INTERPRETER_DANGEROUS),
+    options.policy,
+  );
+  if (match) {
+    trace?.recordSegment({
+      type: 'dangerous-text',
+      token: codeArg,
+      matched: true,
+      reason: match.reason,
+    });
   }
-  if (isInterpreterDisplayOnly(normalizedHead, codeArg)) {
-    return childDynamicSourceResult(child, options.policy);
-  }
-  const nested = options.analyzeNested(codeArg, {
-    effectiveCwd,
-    envAssignments,
-    skipScriptFileReads: isNodeOrPythonInterpreter(normalizedHead),
-  });
-  if (nested && !isInterpreterShellParseNoise(nested, codeArg)) return nested;
-  if (containsDangerousCode(codeArg, undefined, !options.strict)) {
-    const dangerous = filterDestructiveCommandMatch(
-      destructiveCommandMatch('interpreter.dangerous-command', REASON_INTERPRETER_DANGEROUS),
-      options.policy,
-    );
-    if (dangerous) return blockResultFromMatch(dangerous);
-  }
-  return childDynamicSourceResult(child, options.policy);
+  return match;
 }
 
 function isInterpreterShellParseNoise(nested: AnalyzeBlockResult, codeArg: string): boolean {
@@ -971,36 +922,19 @@ function isInterpreterShellParseNoise(nested: AnalyzeBlockResult, codeArg: strin
   return textHitRescannedAsCode || parseFailureOnBalancedQuotes;
 }
 
-function childShellDynamicResult(
-  child: ChildProvenance,
+function enabledBlockResult(
+  match: DestructiveCommandRuleMatch | undefined,
   policy: CommandAnalysisPolicy,
 ): AnalyzeBlockResult | null {
-  const match = child.shellDynamicMatch
-    ? filterDestructiveCommandMatch(child.shellDynamicMatch, policy)
-    : null;
-  return match ? blockResultFromMatch(match) : null;
+  const enabled = filterDestructiveCommandMatch(match ?? null, policy);
+  return enabled ? blockResultFromMatch(enabled) : null;
 }
 
 function childDynamicSourceResult(
   child: ChildProvenance,
   policy: CommandAnalysisPolicy,
 ): AnalyzeBlockResult | null {
-  const match =
-    child.dynamicSourceInput && child.dynamicSourceMatch
-      ? filterDestructiveCommandMatch(child.dynamicSourceMatch, policy)
-      : null;
-  return match ? blockResultFromMatch(match) : null;
-}
-
-function childDynamicRmResult(
-  child: ChildProvenance,
-  policy: CommandAnalysisPolicy,
-): AnalyzeBlockResult | null {
-  const match =
-    child.dynamicInput && child.rmDynamicMatch
-      ? filterDestructiveCommandMatch(child.rmDynamicMatch, policy)
-      : null;
-  return match ? blockResultFromMatch(match) : null;
+  return child.dynamicSourceInput ? enabledBlockResult(child.dynamicSourceMatch, policy) : null;
 }
 
 function analyzeShellStartupSources(
@@ -1390,22 +1324,9 @@ function getPowerShellLocationEffect(
   return getPowerShellLocationArgumentEffect(words.slice(commandIndex + 1), literalPipelineInput);
 }
 
-function isBarePowerShellCallOperator(word: CommandWord | undefined): boolean {
-  return (
-    word?.provenance === 'literal' &&
-    !word.quoted &&
-    word.raw === word.text &&
-    (word.text === '&' || word.text === '.')
-  );
-}
-
 const POWERSHELL_SCRIPT_FILE = /\.psm?1$/i;
 const POWERSHELL_IMPORT_MODULE_HEADS = new Set(['import-module', 'ipmo']);
 const POWERSHELL_ARGUMENT_LIST = /^-(?:argumentlist|args)$/i;
-
-function isBarePowerShellDotSource(word: CommandWord | undefined): boolean {
-  return isBarePowerShellCallOperator(word) && word?.text === '.';
-}
 
 function powerShellScriptOperandIndexes(
   dialect: CommandView['dialect'],

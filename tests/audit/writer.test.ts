@@ -1,12 +1,12 @@
 import { afterEach, describe, expect, test } from 'bun:test';
-import { lstatSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { lstatSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { getAuditLogHomeDir, writeAuditLog } from '@/audit/writer';
 import type { AuditLogEntry } from '@/core/audit';
 import { createTestEnvironment } from '@/core/environment';
 import { createSpawnEnv } from '../helpers';
 import { snapshotTree } from '../helpers/fixture-tree';
+import { createTempRoot, removeTempRoots } from '../helpers/temp-home';
 
 const NOW = '2026-05-17T12:34:56.789Z';
 const LOGS = '.cc-safety-net/logs';
@@ -39,6 +39,21 @@ type Case = {
   entry?: Record<string, unknown>;
   options: WriteOptions;
 };
+
+function sessionCase(name: string, sessionId: string, sanitized: string | null): Case {
+  return {
+    name,
+    sessionId,
+    command: 'ls',
+    segment: 'ls',
+    reason: 'Blocked: sensitive path',
+    cwd: '/work/project',
+    ...(sanitized === null
+      ? { file: null }
+      : { file: logPath('-work-project', sanitized), entry: { sessionId: sanitized } }),
+    options: {},
+  };
+}
 
 const CASES: readonly Case[] = [
   {
@@ -164,70 +179,12 @@ const CASES: readonly Case[] = [
     entry: { cwd: LONG_CWD.slice(0, 32_768), truncated: true },
     options: {},
   },
-  {
-    name: 'session id that walks out of the tree',
-    sessionId: '../../etc/passwd',
-    command: 'ls',
-    segment: 'ls',
-    reason: 'Blocked: sensitive path',
-    cwd: '/work/project',
-    file: logPath('-work-project', 'etc_passwd'),
-    entry: { sessionId: 'etc_passwd' },
-    options: {},
-  },
-  {
-    name: 'absolute session id',
-    sessionId: '/abs/path',
-    command: 'ls',
-    segment: 'ls',
-    reason: 'Blocked: sensitive path',
-    cwd: '/work/project',
-    file: logPath('-work-project', 'abs_path'),
-    entry: { sessionId: 'abs_path' },
-    options: {},
-  },
-  {
-    name: 'session id with a space',
-    sessionId: 'a b',
-    command: 'ls',
-    segment: 'ls',
-    reason: 'Blocked: sensitive path',
-    cwd: '/work/project',
-    file: logPath('-work-project', 'a_b'),
-    entry: { sessionId: 'a_b' },
-    options: {},
-  },
-  {
-    name: 'session id over its cap',
-    sessionId: `s${'x'.repeat(140)}`,
-    command: 'ls',
-    segment: 'ls',
-    reason: 'Blocked: sensitive path',
-    cwd: '/work/project',
-    file: logPath('-work-project', `s${'x'.repeat(127)}`),
-    entry: { sessionId: `s${'x'.repeat(127)}` },
-    options: {},
-  },
-  {
-    name: 'session id that sanitizes to nothing',
-    sessionId: '..',
-    command: 'ls',
-    segment: 'ls',
-    reason: 'Blocked: sensitive path',
-    cwd: '/work/project',
-    file: null,
-    options: {},
-  },
-  {
-    name: 'blank session id',
-    sessionId: '   ',
-    command: 'ls',
-    segment: 'ls',
-    reason: 'Blocked: sensitive path',
-    cwd: '/work/project',
-    file: null,
-    options: {},
-  },
+  sessionCase('session id that walks out of the tree', '../../etc/passwd', 'etc_passwd'),
+  sessionCase('absolute session id', '/abs/path', 'abs_path'),
+  sessionCase('session id with a space', 'a b', 'a_b'),
+  sessionCase('session id over its cap', `s${'x'.repeat(140)}`, `s${'x'.repeat(127)}`),
+  sessionCase('session id that sanitizes to nothing', '..', null),
+  sessionCase('blank session id', '   ', null),
   {
     name: 'segment over its cap',
     sessionId: 'session-segment',
@@ -258,16 +215,6 @@ const CASES: readonly Case[] = [
   },
 ];
 
-const roots: string[] = [];
-
-function makeRoot(label: string): string {
-  const root = mkdtempSync(
-    join(process.env.CC_SAFETY_NET_TEST_TMPDIR ?? tmpdir(), `cc-safety-net-next-audit-${label}-`),
-  );
-  roots.push(root);
-  return root;
-}
-
 const fixedNow = () => new Date(NOW);
 
 function fixedIds() {
@@ -292,14 +239,12 @@ function onlyRecord(home: string): AuditLogEntry {
   return JSON.parse((file?.content ?? '').trim()) as AuditLogEntry;
 }
 
-afterEach(() => {
-  for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true });
-});
+afterEach(removeTempRoots);
 
 describe('audit writer parity', () => {
   for (const fixture of CASES) {
     test(fixture.name, () => {
-      const nextHome = makeRoot('next');
+      const nextHome = createTempRoot('cc-safety-net-next-audit-next-');
 
       writeNext(nextHome, fixture);
 
@@ -339,7 +284,7 @@ describe('audit writer parity', () => {
 
 describe('audit writer record shape', () => {
   test('no recognized credential form reaches any byte the writer leaves behind', () => {
-    const home = makeRoot('secrets');
+    const home = createTempRoot('cc-safety-net-next-audit-secrets-');
     for (const fixture of CASES) writeNext(home, fixture);
     const written = snapshotTree(home)
       .map((node) => `${node.path}\n${node.content ?? ''}`)
@@ -352,7 +297,7 @@ describe('audit writer record shape', () => {
 
 describe('audit writer contract', () => {
   test('a regular file where the config directory belongs writes nothing and never throws', () => {
-    const home = makeRoot('blocked');
+    const home = createTempRoot('cc-safety-net-next-audit-blocked-');
     writeFileSync(join(home, '.cc-safety-net'), 'not a directory\n');
     const before = snapshotTree(home);
 
@@ -372,7 +317,7 @@ describe('audit writer contract', () => {
   });
 
   test('a relative audit home resolves to null and writes nothing', () => {
-    const home = makeRoot('relative');
+    const home = createTempRoot('cc-safety-net-next-audit-relative-');
     const environment = createTestEnvironment({
       home,
       env: new Map([['CC_SAFETY_NET_AUDIT_HOME', 'relative/audit-home']]),
@@ -409,7 +354,7 @@ describe('audit writer contract', () => {
   });
 
   test('four processes appending to one session file leave every line intact', async () => {
-    const home = makeRoot('concurrent');
+    const home = createTempRoot('cc-safety-net-next-audit-concurrent-');
     const workers = Array.from({ length: 4 }, (_, worker) =>
       Bun.spawn({
         cmd: [

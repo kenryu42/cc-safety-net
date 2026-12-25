@@ -1,17 +1,15 @@
 import { afterEach, beforeEach, expect, test } from 'bun:test';
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { mkdirSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { createProcessEnvironment } from '@/core/environment';
 import { detectClaudeShapeAgent as portedDetect } from '@/hosts/hook/agent-detection';
 import { withEnv } from '../../helpers';
+import { createTempRoot, removeTempRoots } from '../../helpers/temp-home';
 
 let home: string;
 
 beforeEach(() => {
-  home = mkdtempSync(
-    join(process.env.CC_SAFETY_NET_TEST_TMPDIR ?? tmpdir(), 'next-agent-detection-'),
-  );
+  home = createTempRoot('next-agent-detection-');
   for (const path of [
     join('.codex', 'sessions', 't.jsonl'),
     join('.codex', 'claude', 'p.jsonl'),
@@ -25,9 +23,7 @@ beforeEach(() => {
   symlinkSync('.codex', join(home, 'link'));
 });
 
-afterEach(() => {
-  rmSync(home, { recursive: true, force: true });
-});
+afterEach(removeTempRoots);
 
 type Row = {
   name: string;

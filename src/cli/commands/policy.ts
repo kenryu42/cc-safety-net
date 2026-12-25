@@ -1,3 +1,4 @@
+import { helpOption } from '@/cli/args';
 import type { Command } from './types';
 
 export const policyCommand = {
@@ -10,7 +11,7 @@ export const policyCommand = {
   ],
   options: [
     { flags: '-g, --global', description: 'Use the user-scope policy instead of the project one' },
-    { flags: '-h, --help', description: 'Show this help' },
+    helpOption(),
   ],
   examples: [
     'cc-safety-net policy check proposal.json',

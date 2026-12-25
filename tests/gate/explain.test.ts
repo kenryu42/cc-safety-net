@@ -14,9 +14,7 @@ import {
   removeTempRoots,
 } from '../helpers/temp-home';
 
-afterEach(() => {
-  removeTempRoots();
-});
+afterEach(removeTempRoots);
 
 const MODES_UNSET: Record<string, string | undefined> = {
   CC_SAFETY_NET_LEVEL: undefined,
@@ -44,10 +42,9 @@ function compareSides(
   options: Parameters<typeof explainCommand>[1] = {},
 ) {
   const withCwd = { cwd: side.project, ...options };
-  const ported = withStdoutTTY(false, () =>
+  return withStdoutTTY(false, () =>
     asData(explainCommand(command, withCwd, environmentFor(side.home, side.values))),
   );
-  return ported;
 }
 
 describe('explainCommand honours its options', () => {

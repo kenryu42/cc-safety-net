@@ -1,7 +1,18 @@
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test';
 import { join } from 'node:path';
-import * as portedResolver from '@/rules-manager/resolver';
-import * as portedLimits from '@/rules-manager/resource-limits';
+import {
+  discoverGitHubRepositoryRulebooks,
+  fetchGitHubResource,
+  type ResolvedRulebook,
+  resolveRulebookSource,
+  resolveRulebookSourceForSync,
+} from '@/rules-manager/resolver';
+import {
+  createRuleSyncOperation,
+  createRuleSyncResourceBudget,
+  type RuleSyncOperation,
+  type RuleSyncResourceBudget,
+} from '@/rules-manager/resource-limits';
 import { type FakeGitHub, startFakeGitHub } from '../helpers/fake-github';
 import { type TreeSpec, writeTree } from '../helpers/fixture-tree';
 import { v1Rulebook } from '../helpers/rulebook-seeds';
@@ -13,62 +24,6 @@ import {
   WINDOWS_SEPARATOR_FOLDS,
 } from '../helpers/temp-home';
 
-type Budget = {
-  requests: number;
-  responseBytes: number;
-  maxRequests: number;
-  maxResponseBytes: number;
-};
-
-type Operation = {
-  controller: AbortController;
-  budget: Budget;
-  resolveUrl?: (url: string) => string;
-};
-
-type Kind = 'metadata' | 'commit' | 'tree' | 'raw';
-type ResolvedRulebook = { spec: string; rulebook: { name: string }; content: string };
-
-type Side = {
-  createRuleSyncResourceBudget(limits?: {
-    maxRequests?: number;
-    maxResponseBytes?: number;
-  }): Budget;
-  createRuleSyncOperation(resolveUrl?: (url: string) => string): Operation;
-  fetchGitHubResource(
-    url: string,
-    kind: Kind,
-    options?: { timeoutMs?: number; budget?: Budget; signal?: AbortSignal },
-  ): Promise<{ response: Response; content: string }>;
-  discoverGitHubRepositoryRulebooks(
-    source: string,
-    options?: { ref?: string; operation?: Operation },
-  ): Promise<{
-    source: string;
-    owner: string;
-    repo: string;
-    ref: string;
-    commit: string;
-    names: string[];
-  }>;
-  resolveRulebookSource(
-    spec: string,
-    configDir: string,
-    filesystemScope?: undefined,
-    operation?: Operation,
-  ): Promise<ResolvedRulebook>;
-  resolveRulebookSourceForSync(
-    spec: string,
-    configDir: string,
-    filesystemScope: undefined,
-    operation: Operation,
-    refetch: boolean,
-    fetchWhenMissing: boolean,
-  ): Promise<ResolvedRulebook>;
-};
-
-const SIDES = [{ ...portedResolver, ...portedLimits }] as [Side];
-
 const RESOURCE_LIMIT_ERROR = "Rule synchronization exceeds CC Safety Net's safe resource limits.";
 const RULES_SUBPATH = '.cc-safety-net/rules';
 const KIND_CAPS = [
@@ -78,6 +33,7 @@ const KIND_CAPS = [
   ['raw', 4_194_304],
 ] as const;
 
+type Kind = (typeof KIND_CAPS)[number][0];
 let github: FakeGitHub;
 
 afterEach(() => {
@@ -85,20 +41,11 @@ afterEach(() => {
   removeTempRoots();
 });
 
-async function agree<T>(run: (side: Side, configDir: string) => Promise<T>, spec: TreeSpec = {}) {
-  const ported = await observe(SIDES[0], run, spec);
-  return ported;
-}
-
-async function observe<T>(
-  side: Side,
-  run: (side: Side, configDir: string) => Promise<T>,
-  spec: TreeSpec,
-) {
+async function observe<T>(run: (configDir: string) => Promise<T>, spec: TreeSpec = {}) {
   const root = createTempRoot('resolver-scope-');
   writeTree(root, spec);
   const before = github.requests.length;
-  const value = await run(side, join(root, RULES_SUBPATH));
+  const value = await run(join(root, RULES_SUBPATH));
   return normalize({ value, requests: github.requests.slice(before).sort() }, [
     [root, '<root>'],
     ...WINDOWS_SEPARATOR_FOLDS,
@@ -106,14 +53,13 @@ async function observe<T>(
 }
 
 async function fetchRow(
-  side: Side,
   path: string,
   kind: Kind,
-  options: { timeoutMs?: number; budget?: Budget; signal?: AbortSignal } = {},
+  options: Parameters<typeof fetchGitHubResource>[2] = {},
 ) {
-  const budget = options.budget ?? side.createRuleSyncResourceBudget();
+  const budget = options.budget ?? createRuleSyncResourceBudget();
   const outcome = await describeAsyncOutcome(async () => {
-    const result = await side.fetchGitHubResource(`${github.origin}${path}`, kind, {
+    const result = await fetchGitHubResource(`${github.origin}${path}`, kind, {
       budget,
       timeoutMs: options.timeoutMs,
       signal: options.signal,
@@ -127,16 +73,13 @@ async function fetchRow(
   return { outcome, budget };
 }
 
-const spend = (budget: Budget) => ({
+const spend = (budget: RuleSyncResourceBudget) => ({
   requests: budget.requests,
   responseBytes: budget.responseBytes,
 });
 
-async function resolutionRow(
-  side: Side,
-  resolve: (operation: Operation) => Promise<ResolvedRulebook>,
-) {
-  const operation = side.createRuleSyncOperation(github.resolveUrl);
+async function resolutionRow(resolve: (operation: RuleSyncOperation) => Promise<ResolvedRulebook>) {
+  const operation = createRuleSyncOperation(github.resolveUrl);
   const outcome = await describeAsyncOutcome(async () => {
     const resolved = await resolve(operation);
     return { spec: resolved.spec, name: resolved.rulebook.name, content: resolved.content };
@@ -155,27 +98,27 @@ describe('the bounded GitHub fetch', () => {
 
   test('refuses the 132nd request of an operation before it reaches the network', async () => {
     github.faults.set('/api/tiny', { kind: 'response', body: '{}' });
-    const agreed = await agree(async (side) => {
-      const budget = side.createRuleSyncResourceBudget();
+    const observed = await observe(async () => {
+      const budget = createRuleSyncResourceBudget();
       const outcomes: string[] = [];
       for (let index = 0; index <= budget.maxRequests; index += 1) {
-        const row = await fetchRow(side, '/api/tiny', 'metadata', { budget });
+        const row = await fetchRow('/api/tiny', 'metadata', { budget });
         outcomes.push(row.outcome.kind === 'threw' ? row.outcome.message : 'accepted');
       }
       return { outcomes, spend: spend(budget) };
     });
-    expect(agreed.value.outcomes.slice(0, 131)).toEqual(Array(131).fill('accepted'));
-    expect(agreed.value.outcomes[131]).toBe(RESOURCE_LIMIT_ERROR);
-    expect(agreed.value.spend).toEqual({ requests: 131, responseBytes: 262 });
-    expect(agreed.requests).toHaveLength(131);
+    expect(observed.value.outcomes.slice(0, 131)).toEqual(Array(131).fill('accepted'));
+    expect(observed.value.outcomes[131]).toBe(RESOURCE_LIMIT_ERROR);
+    expect(observed.value.spend).toEqual({ requests: 131, responseBytes: 262 });
+    expect(observed.requests).toHaveLength(131);
   }, 30_000);
 
   test('refuses the response that would overrun the operation byte budget', async () => {
     github.faults.set('/api/six-hundred', { kind: 'response', body: Buffer.alloc(600, 0x20) });
-    const agreed = await agree(async (side) => {
-      const budget = side.createRuleSyncResourceBudget({ maxResponseBytes: 1000 });
-      const first = await fetchRow(side, '/api/six-hundred', 'raw', { budget });
-      const second = await fetchRow(side, '/api/six-hundred', 'raw', { budget });
+    const observed = await observe(async () => {
+      const budget = createRuleSyncResourceBudget({ maxResponseBytes: 1000 });
+      const first = await fetchRow('/api/six-hundred', 'raw', { budget });
+      const second = await fetchRow('/api/six-hundred', 'raw', { budget });
       return {
         first: first.outcome,
         second: second.outcome,
@@ -183,12 +126,12 @@ describe('the bounded GitHub fetch', () => {
         overBudget: budget.responseBytes > budget.maxResponseBytes,
       };
     });
-    expect(agreed.value.first).toEqual({
+    expect(observed.value.first).toEqual({
       kind: 'returned',
       value: { status: 200, length: 600, head: ' '.repeat(24) },
     });
-    expect(agreed.value.second).toEqual({ kind: 'threw', message: RESOURCE_LIMIT_ERROR });
-    expect(agreed.value).toMatchObject({ requests: 2, overBudget: true });
+    expect(observed.value.second).toEqual({ kind: 'threw', message: RESOURCE_LIMIT_ERROR });
+    expect(observed.value).toMatchObject({ requests: 2, overBudget: true });
   });
 
   test('refuses a declared Content-Length over the cap without reading a byte', async () => {
@@ -197,15 +140,15 @@ describe('the bounded GitHub fetch', () => {
       headers: { 'content-length': String(4_194_304 + 1) },
       body: '{}',
     });
-    const agreed = await agree(async (side) => {
-      const row = await fetchRow(side, '/raw/declared', 'raw');
+    const observed = await observe(async () => {
+      const row = await fetchRow('/raw/declared', 'raw');
       return { outcome: row.outcome, spend: spend(row.budget) };
     });
-    expect(agreed.value.outcome).toEqual({
+    expect(observed.value.outcome).toEqual({
       kind: 'threw',
       message: 'GitHub raw response exceeds 4194304 bytes',
     });
-    expect(agreed.value.spend).toEqual({ requests: 1, responseBytes: 0 });
+    expect(observed.value.spend).toEqual({ requests: 1, responseBytes: 0 });
   });
 
   test.each(KIND_CAPS)(
@@ -215,11 +158,11 @@ describe('the bounded GitHub fetch', () => {
         kind: 'response',
         body: Buffer.alloc(cap + 1, 0x20),
       });
-      const agreed = await agree(async (side) => {
-        const row = await fetchRow(side, kindPath(kind, 'overflow'), kind);
+      const observed = await observe(async () => {
+        const row = await fetchRow(kindPath(kind, 'overflow'), kind);
         return { outcome: row.outcome, requests: row.budget.requests };
       });
-      expect(agreed.value).toEqual({
+      expect(observed.value).toEqual({
         outcome: { kind: 'threw', message: `GitHub ${kind} response exceeds ${cap} bytes` },
         requests: 1,
       });
@@ -234,11 +177,11 @@ describe('the bounded GitHub fetch', () => {
         kind: 'response',
         body: Buffer.concat([Buffer.from('{}'), Buffer.alloc(cap - 2, 0x20)]),
       });
-      const agreed = await agree(async (side) => {
-        const row = await fetchRow(side, kindPath(kind, 'exact'), kind);
+      const observed = await observe(async () => {
+        const row = await fetchRow(kindPath(kind, 'exact'), kind);
         return { outcome: row.outcome, spend: spend(row.budget) };
       });
-      expect(agreed.value).toEqual({
+      expect(observed.value).toEqual({
         outcome: {
           kind: 'returned',
           value: { status: 200, length: cap, head: `{}${' '.repeat(22)}` },
@@ -252,11 +195,11 @@ describe('the bounded GitHub fetch', () => {
   test('reassembles multibyte text split across writes', async () => {
     const body = '{"n":"é\u{1f600}"}';
     github.faults.set('/raw/multibyte', { kind: 'response', body, chunkBoundaries: [7, 10] });
-    const agreed = await agree(async (side) => {
-      const row = await fetchRow(side, '/raw/multibyte', 'raw');
+    const observed = await observe(async () => {
+      const row = await fetchRow('/raw/multibyte', 'raw');
       return { outcome: row.outcome, spend: spend(row.budget) };
     });
-    expect(agreed.value).toEqual({
+    expect(observed.value).toEqual({
       outcome: { kind: 'returned', value: { status: 200, length: body.length, head: body } },
       spend: { requests: 1, responseBytes: 14 },
     });
@@ -264,11 +207,11 @@ describe('the bounded GitHub fetch', () => {
 
   test('gives up on a body that never ends', async () => {
     github.faults.set('/api/stalled', { kind: 'response', body: '{', endless: true });
-    const agreed = await agree(async (side) => {
-      const row = await fetchRow(side, '/api/stalled', 'metadata', { timeoutMs: 50 });
+    const observed = await observe(async () => {
+      const row = await fetchRow('/api/stalled', 'metadata', { timeoutMs: 50 });
       return { outcome: row.outcome, requests: row.budget.requests };
     });
-    expect(agreed.value).toEqual({
+    expect(observed.value).toEqual({
       outcome: { kind: 'threw', message: 'GitHub request timed out' },
       requests: 1,
     });
@@ -280,13 +223,13 @@ describe('the bounded GitHub fetch', () => {
       status: 302,
       headers: { location: `${github.origin}/api/tiny` },
     });
-    const agreed = await agree(async (side) => {
-      const row = await fetchRow(side, '/api/moved', 'metadata');
+    const observed = await observe(async () => {
+      const row = await fetchRow('/api/moved', 'metadata');
       return { outcome: row.outcome, spend: spend(row.budget) };
     });
-    expect(agreed.value.outcome.kind).toBe('threw');
-    expect(agreed.value.spend).toEqual({ requests: 1, responseBytes: 0 });
-    expect(agreed.requests).toEqual(['GET /api/moved']);
+    expect(observed.value.outcome.kind).toBe('threw');
+    expect(observed.value.spend).toEqual({ requests: 1, responseBytes: 0 });
+    expect(observed.requests).toEqual(['GET /api/moved']);
   });
 
   test('charges a failed request without reading its body', async () => {
@@ -295,11 +238,11 @@ describe('the bounded GitHub fetch', () => {
       status: 500,
       body: Buffer.alloc(100 * 1024, 0x20),
     });
-    const agreed = await agree(async (side) => {
-      const row = await fetchRow(side, '/api/server-error', 'metadata');
+    const observed = await observe(async () => {
+      const row = await fetchRow('/api/server-error', 'metadata');
       return { outcome: row.outcome, spend: spend(row.budget) };
     });
-    expect(agreed.value).toEqual({
+    expect(observed.value).toEqual({
       outcome: { kind: 'returned', value: { status: 500, length: 0, head: '' } },
       spend: { requests: 1, responseBytes: 0 },
     });
@@ -307,17 +250,17 @@ describe('the bounded GitHub fetch', () => {
 
   test('refuses an already-aborted operation before it sends anything', async () => {
     github.faults.set('/api/tiny', { kind: 'response', body: '{}' });
-    const agreed = await agree(async (side) => {
+    const observed = await observe(async () => {
       const controller = new AbortController();
       controller.abort(new Error('operation cancelled'));
-      const row = await fetchRow(side, '/api/tiny', 'metadata', { signal: controller.signal });
+      const row = await fetchRow('/api/tiny', 'metadata', { signal: controller.signal });
       return { outcome: row.outcome, spend: spend(row.budget) };
     });
-    expect(agreed.value).toEqual({
+    expect(observed.value).toEqual({
       outcome: { kind: 'threw', message: 'operation cancelled' },
       spend: { requests: 0, responseBytes: 0 },
     });
-    expect(agreed.requests).toEqual([]);
+    expect(observed.requests).toEqual([]);
   });
 });
 
@@ -351,17 +294,17 @@ describe('repository discovery', () => {
   afterAll(() => github.close());
 
   const discovery = (source: string, ref?: string) =>
-    agree(async (side) => {
-      const operation = side.createRuleSyncOperation(github.resolveUrl);
+    observe(async () => {
+      const operation = createRuleSyncOperation(github.resolveUrl);
       const outcome = await describeAsyncOutcome(() =>
-        side.discoverGitHubRepositoryRulebooks(source, { ref, operation }),
+        discoverGitHubRepositoryRulebooks(source, { ref, operation }),
       );
       return { outcome, spend: spend(operation.budget) };
     });
 
   test('lists every rulebook of the default branch, sorted and pinned to a commit', async () => {
-    const agreed = await discovery('acme/catalog');
-    expect(agreed.value.outcome).toEqual({
+    const observed = await discovery('acme/catalog');
+    expect(observed.value.outcome).toEqual({
       kind: 'returned',
       value: {
         source: 'acme/catalog',
@@ -372,8 +315,8 @@ describe('repository discovery', () => {
         names: ['infra', 'team'],
       },
     });
-    expect(agreed.value.spend.requests).toBe(3);
-    expect(agreed.requests).toEqual([
+    expect(observed.value.spend.requests).toBe(3);
+    expect(observed.requests).toEqual([
       'GET /api/repos/acme/catalog',
       'GET /api/repos/acme/catalog/commits/main',
       `GET /api/repos/acme/catalog/git/trees/${catalogSha}?recursive=1`,
@@ -381,8 +324,8 @@ describe('repository discovery', () => {
   });
 
   test('an explicit ref skips the metadata request', async () => {
-    const agreed = await discovery('acme/catalog', 'release/v2');
-    expect(agreed.value.outcome).toEqual({
+    const observed = await discovery('acme/catalog', 'release/v2');
+    expect(observed.value.outcome).toEqual({
       kind: 'returned',
       value: {
         source: 'acme/catalog',
@@ -393,56 +336,56 @@ describe('repository discovery', () => {
         names: ['team'],
       },
     });
-    expect(agreed.value.spend.requests).toBe(2);
-    expect(agreed.requests).toEqual([
+    expect(observed.value.spend.requests).toBe(2);
+    expect(observed.requests).toEqual([
       'GET /api/repos/acme/catalog/commits/release%2Fv2',
       `GET /api/repos/acme/catalog/git/trees/${releaseSha}?recursive=1`,
     ]);
   });
 
   test('a ref that is not a path segment is refused before any request', async () => {
-    const agreed = await discovery('acme/catalog', 'bad ref');
-    expect(agreed.value).toEqual({
+    const observed = await discovery('acme/catalog', 'bad ref');
+    expect(observed.value).toEqual({
       outcome: {
         kind: 'threw',
         message: 'GitHub rulebook refs must use valid path segments: bad ref',
       },
       spend: { requests: 0, responseBytes: 0 },
     });
-    expect(agreed.requests).toEqual([]);
+    expect(observed.requests).toEqual([]);
   });
 
   test('a ref GitHub does not know reports the status it answered with', async () => {
-    const agreed = await discovery('acme/catalog', 'nope');
-    expect(agreed.value.outcome).toEqual({
+    const observed = await discovery('acme/catalog', 'nope');
+    expect(observed.value.outcome).toEqual({
       kind: 'threw',
       message: 'Failed to resolve acme/catalog: GitHub returned 404',
     });
-    expect(agreed.requests).toEqual(['GET /api/repos/acme/catalog/commits/nope']);
+    expect(observed.requests).toEqual(['GET /api/repos/acme/catalog/commits/nope']);
   });
 
   test('a repository with nothing under the rules directory names the directory', async () => {
-    const agreed = await discovery('acme/empty');
-    expect(agreed.value.outcome).toEqual({
+    const observed = await discovery('acme/empty');
+    expect(observed.value.outcome).toEqual({
       kind: 'threw',
       message: 'No rulebooks found in acme/empty under .cc-safety-net/rules/',
     });
-    expect(agreed.value.spend.requests).toBe(3);
+    expect(observed.value.spend.requests).toBe(3);
   });
 
   test('a source that is not owner/repo is refused before any request', async () => {
-    const agreed = await discovery('not a repo');
-    expect(agreed.value).toEqual({
+    const observed = await discovery('not a repo');
+    expect(observed.value).toEqual({
       outcome: { kind: 'threw', message: 'Invalid GitHub repository source: not a repo' },
       spend: { requests: 0, responseBytes: 0 },
     });
-    expect(agreed.requests).toEqual([]);
+    expect(observed.requests).toEqual([]);
   });
 
   test('a tree response that is not an object is refused', async () => {
     github.faults.set(treePath, { kind: 'response', body: '[]' });
-    const agreed = await discovery('acme/catalog');
-    expect(agreed.value.outcome).toEqual({
+    const observed = await discovery('acme/catalog');
+    expect(observed.value.outcome).toEqual({
       kind: 'threw',
       message: 'Failed to inspect acme/catalog: unexpected GitHub tree response',
     });
@@ -453,12 +396,12 @@ describe('repository discovery', () => {
       kind: 'response',
       body: '{"default_branch":""}',
     });
-    const agreed = await discovery('acme/catalog');
-    expect(agreed.value.outcome).toEqual({
+    const observed = await discovery('acme/catalog');
+    expect(observed.value.outcome).toEqual({
       kind: 'threw',
       message: 'Failed to inspect acme/catalog: missing default branch',
     });
-    expect(agreed.value.spend.requests).toBe(1);
+    expect(observed.value.spend.requests).toBe(1);
   });
 });
 
@@ -500,11 +443,9 @@ describe('rulebook resolution', () => {
   afterAll(() => github.close());
 
   const resolution = (spec: string, tree: TreeSpec = {}) =>
-    agree(
-      (side, configDir) =>
-        resolutionRow(side, (operation) =>
-          side.resolveRulebookSource(spec, configDir, undefined, operation),
-        ),
+    observe(
+      (configDir) =>
+        resolutionRow((operation) => resolveRulebookSource(spec, configDir, undefined, operation)),
       tree,
     );
 
@@ -514,10 +455,10 @@ describe('rulebook resolution', () => {
     fetchWhenMissing: boolean,
     tree: TreeSpec = {},
   ) =>
-    agree(
-      (side, configDir) =>
-        resolutionRow(side, (operation) =>
-          side.resolveRulebookSourceForSync(
+    observe(
+      (configDir) =>
+        resolutionRow((operation) =>
+          resolveRulebookSourceForSync(
             spec,
             configDir,
             undefined,
@@ -530,28 +471,28 @@ describe('rulebook resolution', () => {
     );
 
   test('a local source resolves to the file the scope holds', async () => {
-    const agreed = await resolution('team', vendored('team', publishedTeam));
-    expect(agreed.value).toEqual({
+    const observed = await resolution('team', vendored('team', publishedTeam));
+    expect(observed.value).toEqual({
       outcome: {
         kind: 'returned',
         value: { spec: 'team', name: 'team', content: publishedTeam },
       },
       spend: { requests: 0, responseBytes: 0 },
     });
-    expect(agreed.requests).toEqual([]);
+    expect(observed.requests).toEqual([]);
   });
 
   test('a local rulebook that is not JSON is refused', async () => {
-    const agreed = await resolution('team', vendored('team', 'not json'));
-    expect(agreed.value.outcome).toEqual({
+    const observed = await resolution('team', vendored('team', 'not json'));
+    expect(observed.value.outcome).toEqual({
       kind: 'threw',
       message: 'Invalid local rulebook source.',
     });
   });
 
   test('a source that is not a bare name is refused before any read', async () => {
-    const agreed = await resolution('bad name');
-    expect(agreed.value.outcome).toEqual({
+    const observed = await resolution('bad name');
+    expect(observed.value.outcome).toEqual({
       kind: 'threw',
       message:
         'Local rulebook sources must be bare names matching /^[a-zA-Z][a-zA-Z0-9_-]{0,63}$/: bad name',
@@ -559,18 +500,18 @@ describe('rulebook resolution', () => {
   });
 
   test('a GitHub source resolves the ref to a commit and fetches that commit', async () => {
-    const agreed = await resolution('acme/rules#main/team');
-    expect(agreed.value.outcome).toEqual(fetchedTeam);
-    expect(agreed.value.spend.requests).toBe(2);
-    expect(agreed.requests).toEqual([
+    const observed = await resolution('acme/rules#main/team');
+    expect(observed.value.outcome).toEqual(fetchedTeam);
+    expect(observed.value.spend.requests).toBe(2);
+    expect(observed.requests).toEqual([
       'GET /api/repos/acme/rules/commits/main',
       `GET ${rawPath('team')}`,
     ]);
   });
 
   test('a fetched rulebook naming itself something else is refused', async () => {
-    const agreed = await resolution('acme/rules#main/skewed');
-    expect(agreed.value.outcome).toEqual({
+    const observed = await resolution('acme/rules#main/skewed');
+    expect(observed.value.outcome).toEqual({
       kind: 'threw',
       message: 'rulebook name "other" must match GitHub source "skewed"',
     });
@@ -578,45 +519,45 @@ describe('rulebook resolution', () => {
 
   test('a raw response GitHub failed reports the status', async () => {
     github.faults.set(rawPath('team'), { kind: 'response', status: 500, body: 'no' });
-    const agreed = await resolution('acme/rules#main/team');
-    expect(agreed.value.outcome).toEqual({
+    const observed = await resolution('acme/rules#main/team');
+    expect(observed.value.outcome).toEqual({
       kind: 'threw',
       message: 'Failed to fetch acme/rules#main/team: GitHub raw returned 500',
     });
-    expect(agreed.value.spend.requests).toBe(2);
+    expect(observed.value.spend.requests).toBe(2);
   });
 
   test('a vendored copy is read without a request', async () => {
-    const agreed = await forSync(
+    const observed = await forSync(
       'acme/rules#main/team',
       false,
       false,
       vendored('team', vendoredTeam),
     );
-    expect(agreed.value).toEqual({
+    expect(observed.value).toEqual({
       outcome: {
         kind: 'returned',
         value: { spec: 'acme/rules#main/team', name: 'team', content: vendoredTeam },
       },
       spend: { requests: 0, responseBytes: 0 },
     });
-    expect(agreed.requests).toEqual([]);
+    expect(observed.requests).toEqual([]);
   });
 
   test('a refresh fetches over the vendored copy', async () => {
-    const agreed = await forSync(
+    const observed = await forSync(
       'acme/rules#main/team',
       true,
       false,
       vendored('team', vendoredTeam),
     );
-    expect(agreed.value.outcome).toEqual(fetchedTeam);
-    expect(agreed.value.spend.requests).toBe(2);
+    expect(observed.value.outcome).toEqual(fetchedTeam);
+    expect(observed.value.spend.requests).toBe(2);
   });
 
   test('an unselected source with nothing vendored is reported, not fetched', async () => {
-    const agreed = await forSync('acme/rules#main/team', false, false);
-    expect(agreed.value).toEqual({
+    const observed = await forSync('acme/rules#main/team', false, false);
+    expect(observed.value).toEqual({
       outcome: {
         kind: 'threw',
         message:
@@ -624,26 +565,26 @@ describe('rulebook resolution', () => {
       },
       spend: { requests: 0, responseBytes: 0 },
     });
-    expect(agreed.requests).toEqual([]);
+    expect(observed.requests).toEqual([]);
   });
 
   test('a source with nothing vendored is fetched when the run may heal it', async () => {
-    const agreed = await forSync('acme/rules#main/team', false, true);
-    expect(agreed.value.outcome).toEqual(fetchedTeam);
-    expect(agreed.value.spend.requests).toBe(2);
+    const observed = await forSync('acme/rules#main/team', false, true);
+    expect(observed.value.outcome).toEqual(fetchedTeam);
+    expect(observed.value.spend.requests).toBe(2);
   });
 
   test('a vendored copy naming itself something else names the file', async () => {
-    const agreed = await forSync(
+    const observed = await forSync(
       'acme/rules#main/team',
       false,
       false,
       vendored('team', v1Rulebook('other')),
     );
-    expect(agreed.value.outcome).toEqual({
+    expect(observed.value.outcome).toEqual({
       kind: 'threw',
       message: `rulebook name "other" in <root>/${RULES_SUBPATH}/team/rulebook.json must match "team"`,
     });
-    expect(agreed.requests).toEqual([]);
+    expect(observed.requests).toEqual([]);
   });
 });

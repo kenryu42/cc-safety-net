@@ -1,6 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import type { Environment } from '@/core/environment';
 import { atomicWriteFile } from '@/core/io/atomic-write';
+import { isRecord } from '@/core/is-record';
 import {
   ANTIGRAVITY_PLUGIN_NAME,
   getAntigravityPluginDir,
@@ -12,10 +13,6 @@ import { managedHookCommands } from '@/hosts/managed-command';
 
 const ANTIGRAVITY_HOOK_COMMAND = managedHookCommands['antigravity-cli'];
 const PLUGIN_BRANCH_URL = 'https://github.com/kenryu42/cc-safety-net/tree/plugin';
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
-}
 
 export function planAntigravityCliInstall(environment: Environment) {
   return {

@@ -30,8 +30,6 @@ const RULES_SCHEMA_URL =
   'https://raw.githubusercontent.com/kenryu42/cc-safety-net/main/assets/cc-safety-net.schema.json';
 const RULES_DIR_RESERVED_ENTRIES = new Set(['rule.json', 'rule.lock', 'cache']);
 
-type RulesConfigSchemaKind = 'rules' | 'legacy';
-
 interface RulesVerifyOptions {
   cwd?: string;
 }
@@ -60,15 +58,12 @@ function runRulesVerifyInternal(environment: Environment, options: RulesVerifyOp
     legacyProjectConfig,
   );
 
-  let hasErrors = false;
-  let hasWarnings = false;
   const configsChecked: Array<{
-    scope: string;
+    scope: 'user' | 'project';
     path: string;
     result: ValidationResult;
-    schema: RulesConfigSchemaKind;
     target: PolicyFilesystemTarget;
-    inactive?: boolean;
+    legacy: boolean;
   }> = [];
   const warnings: string[] = [];
   const githubSourceRules = getGitHubSourceRulesValidation(
@@ -77,82 +72,43 @@ function runRulesVerifyInternal(environment: Environment, options: RulesVerifyOp
 
   printRulesVerifyHeader();
 
-  if (readPolicyFile(paths.userConfigTarget) !== null) {
-    const result = validateRulesConfigFile(paths.userConfigTarget);
-    result.errors.push(
-      ...getRulesConfigRuntimeErrorsForConfig(paths.userConfigPath, paths.userScope),
-      ...getBuiltInCommandToolErrors(paths.userConfigTarget),
-    );
-    configsChecked.push({
-      scope: 'User',
-      path: paths.userConfigPath,
-      result,
-      schema: 'rules',
-      target: paths.userConfigTarget,
-    });
-    if (result.errors.length > 0) hasErrors = true;
-  }
-
-  if (readPolicyFile(legacyUserTarget) !== null) {
-    hasWarnings = true;
-    if (readPolicyFile(paths.userConfigTarget) !== null) {
-      warnings.push(getLegacyRulesConfigWarning('user', 'cleanup'));
-    } else {
-      const result = validateConfigFile(legacyUserTarget);
-      configsChecked.push({
-        scope: 'User',
-        path: legacyUserConfig,
-        result,
-        schema: 'legacy',
-        inactive: true,
-        target: legacyUserTarget,
-      });
-      warnings.push(
-        getLegacyRulesConfigWarning('user', result.errors.length > 0 ? 'fix-or-delete' : 'migrate'),
+  for (const scope of ['user', 'project'] as const) {
+    const target = paths[`${scope}ConfigTarget`];
+    const path = paths[`${scope}ConfigPath`];
+    const present = readPolicyFile(target) !== null;
+    if (present) {
+      const result = validateRulesConfigFile(target);
+      result.errors.push(
+        ...getRulesConfigRuntimeErrorsForConfig(path, target.scope),
+        ...getBuiltInCommandToolErrors(target),
       );
-      if (result.errors.length > 0) hasErrors = true;
+      configsChecked.push({
+        scope,
+        path,
+        result,
+        target,
+        legacy: false,
+      });
     }
-  }
 
-  if (readPolicyFile(paths.projectConfigTarget) !== null) {
-    const result = validateRulesConfigFile(paths.projectConfigTarget);
-    result.errors.push(
-      ...getRulesConfigRuntimeErrorsForConfig(paths.projectConfigPath, paths.projectScope),
-      ...getBuiltInCommandToolErrors(paths.projectConfigTarget),
-    );
-    configsChecked.push({
-      scope: 'Project',
-      path: resolve(paths.projectConfigPath),
-      result,
-      schema: 'rules',
-      target: paths.projectConfigTarget,
-    });
-    if (result.errors.length > 0) hasErrors = true;
-    if (readPolicyFile(legacyProjectTarget) !== null) {
-      hasWarnings = true;
-      warnings.push(getLegacyRulesConfigWarning('project', 'cleanup'));
+    const legacy = scope === 'user' ? legacyUserTarget : legacyProjectTarget;
+    if (readPolicyFile(legacy) === null) continue;
+    if (present) {
+      warnings.push(getLegacyRulesConfigWarning(scope, 'cleanup'));
+      continue;
     }
-  } else if (readPolicyFile(legacyProjectTarget) !== null) {
-    hasWarnings = true;
-    hasErrors = true;
-    const result = validateConfigFile(legacyProjectTarget);
+    const result = validateConfigFile(legacy);
     configsChecked.push({
-      scope: 'Project',
-      path: resolve(legacyProjectConfig),
+      scope,
+      path: scope === 'user' ? legacyUserConfig : legacyProjectConfig,
       result,
-      schema: 'legacy',
-      inactive: true,
-      target: legacyProjectTarget,
+      target: legacy,
+      legacy: true,
     });
     warnings.push(
-      getLegacyRulesConfigWarning(
-        'project',
-        result.errors.length > 0 ? 'fix-or-delete' : 'migrate',
-      ),
+      getLegacyRulesConfigWarning(scope, result.errors.length > 0 ? 'fix-or-delete' : 'migrate'),
     );
   }
-
-  if (githubSourceRules?.result.errors.length) hasErrors = true;
 
   if (configsChecked.length === 0 && !githubSourceRules) {
     console.log('\nNo config files found. Using built-in rules only.');
@@ -160,15 +116,16 @@ function runRulesVerifyInternal(environment: Environment, options: RulesVerifyOp
   }
 
   for (const config of configsChecked) {
-    if (config.inactive) {
-      printInactiveLegacyRulesConfig(config.scope, config.path, config.result);
+    const label = config.scope === 'user' ? 'User' : 'Project';
+    if (config.legacy) {
+      printInactiveLegacyRulesConfig(label, config.path, config.result);
     } else if (config.result.errors.length > 0) {
-      printInvalidRulesConfig(config.scope, config.path, config.result.errors);
+      printInvalidVerifyTarget(`${label} config`, config.path, config.result.errors);
     } else {
-      if (config.schema === 'rules' && addRulesSchemaIfMissing(config.target)) {
-        console.log(`\nAdded $schema to ${config.scope.toLowerCase()} config.`);
+      if (addRulesSchemaIfMissing(config.target)) {
+        console.log(`\nAdded $schema to ${config.scope} config.`);
       }
-      printValidRulesConfig(config.scope, config.path, config.result, config.schema);
+      printValidRulesConfig(label, config.path, config.result);
     }
   }
 
@@ -176,18 +133,27 @@ function runRulesVerifyInternal(environment: Environment, options: RulesVerifyOp
 
   if (githubSourceRules) {
     if (githubSourceRules.result.errors.length > 0) {
-      printInvalidGitHubSourceRules(githubSourceRules.path, githubSourceRules.result.errors);
+      printInvalidVerifyTarget(
+        'GitHub source rules',
+        githubSourceRules.path,
+        githubSourceRules.result.errors,
+      );
     } else {
       printValidGitHubSourceRules(githubSourceRules.path, githubSourceRules.result);
     }
   }
 
-  if (hasErrors) {
+  if (
+    githubSourceRules?.result.errors.length ||
+    configsChecked.some(
+      (config) => config.result.errors.length > 0 || (config.legacy && config.scope === 'project'),
+    )
+  ) {
     console.error('\nConfig validation failed.');
     return 1;
   }
 
-  console.log(hasWarnings ? '\nConfigs valid with warnings.' : '\nAll configs valid.');
+  console.log(warnings.length > 0 ? '\nConfigs valid with warnings.' : '\nAll configs valid.');
   return 0;
 }
 
@@ -286,24 +252,20 @@ function printRulesVerifyHeader(): void {
   console.log(VERIFY_SEPARATOR);
 }
 
-function printValidRulesConfig(
-  scope: string,
-  path: string,
-  result: ValidationResult,
-  schema: RulesConfigSchemaKind,
-): void {
+function printValidRulesConfig(scope: string, path: string, result: ValidationResult): void {
   console.log(`\n✓ ${scope} config: ${path}`);
-  console.log(`  Schema: ${schema === 'rules' ? 'rulebook sources' : 'legacy inline rules'}`);
-  if (result.ruleNames.size > 0) {
-    console.log(`  ${schema === 'rules' ? 'Sources' : 'Rules'}:`);
-    let i = 1;
-    for (const name of result.ruleNames) {
-      console.log(`    ${i}. ${name}`);
-      i++;
-    }
-  } else {
-    console.log(`  ${schema === 'rules' ? 'Sources' : 'Rules'}: (none)`);
-  }
+  console.log('  Schema: rulebook sources');
+  printRuleNames('Sources', result.ruleNames, console.log);
+}
+
+function printRuleNames(label: string, names: ReadonlySet<string>, write: (line: string) => void) {
+  write(`  ${label}:${names.size === 0 ? ' (none)' : ''}`);
+  printNumbered(names, write);
+}
+
+function printNumbered(values: Iterable<string>, write: (line: string) => void) {
+  let index = 1;
+  for (const value of values) write(`    ${index++}. ${value}`);
 }
 
 function printInactiveLegacyRulesConfig(
@@ -314,57 +276,27 @@ function printInactiveLegacyRulesConfig(
   console.error(`\n✗ Legacy ${scope.toLowerCase()} config: ${path}`);
   console.error('  Schema: legacy inline rules');
   console.error('  Status: ignored by CC Safety Net');
-  if (result.errors.length > 0) {
-    console.error('  Errors:');
-    let errorNum = 1;
-    for (const error of result.errors) {
-      for (const part of error.split('; ')) {
-        console.error(`    ${errorNum}. ${part}`);
-        errorNum++;
-      }
-    }
-    return;
-  }
-  if (result.ruleNames.size > 0) {
-    console.error('  Rules:');
-    let i = 1;
-    for (const name of result.ruleNames) {
-      console.error(`    ${i}. ${name}`);
-      i++;
-    }
-    return;
-  }
-  console.error('  Rules: (none)');
-}
-
-function printInvalidRulesConfig(scope: string, path: string, errors: string[]): void {
-  printInvalidVerifyTarget(`${scope} config`, path, errors);
+  if (result.errors.length > 0) return printErrors(result.errors);
+  printRuleNames('Rules', result.ruleNames, console.error);
 }
 
 function printValidGitHubSourceRules(path: string, result: ValidationResult): void {
   console.log(`\n✓ GitHub source rules: ${path}`);
   console.log('  Rulebooks:');
-  let i = 1;
-  for (const name of result.ruleNames) {
-    console.log(`    ${i}. ${name}`);
-    i++;
-  }
-}
-
-function printInvalidGitHubSourceRules(path: string, errors: string[]): void {
-  printInvalidVerifyTarget('GitHub source rules', path, errors);
+  printNumbered(result.ruleNames, console.log);
 }
 
 function printInvalidVerifyTarget(label: string, path: string, errors: string[]): void {
   console.error(`\n✗ ${label}: ${path}`);
+  printErrors(errors);
+}
+
+function printErrors(errors: string[]): void {
   console.error('  Errors:');
-  let errorNum = 1;
-  for (const error of errors) {
-    for (const part of error.split('; ')) {
-      console.error(`    ${errorNum}. ${part}`);
-      errorNum++;
-    }
-  }
+  printNumbered(
+    errors.flatMap((error) => error.split('; ')),
+    console.error,
+  );
 }
 
 function addRulesSchemaIfMissing(target: PolicyFilesystemTarget): boolean {

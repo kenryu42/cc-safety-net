@@ -4,9 +4,7 @@ import { json, PROJECT_POLICY, USER_POLICY } from '../helpers/cli-fixtures';
 import type { TreeSpec } from '../helpers/fixture-tree';
 import { removeTempRoots } from '../helpers/temp-home';
 
-afterEach(() => {
-  removeTempRoots();
-});
+afterEach(removeTempRoots);
 
 const SECRET_REASON = 'Access to a sensitive path is not allowed.';
 const HARD_STOP_FOOTER =

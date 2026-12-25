@@ -11,9 +11,7 @@ import {
   WINDOWS_SEPARATOR_FOLDS,
 } from '../../helpers/temp-home';
 
-afterEach(() => {
-  removeTempRoots();
-});
+afterEach(removeTempRoots);
 
 const RULEBOOK = (name: string, fixture: Record<string, unknown>) =>
   JSON.stringify({

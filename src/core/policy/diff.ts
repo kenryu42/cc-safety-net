@@ -1,5 +1,6 @@
 import { existsSync, readFileSync } from 'node:fs';
 import type { Environment } from '@/core/environment';
+import { isRecord } from '@/core/is-record';
 import { getUserPolicyPath, type UserScopeOptions } from './paths';
 import { normalizeGuiPolicy } from './store';
 import type { GuiPolicy, RuleMessage } from './types';
@@ -116,8 +117,4 @@ function flattenMessages(prefix: string, messages: Record<string, RuleMessage> =
 
 function flattenList(values: readonly string[]): string {
   return values.length === 0 ? '(none)' : values.join(', ');
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return !!value && typeof value === 'object' && !Array.isArray(value);
 }

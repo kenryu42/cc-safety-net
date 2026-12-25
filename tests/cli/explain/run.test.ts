@@ -12,9 +12,7 @@ import {
 import { EXPLAIN_CASES, LIMIT_MESSAGES, LIMIT_SLUGS } from '../../helpers/explain-cases';
 import { removeTempRoots } from '../../helpers/temp-home';
 
-afterEach(() => {
-  removeTempRoots();
-});
+afterEach(removeTempRoots);
 
 const explain = (row: CliRow) =>
   runCliCommand(row, (environment) => runExplain(environment, row.args.slice(1)));

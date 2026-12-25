@@ -1,8 +1,9 @@
 import { BLOCK_INTENTS, type BlockIntent } from '@/core/decision';
 import { formatBlockedMessage } from '@/core/denial';
+import type { RuleMessage } from '@/core/policy/types';
 import { MAX_REASON_LENGTH } from '@/core/rules/constants';
 import type { Messages } from './locales/en';
-import type { RuleMessage, RuleMessages } from './project-draft';
+import type { RuleMessages } from './project-draft';
 
 export const intentLabels = (t: Messages): Record<BlockIntent, string> => ({
   hard_stop: t.intentHardStop,
@@ -37,7 +38,7 @@ export const messagesWithinLimit = (messages: RuleMessages | undefined) => {
 export const blockMessagePreview = (options: {
   ruleId: string;
   command?: string;
-  builtIn: RuleMessage & { intent: BlockIntent };
+  builtIn: Required<RuleMessage>;
   message?: RuleMessage;
 }) => {
   const reason = options.message?.reason ?? options.builtIn.reason;

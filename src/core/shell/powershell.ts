@@ -5,13 +5,16 @@ import {
   type CommandNode,
   type CommandParserLimits,
   type CommandProgram,
+  type CommandSpan,
   type CommandView,
   type CommandWord,
   type CommandWordPart,
+  countProgramWords,
   createCommandAccumulator,
   createCommandWordParts,
   createCommandWord,
   createParsedCommandWord,
+  inputLimitProgram,
   readPowerShellHereStringHeader,
   type WordProvenance,
 } from './model';
@@ -122,22 +125,8 @@ export function parsePowerShellCommand(
   source: string,
   limits: CommandParserLimits,
 ): CommandProgram {
-  const span = { start: 0, end: source.length };
   if (source.length > limits.maxInputLength) {
-    return {
-      kind: 'program',
-      dialect: 'powershell',
-      source,
-      span,
-      status: 'limited',
-      issues: [
-        {
-          code: 'input-limit',
-          message: `command exceeds ${limits.maxInputLength} UTF-16 code units`,
-        },
-      ],
-      nodes: [],
-    };
+    return inputLimitProgram(source, 'powershell', limits.maxInputLength);
   }
 
   const result = scanPowerShellSequence(source, 0, source.length, limits, 0);
@@ -145,7 +134,7 @@ export function parsePowerShellCommand(
     kind: 'program',
     dialect: 'powershell',
     source,
-    span,
+    span: { start: 0, end: source.length },
     status: getPowerShellParseStatus(result.issues, result.limited),
     issues: result.issues,
     nodes: result.nodes,
@@ -242,20 +231,11 @@ function scanPowerShellSequence(
       }
       const inner = scanPowerShellSequence(source, i + 1, end, limits, depth + 1, true);
       const bodyEnd = inner.closed ? inner.next - 1 : inner.next;
-      const body: CommandProgram = {
-        kind: 'program',
-        dialect: 'powershell',
-        source: source.slice(i + 1, bodyEnd),
-        span: { start: i + 1, end: bodyEnd },
-        status: inner.limited ? 'limited' : inner.issues.length > 0 ? 'partial' : 'complete',
-        issues: inner.issues,
-        nodes: inner.nodes,
-      };
       nodes.push({
         kind: 'group',
         style: 'brace',
         span: { start: i, end: inner.next },
-        body,
+        body: nestedProgram(source, { start: i + 1, end: bodyEnd }, inner),
       } satisfies CommandGroup);
       issues.push(...inner.issues);
       if (!inner.closed) {
@@ -408,41 +388,20 @@ function readPowerShellWord(
       continue;
     }
     const opening = readQuoteOpening(source, i, i === start);
-    if (opening?.quote === "'") {
+    if (opening) {
       quoted = true;
       i = opening.bodyStart;
+      const single = opening.quote === "'";
+      const quoteEnd = single ? source.length : end;
       let closed = false;
-      while (i < source.length) {
-        if (!opening.hereString && source[i] === "'" && source[i + 1] === "'") {
+      while (i < quoteEnd) {
+        const inner = source[i];
+        if (single && !opening.hereString && inner === "'" && source[i + 1] === "'") {
           text += "'";
           i += 2;
           continue;
         }
-        const closing = quoteClosingLength(source, i, opening);
-        if (closing > 0) {
-          closed = true;
-          i += closing;
-          break;
-        }
-        text += source[i] ?? '';
-        i++;
-      }
-      if (opening.hereString) text = text.replace(/(?:\r\n|[\r\n])$/, '');
-      if (!closed) {
-        issues.push({
-          code: 'unclosed-single-quote',
-          message: 'single-quoted word is not closed',
-        });
-      }
-      continue;
-    }
-    if (opening?.quote === '"') {
-      quoted = true;
-      i = opening.bodyStart;
-      let closed = false;
-      while (i < end) {
-        const inner = source[i];
-        if (inner === '`' && source[i + 1]) {
+        if (!single && inner === '`' && source[i + 1]) {
           text += source[i + 1];
           i += 2;
           continue;
@@ -453,21 +412,22 @@ function readPowerShellWord(
           i += closing;
           break;
         }
-        if (source.startsWith('$(', i)) {
-          i = consumeSubexpression(i);
-          continue;
-        }
-        if (inner === '$') {
-          provenance = source[i + 1] === '(' ? 'command-substitution' : 'variable';
+        if (!single && inner === '$') {
+          if (source[i + 1] === '(') {
+            i = consumeSubexpression(i);
+            continue;
+          }
+          provenance = 'variable';
         }
         text += inner ?? '';
         i++;
       }
       if (opening.hereString) text = text.replace(/(?:\r\n|[\r\n])$/, '');
       if (!closed) {
+        const kind = single ? 'single' : 'double';
         issues.push({
-          code: 'unclosed-double-quote',
-          message: 'double-quoted word is not closed',
+          code: `unclosed-${kind}-quote`,
+          message: `${kind}-quoted word is not closed`,
         });
       }
       continue;
@@ -530,6 +490,22 @@ function quoteClosingLength(
   return atLineStart && source.startsWith(`${opening.quote}@`, index) ? 2 : 0;
 }
 
+function nestedProgram(
+  source: string,
+  span: CommandSpan,
+  result: Pick<PowerShellScanResult, 'nodes' | 'issues' | 'limited'>,
+): CommandProgram {
+  return {
+    kind: 'program',
+    dialect: 'powershell',
+    source: source.slice(span.start, span.end),
+    span,
+    status: result.limited ? 'limited' : result.issues.length > 0 ? 'partial' : 'complete',
+    issues: result.issues,
+    nodes: result.nodes,
+  };
+}
+
 function readPowerShellSubexpression(
   source: string,
   start: number,
@@ -538,49 +514,27 @@ function readPowerShellSubexpression(
   depth: number,
 ): { program: CommandProgram; next: number } {
   const close = findPowerShellSubexpressionEnd(source, start + 2, end);
-  const innerEnd = close === -1 ? end : close;
+  const span = { start: start + 2, end: close === -1 ? end : close };
   const next = close === -1 ? end : close + 1;
   if (depth >= limits.maxDepth) {
     return {
-      program: {
-        kind: 'program',
-        dialect: 'powershell',
-        source: source.slice(start + 2, innerEnd),
-        span: { start: start + 2, end: innerEnd },
-        status: 'limited',
+      program: nestedProgram(source, span, {
+        limited: true,
         issues: [depthLimitIssue(limits.maxDepth)],
         nodes: [],
-      },
+      }),
       next,
     };
   }
 
-  const inner = scanPowerShellSequence(source, start + 2, innerEnd, limits, depth + 1);
-  const unclosedIssue =
-    close === -1
-      ? [
-          {
-            code: 'unclosed-command-subexpression',
-            message: 'PowerShell command subexpression is not closed',
-          },
-        ]
-      : [];
-  return {
-    program: {
-      kind: 'program',
-      dialect: 'powershell',
-      source: source.slice(start + 2, innerEnd),
-      span: { start: start + 2, end: innerEnd },
-      status: inner.limited
-        ? 'limited'
-        : inner.issues.length + unclosedIssue.length > 0
-          ? 'partial'
-          : 'complete',
-      issues: [...inner.issues, ...unclosedIssue],
-      nodes: inner.nodes,
-    },
-    next,
-  };
+  const inner = scanPowerShellSequence(source, span.start, span.end, limits, depth + 1);
+  if (close === -1) {
+    inner.issues.push({
+      code: 'unclosed-command-subexpression',
+      message: 'PowerShell command subexpression is not closed',
+    });
+  }
+  return { program: nestedProgram(source, span, inner), next };
 }
 
 function findPowerShellSubexpressionEnd(source: string, start: number, end: number) {
@@ -617,18 +571,6 @@ function findPowerShellSubexpressionEnd(source: string, start: number, end: numb
     if (depth === 0) return i;
   }
   return -1;
-}
-
-function countProgramWords(program: CommandProgram): number {
-  let count = 0;
-  for (const node of program.nodes) {
-    if (node.kind === 'group') count += countProgramWords(node.body);
-    if (node.kind === 'command') {
-      count += node.words.length;
-      for (const nested of node.nested) count += countProgramWords(nested);
-    }
-  }
-  return count;
 }
 
 function derivePowerShellWordParts(source: string, start: number, end: number): CommandWordPart[] {

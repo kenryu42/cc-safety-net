@@ -21,9 +21,7 @@ import {
   WINDOWS_SEPARATOR_FOLDS,
 } from '../../helpers/temp-home';
 
-afterEach(() => {
-  removeTempRoots();
-});
+afterEach(removeTempRoots);
 
 const STRICT_PROPOSAL = json({ version: 1, safety: { level: 'strict' } });
 const STANDARD_PROPOSAL = json({ version: 1, safety: { level: 'standard' } });

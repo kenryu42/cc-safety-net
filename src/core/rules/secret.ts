@@ -18,70 +18,38 @@ type SecretProtectionMatcherRule = SecretProtectionRuleMetadata & {
   suffixParts?: readonly string[];
 };
 
+function basenameRule(id: string, basename: string, description: string) {
+  return {
+    id,
+    category: 'Basename',
+    label: basename,
+    description,
+    basename,
+  } as const;
+}
+
 export const SECRET_BASENAME_RULES = [
-  {
-    id: 'secret.basename.env',
-    category: 'Basename',
-    label: '.env',
-    description: 'Blocks exact .env files.',
-    basename: '.env',
-  },
-  {
-    id: 'secret.basename.npmrc',
-    category: 'Basename',
-    label: '.npmrc',
-    description: 'Blocks npm credential config files.',
-    basename: '.npmrc',
-  },
-  {
-    id: 'secret.basename.pypirc',
-    category: 'Basename',
-    label: '.pypirc',
-    description: 'Blocks Python package index credential files.',
-    basename: '.pypirc',
-  },
-  {
-    id: 'secret.basename.netrc',
-    category: 'Basename',
-    label: '.netrc',
-    description: 'Blocks machine login credential files.',
-    basename: '.netrc',
-  },
-  {
-    id: 'secret.basename.git-credentials',
-    category: 'Basename',
-    label: '.git-credentials',
-    description: 'Blocks Git credential storage files.',
-    basename: '.git-credentials',
-  },
-  {
-    id: 'secret.basename.id-rsa',
-    category: 'Basename',
-    label: 'id_rsa',
-    description: 'Blocks RSA private key basenames.',
-    basename: 'id_rsa',
-  },
-  {
-    id: 'secret.basename.id-ed25519',
-    category: 'Basename',
-    label: 'id_ed25519',
-    description: 'Blocks Ed25519 private key basenames.',
-    basename: 'id_ed25519',
-  },
-  {
-    id: 'secret.basename.id-ecdsa',
-    category: 'Basename',
-    label: 'id_ecdsa',
-    description: 'Blocks ECDSA private key basenames.',
-    basename: 'id_ecdsa',
-  },
-  {
-    id: 'secret.basename.credentials',
-    category: 'Basename',
-    label: 'credentials',
-    description: 'Blocks generic credentials file basenames.',
-    basename: 'credentials',
-  },
+  basenameRule('secret.basename.env', '.env', 'Blocks exact .env files.'),
+  basenameRule('secret.basename.npmrc', '.npmrc', 'Blocks npm credential config files.'),
+  basenameRule(
+    'secret.basename.pypirc',
+    '.pypirc',
+    'Blocks Python package index credential files.',
+  ),
+  basenameRule('secret.basename.netrc', '.netrc', 'Blocks machine login credential files.'),
+  basenameRule(
+    'secret.basename.git-credentials',
+    '.git-credentials',
+    'Blocks Git credential storage files.',
+  ),
+  basenameRule('secret.basename.id-rsa', 'id_rsa', 'Blocks RSA private key basenames.'),
+  basenameRule('secret.basename.id-ed25519', 'id_ed25519', 'Blocks Ed25519 private key basenames.'),
+  basenameRule('secret.basename.id-ecdsa', 'id_ecdsa', 'Blocks ECDSA private key basenames.'),
+  basenameRule(
+    'secret.basename.credentials',
+    'credentials',
+    'Blocks generic credentials file basenames.',
+  ),
 ] as const satisfies readonly SecretProtectionMatcherRule[];
 
 export const SECRET_ENV_VARIANT_RULE = {
@@ -102,107 +70,83 @@ const SECRET_HOME_PATH_CONFIG_VARIANT_SUFFIXES = [
   '.tmp',
 ] as const;
 
-const SECRET_HOME_PATH_CONFIG_VARIANT_BASES = [
-  {
-    idSlug: 'kube-config',
-    label: '~/.kube/config',
-    directoryParts: ['.kube'],
-    basename: 'config',
-  },
-  {
-    idSlug: 'docker-config',
-    label: '~/.docker/config.json',
-    directoryParts: ['.docker'],
-    basename: 'config.json',
-  },
-] as const;
+function homePathRule(id: string, path: string, description: string) {
+  return {
+    id,
+    category: 'Home path',
+    label: `~/${path}`,
+    description,
+    suffixParts: path.split('/'),
+  } as const;
+}
 
-export const SECRET_HOME_PATH_RULES = [
-  {
-    id: 'secret.home.ssh',
-    category: 'Home path',
-    label: '~/.ssh',
-    description: 'Blocks home SSH configuration and key paths.',
-    suffixParts: ['.ssh'],
-  },
-  {
-    id: 'secret.home.aws',
-    category: 'Home path',
-    label: '~/.aws',
-    description: 'Blocks home AWS credential and config paths.',
-    suffixParts: ['.aws'],
-  },
-  {
-    id: 'secret.home.gcp',
-    category: 'Home path',
-    label: '~/.gcp',
-    description: 'Blocks home GCP credential paths.',
-    suffixParts: ['.gcp'],
-  },
-  {
-    id: 'secret.home.gcloud-config',
-    category: 'Home path',
-    label: '~/.config/gcloud',
-    description: 'Blocks home Google Cloud SDK credential paths.',
-    suffixParts: ['.config', 'gcloud'],
-  },
+const homeConfigFiles = [
   {
     id: 'secret.home.kube-config',
-    category: 'Home path',
-    label: '~/.kube/config',
+    path: '.kube/config',
     description: 'Blocks home Kubernetes config files.',
-    suffixParts: ['.kube', 'config'],
   },
   {
     id: 'secret.home.docker-config',
-    category: 'Home path',
-    label: '~/.docker/config.json',
+    path: '.docker/config.json',
     description: 'Blocks home Docker credential config files.',
-    suffixParts: ['.docker', 'config.json'],
   },
-  ...SECRET_HOME_PATH_CONFIG_VARIANT_BASES.flatMap((rule) =>
-    SECRET_HOME_PATH_CONFIG_VARIANT_SUFFIXES.map((suffix) => ({
-      id: ['secret.home', rule.idSlug, suffix.slice(1)].join('.'),
-      category: 'Home path',
-      label: [rule.label, suffix].join(''),
-      description: ['Blocks home ', rule.label, suffix, ' credential backup files.'].join(''),
-      suffixParts: [...rule.directoryParts, [rule.basename, suffix].join('')],
-    })),
+];
+
+export const SECRET_HOME_PATH_RULES = [
+  homePathRule('secret.home.ssh', '.ssh', 'Blocks home SSH configuration and key paths.'),
+  homePathRule('secret.home.aws', '.aws', 'Blocks home AWS credential and config paths.'),
+  homePathRule('secret.home.gcp', '.gcp', 'Blocks home GCP credential paths.'),
+  homePathRule(
+    'secret.home.gcloud-config',
+    '.config/gcloud',
+    'Blocks home Google Cloud SDK credential paths.',
   ),
-  {
-    id: 'secret.home.gh-hosts',
-    category: 'Home path',
-    label: '~/.config/gh/hosts.yml',
-    description: 'Blocks GitHub CLI host credential files.',
-    suffixParts: ['.config', 'gh', 'hosts.yml'],
-  },
+  ...homeConfigFiles.map(({ id, path, description }) => homePathRule(id, path, description)),
+  ...homeConfigFiles.flatMap(({ id, path }) =>
+    SECRET_HOME_PATH_CONFIG_VARIANT_SUFFIXES.map((suffix) =>
+      homePathRule(
+        `${id}.${suffix.slice(1)}`,
+        `${path}${suffix}`,
+        `Blocks home ~/${path}${suffix} credential backup files.`,
+      ),
+    ),
+  ),
+  homePathRule(
+    'secret.home.gh-hosts',
+    '.config/gh/hosts.yml',
+    'Blocks GitHub CLI host credential files.',
+  ),
 ] as const satisfies readonly SecretProtectionMatcherRule[];
 
 const SECRET_CODING_CLI_CONFIG_CATEGORY = 'Coding CLI config';
 
+function cliCredentials<Id extends string>(id: Id, name: string, paths: readonly string[]) {
+  return { id, category: 'Coding CLI credential', label: `${name} credentials`, paths } as const;
+}
+
+function cliConfig<Id extends string>(id: Id, name: string, paths: readonly string[]) {
+  return {
+    id,
+    category: SECRET_CODING_CLI_CONFIG_CATEGORY,
+    label: `${name} config`,
+    paths,
+  } as const;
+}
+
 export const SECRET_CODING_CLI_RULES = [
-  {
-    id: 'secret.cli.claude-code',
-    category: 'Coding CLI credential',
-    label: 'Claude Code credentials',
-    paths: ['~/.claude/.credentials.json'],
-  },
-  {
-    id: 'secret.cli.claude-code.config',
-    category: 'Coding CLI config',
-    label: 'Claude Code config',
-    paths: [
-      '~/.claude/settings.json',
-      '~/.claude/settings.local.json',
-      '~/.claude.json',
-      '<project>/.claude/settings.json',
-      '<project>/.claude/settings.local.json',
-      '<project>/.mcp.json',
-    ],
-  },
+  cliCredentials('secret.cli.claude-code', 'Claude Code', ['~/.claude/.credentials.json']),
+  cliConfig('secret.cli.claude-code.config', 'Claude Code', [
+    '~/.claude/settings.json',
+    '~/.claude/settings.local.json',
+    '~/.claude.json',
+    '<project>/.claude/settings.json',
+    '<project>/.claude/settings.local.json',
+    '<project>/.mcp.json',
+  ]),
   {
     id: 'secret.cli.antigravity',
-    category: 'Coding CLI config',
+    category: SECRET_CODING_CLI_CONFIG_CATEGORY,
     label: 'Antigravity CLI hook and plugin config',
     paths: [
       '~/.gemini/config/hooks.json',
@@ -211,213 +155,120 @@ export const SECRET_CODING_CLI_RULES = [
       '~/.gemini/config/plugins/cc-safety-net/hooks.json',
     ],
   },
-  {
-    id: 'secret.cli.codex',
-    category: 'Coding CLI credential',
-    label: 'Codex credentials',
-    paths: [
-      '~/.codex/auth.json',
-      '~/.codex/.credentials.json',
-      '~/.codex/secrets',
-      '~/.codex/.sandbox-secrets',
-    ],
-  },
-  {
-    id: 'secret.cli.codex.config',
-    category: 'Coding CLI config',
-    label: 'Codex config',
-    paths: ['~/.codex/config.toml', '~/.codex/<name>.config.toml', '<project>/.codex/config.toml'],
-  },
-  {
-    id: 'secret.cli.gemini',
-    category: 'Coding CLI credential',
-    label: 'Gemini CLI credentials',
-    paths: [
-      '~/.gemini/oauth_creds.json',
-      '~/.gemini/mcp-oauth-tokens.json',
-      '~/.gemini/a2a-oauth-tokens.json',
-      '~/.gemini/gemini-credentials.json',
-    ],
-  },
-  {
-    id: 'secret.cli.gemini.config',
-    category: 'Coding CLI config',
-    label: 'Gemini CLI config',
-    paths: [
-      '~/.gemini/settings.json',
-      '~/.gemini/google_accounts.json',
-      '<project>/.gemini/settings.json',
-      '/Library/Application Support/GeminiCli/settings.json',
-      '/etc/gemini-cli/settings.json',
-    ],
-  },
-  {
-    id: 'secret.cli.copilot-cli',
-    category: 'Coding CLI credential',
-    label: 'GitHub Copilot CLI credentials',
-    paths: ['~/.copilot/config.json', '~/.copilot/mcp-oauth-config', '~/.copilot/mcp-secrets'],
-  },
-  {
-    id: 'secret.cli.copilot-cli.config',
-    category: 'Coding CLI config',
-    label: 'GitHub Copilot CLI config',
-    paths: ['~/.copilot/mcp-config.json'],
-  },
-  {
-    id: 'secret.cli.kimi-code',
-    category: 'Coding CLI credential',
-    label: 'Kimi Code credentials',
-    paths: [
-      '~/.kimi-code/server.token',
-      '~/.kimi-code/credentials',
-      '~/.kimi/credentials',
-      '~/.kimi/mcp-oauth',
-    ],
-  },
-  {
-    id: 'secret.cli.kimi-code.config',
-    category: 'Coding CLI config',
-    label: 'Kimi Code config',
-    paths: [
-      '~/.kimi-code/config.toml',
-      '~/.kimi-code/mcp.json',
-      '~/.kimi/config.toml',
-      '~/.kimi/config.json',
-      '~/.kimi/config.json.bak',
-      '~/.kimi/mcp.json',
-      '<project>/.kimi-code/mcp.json',
-    ],
-  },
-  {
-    id: 'secret.cli.opencode',
-    category: 'Coding CLI credential',
-    label: 'OpenCode credentials',
-    paths: [
-      '~/.local/share/opencode/auth.json',
-      '~/.local/share/opencode/mcp-auth.json',
-      '~/.local/share/opencode/opencode.db',
-    ],
-  },
-  {
-    id: 'secret.cli.opencode.config',
-    category: 'Coding CLI config',
-    label: 'OpenCode config',
-    paths: [
-      '~/.config/opencode/opencode.json',
-      '~/.config/opencode/opencode.jsonc',
-      '~/.config/opencode/config.json',
-      '/Library/Application Support/opencode/opencode.json',
-      '/etc/opencode/opencode.json',
-      '<project>/opencode.json',
-      '<project>/opencode.jsonc',
-    ],
-  },
-  {
-    id: 'secret.cli.pi',
-    category: 'Coding CLI credential',
-    label: 'Pi credentials',
-    paths: ['~/.pi/agent/auth.json'],
-  },
-  {
-    id: 'secret.cli.pi.config',
-    category: 'Coding CLI config',
-    label: 'Pi config',
-    paths: ['~/.pi/agent/models.json'],
-  },
-  {
-    id: 'secret.cli.amp',
-    category: 'Coding CLI credential',
-    label: 'Amp Code credentials',
-    paths: ['~/.local/share/amp/secrets.json', '~/.amp/oauth'],
-  },
-  {
-    id: 'secret.cli.amp.config',
-    category: 'Coding CLI config',
-    label: 'Amp Code config',
-    paths: [
-      '~/.config/amp/settings.json',
-      '~/.config/amp/settings.jsonc',
-      '<project>/.amp/settings.json',
-      '<project>/.amp/settings.jsonc',
-    ],
-  },
-  {
-    id: 'secret.cli.cursor',
-    category: 'Coding CLI credential',
-    label: 'Cursor CLI credentials',
-    paths: [
-      '~/.cursor/auth.json',
-      '~/.config/cursor/auth.json',
-      '~/.cursor/projects/<name>/mcp-auth.json',
-    ],
-  },
-  {
-    id: 'secret.cli.cursor.config',
-    category: 'Coding CLI config',
-    label: 'Cursor CLI config',
-    paths: ['~/.cursor/mcp.json', '<project>/.cursor/mcp.json'],
-  },
-  {
-    id: 'secret.cli.grok-build',
-    category: 'Coding CLI credential',
-    label: 'Grok Build credentials',
-    paths: ['~/.grok/auth.json', '~/.grok/mcp_credentials.json'],
-  },
-  {
-    id: 'secret.cli.grok-build.config',
-    category: 'Coding CLI config',
-    label: 'Grok Build config',
-    paths: [
-      '~/.grok/config.toml',
-      '~/.grok/managed_config.toml',
-      '~/.grok/requirements.toml',
-      '<project>/.grok/config.toml',
-      '/etc/grok/managed_config.toml',
-      '/etc/grok/requirements.toml',
-    ],
-  },
-  {
-    id: 'secret.cli.droid',
-    category: 'Coding CLI credential',
-    label: 'Factory Droid credentials',
-    paths: [
-      '~/.factory/auth.encrypted',
-      '~/.factory/auth.v2.file',
-      '~/.factory/auth.v2.key',
-      '~/.factory/auth.v2.loginkeychain',
-    ],
-  },
-  {
-    id: 'secret.cli.droid.config',
-    category: 'Coding CLI config',
-    label: 'Factory Droid config',
-    paths: [
-      '~/.factory/settings.json',
-      '~/.factory/hooks.json',
-      '~/.factory/mcp.json',
-      '<project>/.factory/mcp.json',
-    ],
-  },
-  {
-    id: 'secret.cli.devin',
-    category: 'Coding CLI credential',
-    label: 'Devin CLI credentials',
-    paths: ['~/.local/share/devin/credentials.toml', '~/.local/share/devin/mcp/oauth'],
-  },
-  {
-    id: 'secret.cli.devin.config',
-    category: 'Coding CLI config',
-    label: 'Devin CLI config',
-    paths: ['~/.config/devin/config.json'],
-  },
+  cliCredentials('secret.cli.codex', 'Codex', [
+    '~/.codex/auth.json',
+    '~/.codex/.credentials.json',
+    '~/.codex/secrets',
+    '~/.codex/.sandbox-secrets',
+  ]),
+  cliConfig('secret.cli.codex.config', 'Codex', [
+    '~/.codex/config.toml',
+    '~/.codex/<name>.config.toml',
+    '<project>/.codex/config.toml',
+  ]),
+  cliCredentials('secret.cli.gemini', 'Gemini CLI', [
+    '~/.gemini/oauth_creds.json',
+    '~/.gemini/mcp-oauth-tokens.json',
+    '~/.gemini/a2a-oauth-tokens.json',
+    '~/.gemini/gemini-credentials.json',
+  ]),
+  cliConfig('secret.cli.gemini.config', 'Gemini CLI', [
+    '~/.gemini/settings.json',
+    '~/.gemini/google_accounts.json',
+    '<project>/.gemini/settings.json',
+    '/Library/Application Support/GeminiCli/settings.json',
+    '/etc/gemini-cli/settings.json',
+  ]),
+  cliCredentials('secret.cli.copilot-cli', 'GitHub Copilot CLI', [
+    '~/.copilot/config.json',
+    '~/.copilot/mcp-oauth-config',
+    '~/.copilot/mcp-secrets',
+  ]),
+  cliConfig('secret.cli.copilot-cli.config', 'GitHub Copilot CLI', ['~/.copilot/mcp-config.json']),
+  cliCredentials('secret.cli.kimi-code', 'Kimi Code', [
+    '~/.kimi-code/server.token',
+    '~/.kimi-code/credentials',
+    '~/.kimi/credentials',
+    '~/.kimi/mcp-oauth',
+  ]),
+  cliConfig('secret.cli.kimi-code.config', 'Kimi Code', [
+    '~/.kimi-code/config.toml',
+    '~/.kimi-code/mcp.json',
+    '~/.kimi/config.toml',
+    '~/.kimi/config.json',
+    '~/.kimi/config.json.bak',
+    '~/.kimi/mcp.json',
+    '<project>/.kimi-code/mcp.json',
+  ]),
+  cliCredentials('secret.cli.opencode', 'OpenCode', [
+    '~/.local/share/opencode/auth.json',
+    '~/.local/share/opencode/mcp-auth.json',
+    '~/.local/share/opencode/opencode.db',
+  ]),
+  cliConfig('secret.cli.opencode.config', 'OpenCode', [
+    '~/.config/opencode/opencode.json',
+    '~/.config/opencode/opencode.jsonc',
+    '~/.config/opencode/config.json',
+    '/Library/Application Support/opencode/opencode.json',
+    '/etc/opencode/opencode.json',
+    '<project>/opencode.json',
+    '<project>/opencode.jsonc',
+  ]),
+  cliCredentials('secret.cli.pi', 'Pi', ['~/.pi/agent/auth.json']),
+  cliConfig('secret.cli.pi.config', 'Pi', ['~/.pi/agent/models.json']),
+  cliCredentials('secret.cli.amp', 'Amp Code', ['~/.local/share/amp/secrets.json', '~/.amp/oauth']),
+  cliConfig('secret.cli.amp.config', 'Amp Code', [
+    '~/.config/amp/settings.json',
+    '~/.config/amp/settings.jsonc',
+    '<project>/.amp/settings.json',
+    '<project>/.amp/settings.jsonc',
+  ]),
+  cliCredentials('secret.cli.cursor', 'Cursor CLI', [
+    '~/.cursor/auth.json',
+    '~/.config/cursor/auth.json',
+    '~/.cursor/projects/<name>/mcp-auth.json',
+  ]),
+  cliConfig('secret.cli.cursor.config', 'Cursor CLI', [
+    '~/.cursor/mcp.json',
+    '<project>/.cursor/mcp.json',
+  ]),
+  cliCredentials('secret.cli.grok-build', 'Grok Build', [
+    '~/.grok/auth.json',
+    '~/.grok/mcp_credentials.json',
+  ]),
+  cliConfig('secret.cli.grok-build.config', 'Grok Build', [
+    '~/.grok/config.toml',
+    '~/.grok/managed_config.toml',
+    '~/.grok/requirements.toml',
+    '<project>/.grok/config.toml',
+    '/etc/grok/managed_config.toml',
+    '/etc/grok/requirements.toml',
+  ]),
+  cliCredentials('secret.cli.droid', 'Factory Droid', [
+    '~/.factory/auth.encrypted',
+    '~/.factory/auth.v2.file',
+    '~/.factory/auth.v2.key',
+    '~/.factory/auth.v2.loginkeychain',
+  ]),
+  cliConfig('secret.cli.droid.config', 'Factory Droid', [
+    '~/.factory/settings.json',
+    '~/.factory/hooks.json',
+    '~/.factory/mcp.json',
+    '<project>/.factory/mcp.json',
+  ]),
+  cliCredentials('secret.cli.devin', 'Devin CLI', [
+    '~/.local/share/devin/credentials.toml',
+    '~/.local/share/devin/mcp/oauth',
+  ]),
+  cliConfig('secret.cli.devin.config', 'Devin CLI', ['~/.config/devin/config.json']),
 ] as const satisfies readonly SecretProtectionCodingCliRule[];
 
 const SECRET_VARIANT_PREFIXES = [
-  { prefix: 'id_rsa', slug: 'id-rsa', label: 'id_rsa' },
-  { prefix: 'id_dsa', slug: 'id-dsa', label: 'id_dsa' },
-  { prefix: 'id_ed25519', slug: 'id-ed25519', label: 'id_ed25519' },
-  { prefix: 'id_ecdsa', slug: 'id-ecdsa', label: 'id_ecdsa' },
-  { prefix: 'credentials', slug: 'credentials', label: 'credentials' },
+  { prefix: 'id_rsa', id: 'secret.variant.id-rsa' },
+  { prefix: 'id_dsa', id: 'secret.variant.id-dsa' },
+  { prefix: 'id_ed25519', id: 'secret.variant.id-ed25519' },
+  { prefix: 'id_ecdsa', id: 'secret.variant.id-ecdsa' },
+  { prefix: 'credentials', id: 'secret.variant.credentials' },
 ] as const;
 
 const SECRET_DOT_VARIANT_SUFFIXES = [
@@ -433,21 +284,21 @@ const SECRET_DOT_VARIANT_SUFFIXES = [
   '.tmp',
 ] as const;
 
-export const SECRET_VARIANT_SEPARATOR_RULES = SECRET_VARIANT_PREFIXES.map((rule) => ({
-  id: `secret.variant.${rule.slug}.separator`,
+export const SECRET_VARIANT_SEPARATOR_RULES = SECRET_VARIANT_PREFIXES.map(({ prefix, id }) => ({
+  id: `${id}.separator`,
   category: 'Variant',
-  label: `${rule.label}-* / ${rule.label}_*`,
-  description: `Blocks ${rule.label} variants with dash or underscore suffixes.`,
-  prefix: rule.prefix,
+  label: `${prefix}-* / ${prefix}_*`,
+  description: `Blocks ${prefix} variants with dash or underscore suffixes.`,
+  prefix,
 })) satisfies readonly SecretProtectionMatcherRule[];
 
-export const SECRET_VARIANT_DOT_SUFFIX_RULES = SECRET_VARIANT_PREFIXES.flatMap((rule) =>
+export const SECRET_VARIANT_DOT_SUFFIX_RULES = SECRET_VARIANT_PREFIXES.flatMap(({ prefix, id }) =>
   SECRET_DOT_VARIANT_SUFFIXES.map((suffix) => ({
-    id: `secret.variant.${rule.slug}.${suffix.slice(1)}`,
+    id: `${id}.${suffix.slice(1)}`,
     category: 'Variant',
-    label: `${rule.label}${suffix}`,
-    description: `Blocks ${rule.label}${suffix} private credential variants.`,
-    prefix: rule.prefix,
+    label: `${prefix}${suffix}`,
+    description: `Blocks ${prefix}${suffix} private credential variants.`,
+    prefix,
     suffix,
   })),
 ) satisfies readonly SecretProtectionMatcherRule[];

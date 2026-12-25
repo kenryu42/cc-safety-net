@@ -1,3 +1,5 @@
+import { isRecord } from '@/core/is-record';
+
 export const locales = ['en', 'ja', 'zh-CN'] as const;
 export type Locale = (typeof locales)[number];
 const themes = ['light', 'dark'] as const;
@@ -7,8 +9,6 @@ export type PreferenceUpdate = { language?: Locale; theme?: Theme | 'auto' };
 
 const isOneOf = <T extends string>(values: readonly T[], value: unknown): value is T =>
   values.includes(value as T);
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null && !Array.isArray(value);
 
 export const parseGuiPreferences = (value: unknown): GuiPreferences => {
   const record = isRecord(value) ? value : {};

@@ -7,31 +7,15 @@ import { buildAmpBundle, buildOpenClawBundle, buildRuntimeBundles } from './buil
 import { formatSubprocessFailure } from './subprocess-output';
 import { verifyBuildArtifacts } from './verify-build';
 
-const result = await buildRuntimeBundles('dist');
-
-if (!result.success) {
-  console.error('Build failed:');
-  for (const log of result.logs) {
-    console.error(log);
-  }
-  process.exit(1);
-}
-
-const ampResult = await buildAmpBundle('dist');
-if (!ampResult.success) {
-  console.error('Amp bundle failed:');
-  for (const log of ampResult.logs) {
-    console.error(log);
-  }
-  process.exit(1);
-}
-
-const openClawResult = await buildOpenClawBundle('dist');
-if (!openClawResult.success) {
-  console.error('OpenClaw bundle failed:');
-  for (const log of openClawResult.logs) {
-    console.error(log);
-  }
+for (const [label, build] of [
+  ['Build', buildRuntimeBundles],
+  ['Amp bundle', buildAmpBundle],
+  ['OpenClaw bundle', buildOpenClawBundle],
+] as const) {
+  const result = await build('dist');
+  if (result.success) continue;
+  console.error(`${label} failed:`);
+  for (const log of result.logs) console.error(log);
   process.exit(1);
 }
 
@@ -50,23 +34,15 @@ for (const name of ['index', 'api', 'opencode-v2']) {
 
 await Bun.$`chmod 755 dist/bin/cc-safety-net.js`;
 await verifyBuildArtifacts();
-console.log(
-  `  dist/index.js              ${(statSync('dist/index.js').size / 1024).toFixed(2)} KB`,
-);
-console.log(`  dist/cli.js                ${(statSync('dist/cli.js').size / 1024).toFixed(2)} KB`);
-console.log(
-  `  dist/bin/cc-safety-net.js  ${(statSync('dist/bin/cc-safety-net.js').size / 1024).toFixed(2)} KB`,
-);
-console.log(
-  `  dist/bin/hook.js           ${(statSync('dist/bin/hook.js').size / 1024).toFixed(2)} KB`,
-);
-console.log(
-  `  dist/pi/index.js           ${(statSync('dist/pi/index.js').size / 1024).toFixed(2)} KB`,
-);
-console.log(
-  `  dist/amp/${AMP_PLUGIN_ENTRY}  ${(statSync(`dist/amp/${AMP_PLUGIN_ENTRY}`).size / 1024).toFixed(2)} KB`,
-);
-console.log(
-  `  dist/openclaw/cc-safety-net/index.js  ${(statSync('dist/openclaw/cc-safety-net/index.js').size / 1024).toFixed(2)} KB`,
-);
+for (const path of [
+  'dist/index.js',
+  'dist/cli.js',
+  'dist/bin/cc-safety-net.js',
+  'dist/bin/hook.js',
+  'dist/pi/index.js',
+  `dist/amp/${AMP_PLUGIN_ENTRY}`,
+  'dist/openclaw/cc-safety-net/index.js',
+]) {
+  console.log(`  ${path.padEnd(25)}  ${(statSync(path).size / 1024).toFixed(2)} KB`);
+}
 console.log('  ✓ Build verification passed');

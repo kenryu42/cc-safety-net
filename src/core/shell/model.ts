@@ -67,6 +67,14 @@ export type CommandView = {
   readonly displayText: string;
 };
 
+export function hasOutputProcessSubstitution(word: CommandWord | undefined): boolean {
+  return (
+    word?.parts.some(
+      (part) => part.provenance === 'command-substitution' && part.raw.startsWith('>('),
+    ) ?? false
+  );
+}
+
 export function isDynamicExecutable(
   dialect: CommandDialect,
   words: readonly CommandWord[],
@@ -112,28 +120,37 @@ function isPowerShellHereString(word: CommandWord): boolean {
 
 const ASSIGNMENT_PREFIX = /^[A-Za-z_][A-Za-z0-9_]*=/;
 
-function isBareCallPrefix(word: CommandWord | undefined, text: string) {
-  return word?.provenance === 'literal' && !word.quoted && word.raw === text && word.text === text;
+export function isBareLiteral(word: CommandWord | undefined): word is CommandWord {
+  return word?.provenance === 'literal' && !word.quoted && word.raw === word.text;
+}
+
+export function isBareWord(word: CommandWord | undefined, text: string) {
+  return isBareLiteral(word) && word.text === text;
+}
+
+export function isBarePowerShellCallOperator(word: CommandWord | undefined) {
+  return isBareLiteral(word) && (word.text === '&' || word.text === '.');
 }
 
 export function getCalledCommandName(view: CommandView): string | undefined {
-  const afterTimeIndex = isBareCallPrefix(view.words[0], 'time') ? 1 : 0;
-  const afterTimeOptionIndex =
-    afterTimeIndex === 1 && isBareCallPrefix(view.words[afterTimeIndex], '-p')
-      ? afterTimeIndex + 1
-      : afterTimeIndex;
-  const afterTimeTerminatorIndex =
-    afterTimeIndex === 1 && isBareCallPrefix(view.words[afterTimeOptionIndex], '--')
-      ? afterTimeOptionIndex + 1
-      : afterTimeOptionIndex;
-  const commandStartIndex = isBareCallPrefix(view.words[afterTimeTerminatorIndex], '!')
-    ? afterTimeTerminatorIndex + 1
-    : afterTimeTerminatorIndex;
-  const command = view.words
-    .slice(commandStartIndex)
-    .find((word) => !ASSIGNMENT_PREFIX.test(word.text));
+  let start = 0;
+  if (isBareWord(view.words[start], 'time')) {
+    start++;
+    if (isBareWord(view.words[start], '-p')) start++;
+    if (isBareWord(view.words[start], '--')) start++;
+  }
+  if (isBareWord(view.words[start], '!')) start++;
+  const command = view.words.slice(start).find((word) => !ASSIGNMENT_PREFIX.test(word.text));
 
   return command?.provenance === 'literal' ? command.text : undefined;
+}
+
+export function getCalledFunctionBody(
+  view: CommandView,
+  functions: ReadonlyMap<string, CommandProgram>,
+): CommandProgram | undefined {
+  const name = getCalledCommandName(view);
+  return name === undefined ? undefined : functions.get(name);
 }
 
 /** @internal */
@@ -181,6 +198,18 @@ export type CommandProgram = {
   readonly nodes: readonly CommandNode[];
 };
 
+export function countProgramWords(program: CommandProgram): number {
+  let count = 0;
+  for (const node of program.nodes) {
+    if (node.kind === 'group' || node.kind === 'function') count += countProgramWords(node.body);
+    if (node.kind === 'command') {
+      count += node.words.length;
+      for (const nested of node.nested) count += countProgramWords(nested);
+    }
+  }
+  return count;
+}
+
 export type CommandParserLimits = {
   readonly maxInputLength: number;
   readonly maxWords: number;
@@ -192,6 +221,24 @@ export const DEFAULT_COMMAND_PARSER_LIMITS: CommandParserLimits = Object.freeze(
   maxWords: 16_384,
   maxDepth: 64,
 });
+
+export function inputLimitProgram(
+  source: string,
+  dialect: CommandDialect,
+  maxInputLength: number,
+): CommandProgram {
+  return {
+    kind: 'program',
+    dialect,
+    source,
+    span: { start: 0, end: source.length },
+    status: 'limited',
+    issues: [
+      { code: 'input-limit', message: `command exceeds ${maxInputLength} UTF-16 code units` },
+    ],
+    nodes: [],
+  };
+}
 
 export function createCommandAccumulator() {
   return {

@@ -62,6 +62,13 @@ type CapturedCall = {
   entries: { entry: Record<string, unknown> }[];
 };
 
+export const hostOutcome = {
+  blockedAndLogged: { blocked: true, lines: 1 },
+  allowedAndLogged: { blocked: false, lines: 1 },
+  blockedWithoutLog: { blocked: true, lines: 0 },
+  allowedWithoutLog: { blocked: false, lines: 0 },
+} as const;
+
 export type HostCallRow = {
   name: string;
   env?: Record<string, string | undefined>;

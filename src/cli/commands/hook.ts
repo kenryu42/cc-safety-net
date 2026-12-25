@@ -1,3 +1,4 @@
+import { helpOption } from '@/cli/args';
 import { runtimeHookIntegrationMetadata } from '@/hosts/catalog';
 import type { Command } from './types';
 
@@ -14,12 +15,6 @@ export const hookCommand = {
   name: 'hook' as const,
   description: 'Run as an agent CLI hook (reads JSON from stdin)',
   usage: 'hook INTEGRATION_FLAG',
-  options: [
-    ...platformOptions,
-    {
-      flags: '-h, --help',
-      description: 'Show this help',
-    },
-  ],
+  options: [...platformOptions, helpOption()],
   examples: platformExamples,
 } satisfies Command;

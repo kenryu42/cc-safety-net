@@ -3,7 +3,7 @@ import { readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { clearBunxSafetyNetCache } from '@/hosts/install/bunx-cache';
 import { writeTree } from '../../helpers/fixture-tree';
-import { createTempRoot, removeTempRoots, snapshotHome } from '../../helpers/temp-home';
+import { createTempRoot, removeTempRoots } from '../../helpers/temp-home';
 
 const uid = process.getuid?.() ?? 0;
 const OURS_LATEST = `bunx-${uid}-cc-safety-net@latest`;
@@ -21,37 +21,26 @@ const FIXTURE = {
 
 afterEach(removeTempRoots);
 
-function sweep(
-  fixture: boolean,
-  platform: NodeJS.Platform | undefined,
-  runningEntry: string | undefined,
-) {
-  const root = createTempRoot('next-bunx-cache-');
-  return [clearBunxSafetyNetCache].map((clear, index) => {
-    const tempDir = join(root, `temp-${index}`);
-    if (fixture) writeTree(tempDir, FIXTURE);
-    clear(tempDir, platform, runningEntry);
-    return {
-      tree: fixture ? snapshotHome(tempDir) : [],
-      entries: fixture ? readdirSync(tempDir).sort() : [],
-    };
-  });
+function sweep(platform: NodeJS.Platform, runningEntry?: string) {
+  const tempDir = join(createTempRoot('next-bunx-cache-'), 'temp-0');
+  writeTree(tempDir, FIXTURE);
+  clearBunxSafetyNetCache(tempDir, platform, runningEntry);
+  return readdirSync(tempDir).sort();
 }
 
 describe('clearing the bunx cache', () => {
   test('removes only the entries this uid installed for this package', () => {
-    const [ported] = sweep(true, 'linux', undefined);
-    expect(ported?.entries).toEqual([LOOKALIKE, OTHER_USER, 'other']);
+    expect(sweep('linux')).toEqual([LOOKALIKE, OTHER_USER, 'other']);
   });
 
   test('keeps the entry the running process was launched from', () => {
-    const [ported] = sweep(true, 'linux', OURS_LATEST);
-    expect(ported?.entries).toEqual([OURS_LATEST, LOOKALIKE, OTHER_USER, 'other'].sort());
+    expect(sweep('linux', OURS_LATEST)).toEqual(
+      [OURS_LATEST, LOOKALIKE, OTHER_USER, 'other'].sort(),
+    );
   });
 
   test('takes every numeric id on Windows, where the temp dir is per user', () => {
-    const [ported] = sweep(true, 'win32', undefined);
-    expect(ported?.entries).toEqual([LOOKALIKE, 'other']);
+    expect(sweep('win32')).toEqual([LOOKALIKE, 'other']);
   });
 
   test('does nothing when the temp dir does not exist', () => {

@@ -76,13 +76,12 @@ export async function resolveRulebookSourceForSync(
   refetch: boolean,
   fetchWhenMissing: boolean,
 ): Promise<ResolvedRulebook> {
-  if (!isGitHubRulebookSource(spec)) {
-    return resolveRulebookSource(spec, configDir, filesystemScope, operation);
-  }
-  const vendored = refetch ? null : readVendoredRulebook(spec, configDir, filesystemScope);
-  if (vendored) return vendored;
-  if (!refetch && !fetchWhenMissing) {
-    throw new Error(`${spec} is not vendored; run rule update ${spec} to vendor it`);
+  if (isGitHubRulebookSource(spec) && !refetch) {
+    const vendored = readVendoredRulebook(spec, configDir, filesystemScope);
+    if (vendored) return vendored;
+    if (!fetchWhenMissing) {
+      throw new Error(`${spec} is not vendored; run rule update ${spec} to vendor it`);
+    }
   }
   return resolveRulebookSource(spec, configDir, filesystemScope, operation);
 }

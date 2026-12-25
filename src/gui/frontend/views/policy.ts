@@ -1,4 +1,5 @@
 import { BLOCK_INTENTS } from '@/core/decision';
+import { isRecord } from '@/core/is-record';
 import { SAFETY_LEVEL_CAPABILITIES, type SafetyLevelCapability } from '@/core/policy/safety-level';
 import { MAX_REASON_LENGTH } from '@/core/rules/constants';
 import {
@@ -193,18 +194,16 @@ const markProjectField = (field: string) => {
   markedFields.add(field);
   syncProjectChips();
 };
-const unmarkProjectField = (field: string) => {
-  if (!projectDraft || !markedFields.has(field)) return;
-  markedFields.delete(field);
+const refreshProjectProposal = (draft: ProjectDraftState) => {
   draftPolicy = overlayProjectProposal(
-    projectDraft.baseline,
+    draft.baseline,
     collectProjectProposal(markedFields, draftPolicy),
   );
   renderPolicySections();
   void refreshPolicyPreview();
 };
-const markProjectOverride = (section: string, ruleId: string) => {
-  if (projectDraft) markedFields.add(`${section}.overrides.${ruleId}`);
+const unmarkProjectField = (field: string) => {
+  if (projectDraft && markedFields.delete(field)) refreshProjectProposal(projectDraft);
 };
 
 const ruleLabels = () =>
@@ -802,32 +801,33 @@ const showRulePopover = (
   popover.style.left = `${Math.min(window.innerWidth - popoverRect.width - 12, Math.max(12, buttonRect.right - popoverRect.width))}px`;
 };
 
-const validatePathAdditions = async (
-  patch: (candidate: ReturnType<typeof collectFormPolicy>) => void,
-) => {
-  const candidate = collectFormPolicy();
-  patch(candidate);
-  const result = await requestPolicyPreview(withoutOverlongMessages(candidate));
-  return result.ok && result.data?.preview ? null : errorText(result);
-};
-
-const createPathList = (
-  prefix: string,
-  config: {
-    field: string;
-    getPaths: () => string[];
-    setPaths: (paths: string[]) => void;
-    isDisabled: () => boolean;
-    patch: (candidate: ReturnType<typeof collectFormPolicy>, paths: string[]) => void;
-  },
-) => {
+const createPathList = (prefix: 'allow-paths' | 'deny-paths' | 'secret-allow-paths') => {
+  const section = prefix === 'allow-paths' ? 'destructive_command_protection' : 'secret_protection';
+  const field = `${section}.${prefix === 'deny-paths' ? 'deny_paths' : 'allow_paths'}`;
+  const getPaths = () =>
+    prefix === 'deny-paths'
+      ? draftPolicy.secret_protection.deny_paths
+      : draftPolicy[section].allow_paths;
+  const setPaths = (paths: string[], policy: Pick<Policy, typeof section> = draftPolicy) => {
+    if (prefix === 'deny-paths') {
+      policy.secret_protection.deny_paths = paths;
+      return;
+    }
+    policy[section].allow_paths = paths;
+  };
+  const validateAdditions = async (additions: string[]) => {
+    const candidate = collectFormPolicy();
+    setPaths([...getPaths(), ...additions], candidate);
+    const result = await requestPolicyPreview(withoutOverlongMessages(candidate));
+    return result.ok && result.data?.preview ? null : errorText(result);
+  };
   const setHint = (text: string) => {
     qs(`${prefix}-hint`).textContent = text;
     qs(`${prefix}-hint`).hidden = !text;
   };
   const render = () => {
-    const paths = config.getPaths();
-    const disabled = config.isDisabled();
+    const paths = getPaths();
+    const disabled = !draftPolicy[section].enabled;
     qs(`${prefix}-count`).textContent = paths.length > 0 ? String(paths.length) : '';
     qs<HTMLInputElement>(`${prefix}-input`).disabled = disabled;
     qs<HTMLButtonElement>(`${prefix}-add-button`).disabled = disabled;
@@ -841,9 +841,9 @@ const createPathList = (
       .join('');
   };
   const claimForProject = () => {
-    if (!projectDraft || markedFields.has(config.field)) return;
-    markedFields.add(config.field);
-    config.setPaths([]);
+    if (!projectDraft || markedFields.has(field)) return;
+    markedFields.add(field);
+    setPaths([]);
     syncProjectChips();
   };
   let adding = false;
@@ -859,32 +859,30 @@ const createPathList = (
     ];
     if (entries.length === 0) return;
     const scope = projectDraft;
-    const claimed = projectDraft !== null && !markedFields.has(config.field);
-    const previousPaths = config.getPaths();
+    const claimed = projectDraft !== null && !markedFields.has(field);
+    const previousPaths = getPaths();
     claimForProject();
     const submitted = qs<HTMLInputElement>(`${prefix}-input`).value;
-    const additions = entries.filter((entry) => !config.getPaths().includes(entry));
+    const additions = entries.filter((entry) => !getPaths().includes(entry));
     if (additions.length) {
       adding = true;
-      const error = await validatePathAdditions((candidate) =>
-        config.patch(candidate, [...config.getPaths(), ...additions]),
-      ).finally(() => {
+      const error = await validateAdditions(additions).finally(() => {
         adding = false;
       });
       if (projectDraft !== scope) return;
       if (error) {
         setHint(t.notAdded(additions.join(', '), error));
         if (claimed) {
-          markedFields.delete(config.field);
-          config.setPaths(previousPaths);
+          markedFields.delete(field);
+          setPaths(previousPaths);
           syncProjectChips();
         }
         return;
       }
     }
-    const current = config.getPaths();
+    const current = getPaths();
     const duplicates = entries.filter((entry) => current.includes(entry));
-    config.setPaths([...current, ...additions.filter((entry) => !current.includes(entry))]);
+    setPaths([...current, ...additions.filter((entry) => !current.includes(entry))]);
     if (qs<HTMLInputElement>(`${prefix}-input`).value === submitted)
       qs<HTMLInputElement>(`${prefix}-input`).value = '';
     setHint(duplicates.length ? t.alreadyListed(duplicates.join(', ')) : '');
@@ -894,7 +892,7 @@ const createPathList = (
   };
   const remove = (index: number) => {
     claimForProject();
-    config.setPaths(config.getPaths().filter((_, position) => position !== index));
+    setPaths(getPaths().filter((_, position) => position !== index));
     setHint('');
     render();
     afterEdit(false);
@@ -903,42 +901,9 @@ const createPathList = (
 };
 
 const pathLists = {
-  'allow-paths': createPathList('allow-paths', {
-    field: 'destructive_command_protection.allow_paths',
-    getPaths: () => draftPolicy.destructive_command_protection.allow_paths,
-    setPaths: (paths) => {
-      draftPolicy.destructive_command_protection.allow_paths = paths;
-    },
-    isDisabled: () => !draftPolicy.destructive_command_protection.enabled,
-    patch: (candidate, paths) => {
-      candidate.destructive_command_protection = {
-        ...candidate.destructive_command_protection,
-        allow_paths: paths,
-      };
-    },
-  }),
-  'deny-paths': createPathList('deny-paths', {
-    field: 'secret_protection.deny_paths',
-    getPaths: () => draftPolicy.secret_protection.deny_paths,
-    setPaths: (paths) => {
-      draftPolicy.secret_protection.deny_paths = paths;
-    },
-    isDisabled: () => !draftPolicy.secret_protection.enabled,
-    patch: (candidate, paths) => {
-      candidate.secret_protection = { ...candidate.secret_protection, deny_paths: paths };
-    },
-  }),
-  'secret-allow-paths': createPathList('secret-allow-paths', {
-    field: 'secret_protection.allow_paths',
-    getPaths: () => draftPolicy.secret_protection.allow_paths,
-    setPaths: (paths) => {
-      draftPolicy.secret_protection.allow_paths = paths;
-    },
-    isDisabled: () => !draftPolicy.secret_protection.enabled,
-    patch: (candidate, paths) => {
-      candidate.secret_protection = { ...candidate.secret_protection, allow_paths: paths };
-    },
-  }),
+  'allow-paths': createPathList('allow-paths'),
+  'deny-paths': createPathList('deny-paths'),
+  'secret-allow-paths': createPathList('secret-allow-paths'),
 };
 const pathListFor = (name: string | undefined) =>
   name === 'deny-paths' || name === 'allow-paths' || name === 'secret-allow-paths'
@@ -1068,26 +1033,24 @@ const restoreDraft = () => {
       return null;
     }
   })();
-  const isRecordField = (value: unknown): value is Record<string, unknown> =>
-    typeof value === 'object' && value !== null && !Array.isArray(value);
   const isOptionalPathList = (value: unknown) =>
     value === undefined ||
     (Array.isArray(value) && value.every((item) => typeof item === 'string'));
   const isPolicyShape =
-    isRecordField(parsed) &&
-    isRecordField(parsed.safety) &&
+    isRecord(parsed) &&
+    isRecord(parsed.safety) &&
     typeof parsed.safety.level === 'string' &&
     Object.hasOwn(presets, parsed.safety.level) &&
-    isRecordField(parsed.safety.overrides) &&
-    isRecordField(parsed.workflow) &&
-    isRecordField(parsed.destructive_command_protection) &&
-    isRecordField(parsed.destructive_command_protection.overrides) &&
+    isRecord(parsed.safety.overrides) &&
+    isRecord(parsed.workflow) &&
+    isRecord(parsed.destructive_command_protection) &&
+    isRecord(parsed.destructive_command_protection.overrides) &&
     isOptionalPathList(parsed.destructive_command_protection.allow_paths) &&
-    isRecordField(parsed.secret_protection) &&
-    isRecordField(parsed.secret_protection.overrides) &&
+    isRecord(parsed.secret_protection) &&
+    isRecord(parsed.secret_protection.overrides) &&
     isOptionalPathList(parsed.secret_protection.deny_paths) &&
     isOptionalPathList(parsed.secret_protection.allow_paths) &&
-    isRecordField(parsed.audit);
+    isRecord(parsed.audit);
   if (!isPolicyShape || stored === JSON.stringify(state.policy)) {
     sessionStorage.removeItem('cc-safety-net-draft');
     return;
@@ -1388,7 +1351,9 @@ const repair = async () => {
   });
 };
 
-const resetOverrides = async (section: 'destructive_command_protection' | 'secret_protection') => {
+type ProtectionSection = 'destructive_command_protection' | 'secret_protection';
+
+const resetOverrides = async (section: ProtectionSection) => {
   if (Object.keys(draftPolicy[section].overrides).length === 0) {
     notify(t.nothingToReset, 'ok');
     return;
@@ -1404,35 +1369,25 @@ const resetOverrides = async (section: 'destructive_command_protection' | 'secre
   markedFields = new Set(
     [...markedFields].filter((field) => !field.startsWith(`${section}.overrides.`)),
   );
-  if (projectDraft) {
-    draftPolicy = overlayProjectProposal(
-      projectDraft.baseline,
-      collectProjectProposal(markedFields, draftPolicy),
-    );
-    renderPolicySections();
-    void refreshPolicyPreview();
-    return;
-  }
+  if (projectDraft) return refreshProjectProposal(projectDraft);
   draftPolicy[section].overrides = {};
   renderRules();
   afterEdit();
 };
 
-const setDestructiveOverride = (ruleId: string, active: boolean) => {
-  if (!projectDraft && active === preview?.rules[ruleId]?.inheritedEnabled) {
-    delete draftPolicy.destructive_command_protection.overrides[ruleId];
+const setRuleOverride = (
+  section: ProtectionSection,
+  ruleId: string,
+  active: boolean,
+  inherited: boolean | undefined,
+) => {
+  const overrides = draftPolicy[section].overrides;
+  if (!projectDraft && active === inherited) {
+    delete overrides[ruleId];
     return;
   }
-  draftPolicy.destructive_command_protection.overrides[ruleId] = active ? 'on' : 'off';
-  markProjectOverride('destructive_command_protection', ruleId);
-};
-const setSecretOverride = (rule: SecretRule, active: boolean) => {
-  if (!projectDraft && active === !rule.defaultOff) {
-    delete draftPolicy.secret_protection.overrides[rule.id];
-    return;
-  }
-  draftPolicy.secret_protection.overrides[rule.id] = active ? 'on' : 'off';
-  markProjectOverride('secret_protection', rule.id);
+  overrides[ruleId] = active ? 'on' : 'off';
+  if (projectDraft) markedFields.add(`${section}.overrides.${ruleId}`);
 };
 
 const toggleProtection = async (input: HTMLInputElement) => {
@@ -1449,9 +1404,9 @@ const toggleProtection = async (input: HTMLInputElement) => {
     input.checked = true;
     return;
   }
-  if (secret) draftPolicy.secret_protection.enabled = input.checked;
-  if (!secret) draftPolicy.destructive_command_protection.enabled = input.checked;
-  markProjectField(secret ? 'secret_protection.enabled' : 'destructive_command_protection.enabled');
+  const section = secret ? 'secret_protection' : 'destructive_command_protection';
+  draftPolicy[section].enabled = input.checked;
+  markProjectField(`${section}.enabled`);
   renderRules();
   renderPathLists();
   afterEdit(!secret);
@@ -1493,24 +1448,29 @@ const handleChange = (control: HTMLInputElement | HTMLSelectElement) => {
   }
   const destructiveId = control.dataset.destructiveCommandActive;
   if (destructiveId) {
-    setDestructiveOverride(destructiveId, control.checked);
+    setRuleOverride(
+      'destructive_command_protection',
+      destructiveId,
+      control.checked,
+      preview?.rules[destructiveId]?.inheritedEnabled,
+    );
     afterEdit();
     return;
   }
+  const setSecretOverride = (rule: SecretRule) =>
+    setRuleOverride('secret_protection', rule.id, control.checked, !rule.defaultOff);
   const secretGroup = control.dataset.secretGroupActive;
   if (secretGroup) {
     state?.secretPatterns
       .filter((rule) => rule.category === secretGroup)
-      .forEach((rule) => {
-        setSecretOverride(rule, control.checked);
-      });
+      .forEach(setSecretOverride);
     renderRules();
     afterEdit(false);
     return;
   }
   const secretRule = state?.secretPatterns.find((rule) => rule.id === control.dataset.secretActive);
   if (secretRule) {
-    setSecretOverride(secretRule, control.checked);
+    setSecretOverride(secretRule);
     renderRules();
     afterEdit(false);
   }
