@@ -4,14 +4,11 @@ import {
   AGY_PLUGIN_BRANCH,
   AGY_PLUGIN_BRANCH_INSTALL,
   AGY_PLUGIN_BRANCH_SKILL,
-  type FlowSpec,
   openCodeV2Script,
-  runSide,
+  runCommandFlow as flow,
 } from '../../helpers/command-flow';
 import { fileAt } from '../../helpers/host-differential';
 import { CLAUDE_CURSOR_PLUGIN_SEED, removeTempRoots } from '../../helpers/temp-home';
-
-const flow = async (spec: FlowSpec) => await runSide(spec);
 
 const NUDGE =
   'Update available: cc-safety-net dev → 9.9.9. Update this CLI with your package manager, e.g. `npm i -g cc-safety-net@latest` for a global install.';

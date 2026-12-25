@@ -47,118 +47,99 @@ function capture<T>(run: () => T) {
 const modesFor = (subject: EnvCase) =>
   capture(() => getCCSafetyNetEnvModes(subject.policy, injectedFrom(subject.env)));
 
-type Resolved = {
+type Resolved = EnvCase & {
   readonly behavior: string;
-  readonly env: Staged;
-  readonly policy: PolicyInput;
-  readonly strict: boolean;
-  readonly paranoidRm: boolean;
-  readonly paranoidInterpreters: boolean;
-  readonly worktreeMode: boolean;
-  readonly effectiveLevel: 'standard' | 'strict' | 'paranoid' | 'custom';
+  readonly expected: {
+    readonly strict: boolean;
+    readonly paranoidRm: boolean;
+    readonly paranoidInterpreters: boolean;
+    readonly worktreeMode: boolean;
+    readonly effectiveLevel: 'standard' | 'strict' | 'paranoid' | 'custom';
+  };
   readonly stderr?: readonly string[];
 };
+
+const standard = {
+  strict: false,
+  paranoidRm: false,
+  paranoidInterpreters: false,
+  worktreeMode: false,
+  effectiveLevel: 'standard',
+} as const;
+
+const strict = { ...standard, strict: true, effectiveLevel: 'strict' } as const;
+const paranoid = {
+  ...strict,
+  paranoidRm: true,
+  paranoidInterpreters: true,
+  effectiveLevel: 'paranoid',
+} as const;
 
 const RESOLVED: readonly Resolved[] = [
   {
     behavior: 'the level variable raises a standard policy to strict',
     env: { CC_SAFETY_NET_LEVEL: 'strict' },
     policy: { safety: { level: 'standard' } },
-    strict: true,
-    paranoidRm: false,
-    paranoidInterpreters: false,
-    worktreeMode: false,
-    effectiveLevel: 'strict',
+    expected: strict,
   },
   {
     behavior: 'the level variable raises a standard policy to paranoid',
     env: { CC_SAFETY_NET_LEVEL: 'paranoid' },
     policy: { safety: { level: 'standard' } },
-    strict: true,
-    paranoidRm: true,
-    paranoidInterpreters: true,
-    worktreeMode: false,
-    effectiveLevel: 'paranoid',
+    expected: paranoid,
   },
   {
     behavior: 'the level variable can only raise, so standard cannot lower a paranoid policy',
     env: { CC_SAFETY_NET_LEVEL: 'standard' },
     policy: { safety: { level: 'paranoid' } },
-    strict: true,
-    paranoidRm: true,
-    paranoidInterpreters: true,
-    worktreeMode: false,
-    effectiveLevel: 'paranoid',
+    expected: paranoid,
   },
   {
     behavior: 'the level variable cannot lower a paranoid policy to strict either',
     env: { CC_SAFETY_NET_LEVEL: 'strict' },
     policy: { safety: { level: 'paranoid' } },
-    strict: true,
-    paranoidRm: true,
-    paranoidInterpreters: true,
-    worktreeMode: false,
-    effectiveLevel: 'paranoid',
+    expected: paranoid,
   },
   {
     behavior: 'the legacy paranoid variable still turns both paranoid capabilities on',
     env: { SAFETY_NET_PARANOID: '1' },
     policy: undefined,
-    strict: false,
-    paranoidRm: true,
-    paranoidInterpreters: true,
-    worktreeMode: false,
-    effectiveLevel: 'custom',
+    expected: {
+      ...standard,
+      paranoidRm: true,
+      paranoidInterpreters: true,
+      effectiveLevel: 'custom',
+    },
   },
   {
     behavior: 'the canonical name wins over the legacy one, even when it turns the flag off',
     env: { CC_SAFETY_NET_PARANOID: '0', SAFETY_NET_PARANOID: '1' },
     policy: undefined,
-    strict: false,
-    paranoidRm: false,
-    paranoidInterpreters: false,
-    worktreeMode: false,
-    effectiveLevel: 'standard',
+    expected: standard,
   },
   {
     behavior: 'the canonical strict name wins over the legacy one the same way',
     env: { CC_SAFETY_NET_STRICT: '0', SAFETY_NET_STRICT: '1' },
     policy: undefined,
-    strict: false,
-    paranoidRm: false,
-    paranoidInterpreters: false,
-    worktreeMode: false,
-    effectiveLevel: 'standard',
+    expected: standard,
   },
   {
     behavior: 'the string "true" is truthy for a flag',
     env: { SAFETY_NET_PARANOID_RM: 'true' },
     policy: undefined,
-    strict: false,
-    paranoidRm: true,
-    paranoidInterpreters: false,
-    worktreeMode: false,
-    effectiveLevel: 'custom',
+    expected: { ...standard, paranoidRm: true, effectiveLevel: 'custom' },
   },
   {
     behavior: 'truthiness ignores case',
     env: { SAFETY_NET_PARANOID_INTERPRETERS: 'True' },
     policy: undefined,
-    strict: false,
-    paranoidRm: false,
-    paranoidInterpreters: true,
-    worktreeMode: false,
-    effectiveLevel: 'custom',
+    expected: { ...standard, paranoidInterpreters: true, effectiveLevel: 'custom' },
   },
   {
     behavior: 'a flag overrules a policy capability override that had turned it off',
     env: { CC_SAFETY_NET_STRICT: '1' },
     policy: { safety: { level: 'standard', overrides: { failClosed: false } } },
-    strict: true,
-    paranoidRm: false,
-    paranoidInterpreters: false,
-    worktreeMode: false,
-    effectiveLevel: 'strict',
+    expected: strict,
   },
   {
     behavior: 'the paranoid flag overrules both paranoid capability overrides',
@@ -166,21 +147,13 @@ const RESOLVED: readonly Resolved[] = [
     policy: {
       safety: { level: 'paranoid', overrides: { paranoidRm: false, paranoidInterpreters: false } },
     },
-    strict: true,
-    paranoidRm: true,
-    paranoidInterpreters: true,
-    worktreeMode: false,
-    effectiveLevel: 'paranoid',
+    expected: paranoid,
   },
   {
     behavior: 'an unrecognized level is reported on stderr and then ignored',
     env: { CC_SAFETY_NET_LEVEL: 'bananas' },
     policy: { safety: { level: 'standard' } },
-    strict: false,
-    paranoidRm: false,
-    paranoidInterpreters: false,
-    worktreeMode: false,
-    effectiveLevel: 'standard',
+    expected: standard,
     stderr: [
       'CC Safety Net: ignored invalid CC_SAFETY_NET_LEVEL="bananas". Use standard, strict, paranoid.',
     ],
@@ -189,21 +162,13 @@ const RESOLVED: readonly Resolved[] = [
     behavior: 'an empty level is unset rather than invalid, so nothing is printed',
     env: { CC_SAFETY_NET_LEVEL: '' },
     policy: { safety: { level: 'strict' } },
-    strict: true,
-    paranoidRm: false,
-    paranoidInterpreters: false,
-    worktreeMode: false,
-    effectiveLevel: 'strict',
+    expected: strict,
   },
   {
     behavior: 'a long invalid level is truncated in the warning it prints',
     env: { CC_SAFETY_NET_LEVEL: 'x'.repeat(60) },
     policy: undefined,
-    strict: false,
-    paranoidRm: false,
-    paranoidInterpreters: false,
-    worktreeMode: false,
-    effectiveLevel: 'standard',
+    expected: standard,
     stderr: [
       `CC Safety Net: ignored invalid CC_SAFETY_NET_LEVEL="${'x'.repeat(40)}". Use standard, strict, paranoid.`,
     ],
@@ -212,51 +177,31 @@ const RESOLVED: readonly Resolved[] = [
     behavior: 'nothing set at all is the standard preset',
     env: {},
     policy: undefined,
-    strict: false,
-    paranoidRm: false,
-    paranoidInterpreters: false,
-    worktreeMode: false,
-    effectiveLevel: 'standard',
+    expected: standard,
   },
   {
     behavior: 'the policy alone can turn worktree mode on',
     env: {},
     policy: { worktreeMode: true },
-    strict: false,
-    paranoidRm: false,
-    paranoidInterpreters: false,
-    worktreeMode: true,
-    effectiveLevel: 'standard',
+    expected: { ...standard, worktreeMode: true },
   },
   {
     behavior: 'the worktree variable turns it on over a policy that left it off',
     env: { CC_SAFETY_NET_WORKTREE: 'true' },
     policy: { worktreeMode: false },
-    strict: false,
-    paranoidRm: false,
-    paranoidInterpreters: false,
-    worktreeMode: true,
-    effectiveLevel: 'standard',
+    expected: { ...standard, worktreeMode: true },
   },
   {
     behavior: 'the legacy worktree variable does the same',
     env: { SAFETY_NET_WORKTREE: '1' },
     policy: {},
-    strict: false,
-    paranoidRm: false,
-    paranoidInterpreters: false,
-    worktreeMode: true,
-    effectiveLevel: 'standard',
+    expected: { ...standard, worktreeMode: true },
   },
   {
     behavior: 'the debug variable changes no capability',
     env: { CC_SAFETY_NET_DEBUG: '1' },
     policy: { safety: { level: 'standard' } },
-    strict: false,
-    paranoidRm: false,
-    paranoidInterpreters: false,
-    worktreeMode: false,
-    effectiveLevel: 'standard',
+    expected: standard,
   },
 ];
 
@@ -290,13 +235,7 @@ describe('the environment variables that resolve safety capabilities', () => {
       paranoidInterpreters: read.value.paranoidInterpreters,
       worktreeMode: read.value.worktreeMode,
       effectiveLevel: read.value.effectiveLevel,
-    }).toEqual({
-      strict: row.strict,
-      paranoidRm: row.paranoidRm,
-      paranoidInterpreters: row.paranoidInterpreters,
-      worktreeMode: row.worktreeMode,
-      effectiveLevel: row.effectiveLevel,
-    });
+    }).toEqual(row.expected);
     expect(read.messages).toEqual([...(row.stderr ?? [])]);
   });
 });

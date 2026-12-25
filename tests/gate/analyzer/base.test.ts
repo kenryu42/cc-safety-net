@@ -337,6 +337,12 @@ describe('heredoc files', () => {
 
 describe('device commands', () => {
   test('a write to a /dev target is reported per tool', () => {
+    const writesDevice: DestructiveCommandRuleMatch = {
+      id: 'dd.device-write',
+      reason:
+        'dd writing to a /dev device can destroy a disk or partition. Ask the user to run device writes manually after confirming the target.',
+      intent: 'manual_only',
+    };
     const formatsDevice: DestructiveCommandRuleMatch = {
       id: 'mkfs.device',
       reason:
@@ -355,12 +361,7 @@ describe('device commands', () => {
     }[] = [
       {
         argv: ['dd', 'if=/dev/zero', 'of=/dev/sda'],
-        match: {
-          id: 'dd.device-write',
-          reason:
-            'dd writing to a /dev device can destroy a disk or partition. Ask the user to run device writes manually after confirming the target.',
-          intent: 'manual_only',
-        },
+        match: writesDevice,
       },
       { argv: ['dd', 'if=/dev/zero', 'of=/tmp/x'], match: null },
       { argv: ['dd', 'if=big.bin', 'of=/dev/null'], match: null },
@@ -368,32 +369,17 @@ describe('device commands', () => {
       { argv: ['dd', 'if=big.bin', 'of=/dev/full'], match: null },
       {
         argv: ['dd', 'if=big.bin', 'of=/dev/nullx'],
-        match: {
-          id: 'dd.device-write',
-          reason:
-            'dd writing to a /dev device can destroy a disk or partition. Ask the user to run device writes manually after confirming the target.',
-          intent: 'manual_only',
-        },
+        match: writesDevice,
       },
       { argv: ['dd', 'of=/dev/'], match: null },
       { argv: ['dd'], match: null },
       {
         argv: ['mkfs', '/dev/sda1'],
-        match: {
-          id: 'mkfs.device',
-          reason:
-            'mkfs formatting a /dev device erases everything on it. Ask the user to run the format manually after confirming the target.',
-          intent: 'manual_only',
-        },
+        match: formatsDevice,
       },
       {
         argv: ['mkfs.ext4', '/dev/sda1'],
-        match: {
-          id: 'mkfs.device',
-          reason:
-            'mkfs formatting a /dev device erases everything on it. Ask the user to run the format manually after confirming the target.',
-          intent: 'manual_only',
-        },
+        match: formatsDevice,
       },
       { argv: ['mkfs.ext4', 'image.img'], match: null },
       { argv: ['mkfsx', '/dev/sda1'], match: null },

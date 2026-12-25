@@ -5,7 +5,6 @@ import {
   runInstallCommand,
   runUpdateCommand,
 } from '@/cli/install/index';
-import type { UpdateInfo } from '@/hosts/doctor-types';
 import { createFakeBin, type FakeScriptEntry } from './fake-bin';
 import { createFakeInput, createFakeOutput } from './fake-tty';
 import { snapshotTree, type TreeSpec, withHomePlaceholder, writeTree } from './fixture-tree';
@@ -21,15 +20,14 @@ import {
 
 const REPO_ROOT = join(import.meta.dir, '..', '..');
 
-export type FlowOptions = Omit<RunInstallCommandOptions, 'input' | 'output'> & {
-  showBanner?: boolean;
-  checkLatestVersion?: () => Promise<UpdateInfo>;
-  scriptPath?: string;
-};
+type FlowOptions = Omit<
+  RunInstallCommandOptions & Parameters<typeof runUpdateCommand>[1],
+  'input' | 'output'
+>;
 
 type Invocation = 'install' | 'uninstall' | 'update';
 
-export type FlowSpec = {
+type FlowSpec = {
   seed?: TreeSpec;
   seedTmp?: TreeSpec;
   env?: Record<string, string>;
@@ -85,7 +83,7 @@ export function openCodeV2Script(
   ];
 }
 
-export async function runSide(spec: FlowSpec) {
+export async function runCommandFlow(spec: FlowSpec) {
   const root = createTempRoot('cc-safety-net-ported-flow-');
   const home = join(root, 'home');
   const tmp = join(root, 'tmp');

@@ -1,9 +1,9 @@
 import { afterEach, describe, expect, test } from 'bun:test';
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { mkdirSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { listAuditLogFiles, readAuditLogEntries } from '@/audit/reader';
 import { writeAuditFixture } from '../helpers/audit-fixture';
+import { createTempRoot, removeTempRoots } from '../helpers/temp-home';
 
 const NOW_MS = Date.parse('2026-05-17T12:34:56.789Z');
 const TS = '2026-05-17T01:00:00.000Z';
@@ -63,15 +63,7 @@ const READ_CASES = [
   { name: 'a file that was never written', content: null, commands: [], skips: 1 },
 ];
 
-const roots: string[] = [];
-
-function makeRoot(): string {
-  const root = mkdtempSync(
-    join(process.env.CC_SAFETY_NET_TEST_TMPDIR ?? tmpdir(), 'cc-safety-net-next-audit-reader-'),
-  );
-  roots.push(root);
-  return root;
-}
+const makeRoot = () => createTempRoot('cc-safety-net-next-audit-reader-');
 
 function makeScanTree(): string {
   const logs = writeAuditFixture(makeRoot(), NOW_MS);
@@ -83,19 +75,16 @@ function makeScanTree(): string {
   return logs;
 }
 
-const listedUnder = (logs: string, list: typeof listAuditLogFiles, skips?: { count: number }) =>
-  list(logs, skips)
-    .map((file) => relative(logs, file).split('\\').join('/'))
-    .sort();
-
-afterEach(() => {
-  for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true });
-});
+afterEach(removeTempRoots);
 
 describe('audit reader listing parity', () => {
   test('walks one fixture tree to the same file list', () => {
     const nextSkips = { count: 0 };
-    expect(listedUnder(makeScanTree(), listAuditLogFiles, nextSkips)).toStrictEqual(SCANNED_FILES);
+    const logs = makeScanTree();
+    const files = listAuditLogFiles(logs, nextSkips)
+      .map((file) => relative(logs, file).split('\\').join('/'))
+      .sort();
+    expect(files).toStrictEqual(SCANNED_FILES);
     expect(nextSkips.count).toBe(0);
   });
 

@@ -496,20 +496,8 @@ describe('built CLI protection contract', () => {
         ].join('\n'),
       },
     ],
-  ] as const)(
-    'Coding CLI allows harmless %s without auditing it',
-    async (name, toolName, toolInput) => {
-      await withSecretWorkspace(async ({ cwd, home }) => {
-        const sessionId = `claude-${name.replaceAll(' ', '-')}`;
-        await expectAllowedAction(
-          cwd,
-          home,
-          sessionId,
-          (action) => runCodingCliTool(toolName, toolInput, cwd, home, sessionId, action),
-          false,
-        );
-      });
-    },
+  ] as const)('Coding CLI allows harmless %s without auditing it', (name, toolName, toolInput) =>
+    expectUnauditedToolCall(`claude-${name.replaceAll(' ', '-')}`, toolName, toolInput),
   );
 
   const bodyPastOneMebibyte = 'x'.repeat(1024 * 1024 + 1);
@@ -530,18 +518,8 @@ describe('built CLI protection contract', () => {
     ],
   ] as const)(
     'Coding CLI allows a %s of an ordinary file with a body past 1 MiB',
-    async (_name, toolName, toolInput) => {
-      await withSecretWorkspace(async ({ cwd, home }) => {
-        const sessionId = `claude-large-${toolName}`;
-        await expectAllowedAction(
-          cwd,
-          home,
-          sessionId,
-          (action) => runCodingCliTool(toolName, toolInput, cwd, home, sessionId, action),
-          false,
-        );
-      });
-    },
+    (_name, toolName, toolInput) =>
+      expectUnauditedToolCall(`claude-large-${toolName}`, toolName, toolInput),
   );
 
   test('Coding CLI denies a Write to .env with a body past 1 MiB by the .env rule', async () => {
@@ -901,18 +879,10 @@ describe('built OpenCode plugin protection contract', () => {
   });
 });
 
-function withIntegrationWorkspace<T>(
-  run: (context: {
-    cwd: string;
-    home: string;
-    policyPath: string;
-    originalPolicy: string;
-  }) => T | Promise<T>,
-) {
-  return withWorkspace((context) => {
-    writeSecretWorkspaceFixtures(context.cwd);
-    return run({ ...context, ...writePolicyWorkspaceFixtures(context.cwd, context.home) });
-  });
+type PolicyWorkspace = ReturnType<typeof writePolicyWorkspaceFixtures>;
+
+function withIntegrationWorkspace<T>(run: (context: PolicyWorkspace) => T | Promise<T>) {
+  return withSecretWorkspace((context) => run(writePolicyWorkspaceFixtures(context)));
 }
 
 function withSecretWorkspace<T>(run: (context: { cwd: string; home: string }) => T | Promise<T>) {
@@ -922,18 +892,8 @@ function withSecretWorkspace<T>(run: (context: { cwd: string; home: string }) =>
   });
 }
 
-function withPolicyWorkspace<T>(
-  run: (context: {
-    cwd: string;
-    home: string;
-    safetyNetHome: string;
-    policyPath: string;
-    originalPolicy: string;
-  }) => T | Promise<T>,
-) {
-  return withWorkspace((context) => {
-    return run({ ...context, ...writePolicyWorkspaceFixtures(context.cwd, context.home) });
-  });
+function withPolicyWorkspace<T>(run: (context: PolicyWorkspace) => T | Promise<T>) {
+  return withWorkspace((context) => run(writePolicyWorkspaceFixtures(context)));
 }
 
 function writeSecretWorkspaceFixtures(cwd: string) {
@@ -945,14 +905,14 @@ function writeSecretWorkspaceFixtures(cwd: string) {
   symlinkSync(join(cwd, '.env'), join(cwd, 'public.txt'));
 }
 
-function writePolicyWorkspaceFixtures(cwd: string, home: string) {
+function writePolicyWorkspaceFixtures({ cwd, home }: { cwd: string; home: string }) {
   const safetyNetHome = join(home, '.cc-safety-net');
   const policyPath = join(safetyNetHome, 'policy.json');
   const originalPolicy = JSON.stringify({ version: 1 });
   mkdirSync(safetyNetHome, { recursive: true });
   writeFileSync(policyPath, originalPolicy);
   symlinkSync(policyPath, join(cwd, 'policy-alias.json'));
-  return { safetyNetHome, policyPath, originalPolicy };
+  return { cwd, home, safetyNetHome, policyPath, originalPolicy };
 }
 
 function policyMutation(
@@ -1001,6 +961,18 @@ async function runGated(
     stderr: denyExitCode === undefined ? '' : reason,
   });
   return { allowed: false, reason } as const;
+}
+
+function expectUnauditedToolCall(sessionId: string, toolName: string, toolInput: unknown) {
+  return withSecretWorkspace(({ cwd, home }) =>
+    expectAllowedAction(
+      cwd,
+      home,
+      sessionId,
+      (action) => runCodingCliTool(toolName, toolInput, cwd, home, sessionId, action),
+      false,
+    ),
+  );
 }
 
 function runCodingCliTool(

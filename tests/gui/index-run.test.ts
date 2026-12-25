@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test } from 'bun:test';
 import { join } from 'node:path';
-import { runGuiCommand as portedRun } from '@/gui/index';
+import { runGuiCommand } from '@/gui/index';
 import {
   createTempRoot,
   isolationEnv,
@@ -10,22 +10,24 @@ import {
 
 const URL_LINE = /http:\/\/127\.0\.0\.1:\d+\/\?token=[A-Za-z0-9_-]+/;
 
-type Options = Parameters<typeof portedRun>[1];
+const serving = { exitCode: 0, log: ['CC Safety Net policy GUI: <url>'], error: [] };
+
+type Options = Parameters<typeof runGuiCommand>[1];
 
 const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
-const bothSides = async (run: (start: typeof portedRun) => Promise<unknown>) => {
+const withGuiHome = <T>(run: () => Promise<T>) => {
   const home = join(createTempRoot('gui-run-ported-'), 'home');
-  return withProcessEnv(isolationEnv(home), () => run(portedRun));
+  return withProcessEnv(isolationEnv(home), run);
 };
 
-const capturedRun = (start: typeof portedRun, args: readonly string[], options: Options = {}) => {
+const capturedRun = (args: readonly string[], options: Options = {}) => {
   const log: string[] = [];
   const error: string[] = [];
   return {
     log,
     error,
-    exitCode: start(args, {
+    exitCode: runGuiCommand(args, {
       keepAlive: false,
       log: (message) => log.push(message),
       error: (message) => error.push(message),
@@ -45,9 +47,9 @@ describe('the gui command', () => {
 
   test('prints the URL it is serving and opens nothing when told not to', async () => {
     const opened: string[] = [];
-    const result = await bothSides((start) =>
+    const result = await withGuiHome(() =>
       settled(
-        capturedRun(start, ['--no-open'], {
+        capturedRun(['--no-open'], {
           openBrowser: (url) => {
             opened.push(url);
           },
@@ -57,17 +59,13 @@ describe('the gui command', () => {
 
     expect(opened).toEqual([]);
 
-    expect(result).toStrictEqual({
-      exitCode: 0,
-      log: ['CC Safety Net policy GUI: <url>'],
-      error: [],
-    });
+    expect(result).toStrictEqual(serving);
   });
 
   test('hands the URL it printed to the browser opener', async () => {
-    const result = await bothSides(async (start) => {
+    const result = await withGuiHome(async () => {
       const opened: string[] = [];
-      const run = capturedRun(start, [], {
+      const run = capturedRun([], {
         openBrowser: (url) => {
           opened.push(url);
         },
@@ -79,17 +77,13 @@ describe('the gui command', () => {
       return result;
     });
 
-    expect(result).toStrictEqual({
-      exitCode: 0,
-      log: ['CC Safety Net policy GUI: <url>'],
-      error: [],
-    });
+    expect(result).toStrictEqual(serving);
   });
 
   test('keeps the URL visible when the platform opener fails', async () => {
-    const result = await bothSides((start) =>
+    const result = await withGuiHome(() =>
       settled(
-        capturedRun(start, [], {
+        capturedRun([], {
           openBrowser: () => {
             throw new Error('no opener');
           },
@@ -98,14 +92,13 @@ describe('the gui command', () => {
     );
 
     expect(result).toStrictEqual({
-      exitCode: 0,
-      log: ['CC Safety Net policy GUI: <url>'],
+      ...serving,
       error: ['Failed to open browser: no opener', 'Open this URL manually: <url>'],
     });
   });
 
   test('refuses an unknown flag before starting a listener', async () => {
-    const result = await bothSides((start) => settled(capturedRun(start, ['--bad'])));
+    const result = await withGuiHome(() => settled(capturedRun(['--bad'])));
 
     expect(result).toStrictEqual({
       exitCode: 1,
@@ -115,8 +108,8 @@ describe('the gui command', () => {
   });
 
   test('stays up until a signal ends it', async () => {
-    const result = await bothSides(async (start) => {
-      const run = capturedRun(start, ['--no-open'], { keepAlive: undefined });
+    const result = await withGuiHome(async () => {
+      const run = capturedRun(['--no-open'], { keepAlive: undefined });
       while (run.log.length === 0) await pause(5);
       const beforeSignal = await Promise.race([
         run.exitCode.then(() => 'exited'),
@@ -127,9 +120,7 @@ describe('the gui command', () => {
     });
 
     expect(result).toStrictEqual({
-      exitCode: 0,
-      log: ['CC Safety Net policy GUI: <url>'],
-      error: [],
+      ...serving,
       beforeSignal: 'serving',
     });
   });

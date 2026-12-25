@@ -8,26 +8,16 @@ import * as gui from '@/core/policy/store-gui';
 import { getUserPolicyDiagnostics } from '@/core/policy/user-policy-diagnostics';
 import { DESTRUCTIVE_COMMAND_RULE_METADATA } from '@/core/rules/destructive';
 import { snapshotTree } from '../../helpers/fixture-tree';
-import { createSeededRandom, FUZZ_SEED } from '../../helpers/shell-inputs';
 import {
   createTempRoot,
   environmentFor,
   isolationEnv,
   removeTempRoots,
 } from '../../helpers/temp-home';
-import { mutate, USER_POLICY_VALUES } from './policy-values';
+import { userPolicyDocuments } from './policy-values';
 
 const HOME = '/srv/home/tester';
-const MUTATION_COUNT = 200;
-
-const DOCUMENTS: readonly unknown[] = (() => {
-  const random = createSeededRandom(FUZZ_SEED);
-  return USER_POLICY_VALUES.concat(
-    Array.from({ length: MUTATION_COUNT }, (_unused, index) =>
-      mutate(USER_POLICY_VALUES.at(index % USER_POLICY_VALUES.length), random),
-    ),
-  );
-})();
+const DOCUMENTS = userPolicyDocuments();
 
 const environmentWith = (values: Record<string, string>) =>
   createTestEnvironment({ home: HOME, env: new Map(Object.entries(values)) });

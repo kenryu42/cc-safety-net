@@ -17,9 +17,7 @@ import {
 } from '../helpers/cli-fixtures';
 import { removeTempRoots } from '../helpers/temp-home';
 
-afterEach(() => {
-  removeTempRoots();
-});
+afterEach(removeTempRoots);
 
 const statusRow = (row: Omit<CliRow, 'args'>): CliRow => ({ args: ['status'], ...row });
 

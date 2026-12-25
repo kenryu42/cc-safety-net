@@ -1,6 +1,4 @@
 import { afterAll, afterEach, beforeEach, expect, test } from 'bun:test';
-import { mkdtempSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { AnalysisLimit, REASON_SAFETY_NET_FAILED_CLOSED } from '@/core/budget';
 import { createProcessEnvironment } from '@/core/environment';
@@ -11,7 +9,13 @@ import { withEnv } from '../helpers';
 import { bashCall, createGateTree } from '../helpers/gate-differential';
 import { readAuditEntries } from '../helpers/hook-capture';
 import { STRUCTURAL_LIMIT_COMMAND } from '../helpers/hook-hosts';
-import { auditDirnameFolds, normalize, rootFolds } from '../helpers/temp-home';
+import {
+  auditDirnameFolds,
+  createTempRoot,
+  normalize,
+  removeTempRoots,
+  rootFolds,
+} from '../helpers/temp-home';
 
 const tree = createGateTree('next-hosts-runtime-');
 
@@ -142,14 +146,10 @@ const ROWS: readonly Row[] = [
 let auditHome: string;
 
 beforeEach(() => {
-  auditHome = mkdtempSync(
-    join(process.env.CC_SAFETY_NET_TEST_TMPDIR ?? tmpdir(), 'next-hosts-runtime-home-'),
-  );
+  auditHome = createTempRoot('next-hosts-runtime-home-');
 });
 
-afterEach(() => {
-  rmSync(auditHome, { recursive: true, force: true });
-});
+afterEach(removeTempRoots);
 
 for (const row of ROWS) {
   test(row.name, () => {

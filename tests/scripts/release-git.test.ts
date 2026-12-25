@@ -9,6 +9,7 @@ import {
 } from '../../scripts/release-git';
 import { runReleaseTransaction } from '../../scripts/release-transaction';
 import { withTempDir } from '../helpers';
+import { manifestPaths, writeManifests } from '../helpers/release-manifests';
 
 function git(cwd: string, ...args: string[]) {
   const result = Bun.spawnSync(['git', '-c', 'commit.gpgsign=false', ...args], {
@@ -40,33 +41,12 @@ function getRepositorySeed() {
   mkdirSync(source);
   git(source, 'init', '-b', 'main');
   writeFileSync(join(source, 'file.txt'), 'base\n');
-  mkdirSync(join(source, '.claude-plugin'));
-  mkdirSync(join(source, '.codex-plugin'));
-  mkdirSync(join(source, '.cursor-plugin'));
-  writeFileSync(
-    join(source, 'package.json'),
-    JSON.stringify({ name: 'cc-safety-net-release-test', version: '1.0.0' }),
-  );
-  writeFileSync(
-    join(source, '.claude-plugin', 'plugin.json'),
-    JSON.stringify({ version: '1.0.0' }),
-  );
-  writeFileSync(join(source, '.codex-plugin', 'plugin.json'), JSON.stringify({ version: '1.0.0' }));
-  writeFileSync(
-    join(source, '.cursor-plugin', 'plugin.json'),
-    JSON.stringify({ version: '1.0.0' }),
-  );
-  writeFileSync(join(source, 'kimi.plugin.json'), JSON.stringify({ version: '1.0.0' }));
-  git(
+  writeManifests(
     source,
-    'add',
-    'file.txt',
-    'package.json',
-    '.claude-plugin/plugin.json',
-    '.codex-plugin/plugin.json',
-    '.cursor-plugin/plugin.json',
-    'kimi.plugin.json',
+    JSON.stringify({ name: 'cc-safety-net-release-test', version: '1.0.0' }),
+    JSON.stringify({ version: '1.0.0' }),
   );
+  git(source, 'add', 'file.txt', ...manifestPaths);
   git(source, 'commit', '-m', 'base');
   git(root, 'clone', '--bare', '--local', source, bare);
   repositorySeed = { root, bare };
@@ -103,37 +83,12 @@ function createReleaseCommit(repo: string) {
   git(repo, 'tag', 'v2.0.0');
 }
 
-function createReleaseRepository(root: string) {
-  return createRepository(root);
-}
-
 function prepareVersion(repo: string, version: string) {
-  const pkg = JSON.parse(readFileSync(join(repo, 'package.json'), 'utf8'));
-  const plugin = JSON.parse(readFileSync(join(repo, '.claude-plugin', 'plugin.json'), 'utf8'));
-  const codexPlugin = JSON.parse(readFileSync(join(repo, '.codex-plugin', 'plugin.json'), 'utf8'));
-  const cursorPlugin = JSON.parse(
-    readFileSync(join(repo, '.cursor-plugin', 'plugin.json'), 'utf8'),
-  );
-  writeFileSync(join(repo, 'package.json'), JSON.stringify({ ...pkg, version }));
-  writeFileSync(
-    join(repo, '.claude-plugin', 'plugin.json'),
-    JSON.stringify({ ...plugin, version }),
-  );
-  writeFileSync(
-    join(repo, '.codex-plugin', 'plugin.json'),
-    JSON.stringify({ ...codexPlugin, version }),
-  );
-  writeFileSync(
-    join(repo, '.cursor-plugin', 'plugin.json'),
-    JSON.stringify({ ...cursorPlugin, version }),
-  );
-  writeFileSync(
-    join(repo, 'kimi.plugin.json'),
-    JSON.stringify({
-      ...JSON.parse(readFileSync(join(repo, 'kimi.plugin.json'), 'utf8')),
-      version,
-    }),
-  );
+  for (const path of manifestPaths) {
+    const file = join(repo, path);
+    const manifest = JSON.parse(readFileSync(file, 'utf8'));
+    writeFileSync(file, JSON.stringify({ ...manifest, version }));
+  }
 }
 
 async function runTransactionCli(repo: string, version: string, dryRun = false) {
@@ -199,12 +154,23 @@ function expectRemoteRelease(root: string, remote: string, released: string) {
 }
 
 async function withPreparedRelease(
-  root: string,
-  callback: (fixture: { remote: string; repo: string; before: string }) => Promise<void>,
+  callback: (fixture: {
+    root: string;
+    remote: string;
+    repo: string;
+    before: string;
+  }) => Promise<void>,
 ) {
-  const { remote, repo } = createReleaseRepository(root);
-  prepareVersion(repo, '2.0.0');
-  await callback({ remote, repo, before: git(root, '--git-dir', remote, 'rev-parse', 'main') });
+  await withTempDir('cc-safety-net-release-', async (root) => {
+    const { remote, repo } = createRepository(root);
+    prepareVersion(repo, '2.0.0');
+    await callback({
+      root,
+      remote,
+      repo,
+      before: git(root, '--git-dir', remote, 'rev-parse', 'main'),
+    });
+  });
 }
 
 describe('release git transaction', () => {
@@ -268,7 +234,7 @@ describe('release git transaction', () => {
 
   test('the production CLI performs the tested non-dry atomic transaction', async () => {
     await withTempDir('cc-safety-net-release-', async (root) => {
-      const { remote, repo } = createReleaseRepository(root);
+      const { remote, repo } = createRepository(root);
       prepareVersion(repo, '2.0.0');
 
       expect(await runTransactionCli(repo, '2.0.0')).toContain('"kind":"prepared"');
@@ -283,97 +249,70 @@ describe('release git transaction', () => {
   }, 30_000);
 
   test('the production CLI dry-run executes the same checks without mutation', async () => {
-    await withTempDir('cc-safety-net-release-', async (root) => {
-      await withPreparedRelease(root, async ({ remote, repo, before }) => {
-        expect(await runTransactionCli(repo, '2.0.0', true)).toContain('"kind":"prepare"');
-        expectRemoteUnchanged(root, remote, before);
-      });
+    await withPreparedRelease(async ({ root, remote, repo, before }) => {
+      expect(await runTransactionCli(repo, '2.0.0', true)).toContain('"kind":"prepare"');
+      expectRemoteUnchanged(root, remote, before);
     });
   }, 30_000);
 
-  test('the release transaction rejects a missing or mismatched kimi manifest', async () => {
-    await withTempDir('cc-safety-net-release-', async (root) => {
-      await withPreparedRelease(root, async ({ remote, repo, before }) => {
-        writeFileSync(join(repo, 'kimi.plugin.json'), JSON.stringify({ version: '1.0.0' }));
-        await expect(runTransaction(repo, '2.0.0')).rejects.toThrow(
-          'Prepared manifests must all contain 2.0.0',
-        );
-
-        rmSync(join(repo, 'kimi.plugin.json'));
-        await expect(runTransaction(repo, '2.0.0')).rejects.toThrow('kimi.plugin.json');
-        expectRemoteUnchanged(root, remote, before);
-      });
-    });
-  }, 30_000);
-
-  test('the release transaction rejects a missing or mismatched cursor manifest', async () => {
-    await withTempDir('cc-safety-net-release-', async (root) => {
-      await withPreparedRelease(root, async ({ remote, repo, before }) => {
-        writeFileSync(
-          join(repo, '.cursor-plugin', 'plugin.json'),
-          JSON.stringify({ version: '1.0.0' }),
-        );
-        await expect(runTransaction(repo, '2.0.0')).rejects.toThrow(
-          'Prepared manifests must all contain 2.0.0',
-        );
-
-        rmSync(join(repo, '.cursor-plugin', 'plugin.json'));
-        await expect(runTransaction(repo, '2.0.0')).rejects.toThrow(
-          join('.cursor-plugin', 'plugin.json'),
-        );
-        expectRemoteUnchanged(root, remote, before);
-      });
-    });
-  }, 30_000);
-
-  test('the production CLI rejects a missing or mismatched Codex manifest', async () => {
-    await withTempDir('cc-safety-net-release-', async (root) => {
-      await withPreparedRelease(root, async ({ remote, repo, before }) => {
-        writeFileSync(
-          join(repo, '.codex-plugin', 'plugin.json'),
-          JSON.stringify({ version: '1.0.0' }),
-        );
-        await expect(runTransactionCli(repo, '2.0.0')).rejects.toThrow(
-          'Prepared manifests must all contain 2.0.0',
-        );
-
-        rmSync(join(repo, '.codex-plugin', 'plugin.json'));
-        await expect(runTransactionCli(repo, '2.0.0')).rejects.toThrow(
-          join('.codex-plugin', 'plugin.json'),
-        );
-        expectRemoteUnchanged(root, remote, before);
-      });
-    });
-  }, 30_000);
+  for (const [title, path, run] of [
+    [
+      'the release transaction rejects a missing or mismatched kimi manifest',
+      'kimi.plugin.json',
+      runTransaction,
+    ],
+    [
+      'the release transaction rejects a missing or mismatched cursor manifest',
+      join('.cursor-plugin', 'plugin.json'),
+      runTransaction,
+    ],
+    [
+      'the production CLI rejects a missing or mismatched Codex manifest',
+      join('.codex-plugin', 'plugin.json'),
+      runTransactionCli,
+    ],
+  ] as const) {
+    test(
+      title,
+      async () => {
+        await withPreparedRelease(async ({ root, remote, repo, before }) => {
+          writeFileSync(join(repo, path), JSON.stringify({ version: '1.0.0' }));
+          await expect(run(repo, '2.0.0')).rejects.toThrow(
+            'Prepared manifests must all contain 2.0.0',
+          );
+          rmSync(join(repo, path));
+          await expect(run(repo, '2.0.0')).rejects.toThrow(path);
+          expectRemoteUnchanged(root, remote, before);
+        });
+      },
+      30_000,
+    );
+  }
 
   test('the release transaction rejects an npm collision before Git mutation', async () => {
-    await withTempDir('cc-safety-net-release-', async (root) => {
-      await withPreparedRelease(root, async ({ remote, repo, before }) => {
-        await expect(
-          runTransaction(repo, '2.0.0', false, '0123456789abcdef0123456789abcdef01234567'),
-        ).rejects.toThrow('npm version already exists');
-        expectRemoteUnchanged(root, remote, before);
-      });
+    await withPreparedRelease(async ({ root, remote, repo, before }) => {
+      await expect(
+        runTransaction(repo, '2.0.0', false, '0123456789abcdef0123456789abcdef01234567'),
+      ).rejects.toThrow('npm version already exists');
+      expectRemoteUnchanged(root, remote, before);
     });
   }, 30_000);
 
   test('rejects unrelated worktree changes before release mutation', async () => {
-    await withTempDir('cc-safety-net-release-', async (root) => {
-      await withPreparedRelease(root, async ({ remote, repo, before }) => {
-        writeFileSync(join(repo, 'notes.txt'), 'not part of the release\n');
+    await withPreparedRelease(async ({ root, remote, repo, before }) => {
+      writeFileSync(join(repo, 'notes.txt'), 'not part of the release\n');
 
-        await expect(runTransaction(repo, '2.0.0')).rejects.toThrow(
-          'Unexpected release changes: notes.txt',
-        );
-        expectRemoteUnchanged(root, remote, before);
-        expect(git(repo, 'status', '--short')).toContain('?? notes.txt');
-      });
+      await expect(runTransaction(repo, '2.0.0')).rejects.toThrow(
+        'Unexpected release changes: notes.txt',
+      );
+      expectRemoteUnchanged(root, remote, before);
+      expect(git(repo, 'status', '--short')).toContain('?? notes.txt');
     });
   }, 30_000);
 
   test('requires a clean worktree when resuming an immutable release', async () => {
     await withTempDir('cc-safety-net-release-', async (root) => {
-      const { remote, repo } = createReleaseRepository(root);
+      const { remote, repo } = createRepository(root);
       prepareVersion(repo, '2.0.0');
       await runTransaction(repo, '2.0.0');
       const released = git(repo, 'rev-parse', 'HEAD');
@@ -391,46 +330,42 @@ describe('release git transaction', () => {
   }, 30_000);
 
   test('the release transaction rejects an advanced remote before local or remote mutation', async () => {
-    await withTempDir('cc-safety-net-release-', async (root) => {
-      await withPreparedRelease(root, async ({ remote, repo }) => {
-        const before = git(repo, 'rev-parse', 'HEAD');
-        const other = join(root, 'other-cli');
-        git(
-          root,
-          'clone',
-          '-c',
-          'user.name=Other',
-          '-c',
-          'user.email=other@example.com',
-          remote,
-          other,
-        );
-        writeFileSync(join(other, 'advanced.txt'), 'advanced\n');
-        git(other, 'add', 'advanced.txt');
-        git(other, 'commit', '-m', 'advance remote');
-        git(other, 'push', 'origin', 'HEAD:main');
-        const advanced = git(root, '--git-dir', remote, 'rev-parse', 'main');
+    await withPreparedRelease(async ({ root, remote, repo }) => {
+      const before = git(repo, 'rev-parse', 'HEAD');
+      const other = join(root, 'other-cli');
+      git(
+        root,
+        'clone',
+        '-c',
+        'user.name=Other',
+        '-c',
+        'user.email=other@example.com',
+        remote,
+        other,
+      );
+      writeFileSync(join(other, 'advanced.txt'), 'advanced\n');
+      git(other, 'add', 'advanced.txt');
+      git(other, 'commit', '-m', 'advance remote');
+      git(other, 'push', 'origin', 'HEAD:main');
+      const advanced = git(root, '--git-dir', remote, 'rev-parse', 'main');
 
-        await expect(runTransaction(repo, '2.0.0')).rejects.toThrow('Release base mismatch');
-        expect(git(repo, 'rev-parse', 'HEAD')).toBe(before);
-        expect(git(root, '--git-dir', remote, 'rev-parse', 'main')).toBe(advanced);
-        expect(() => git(repo, 'rev-parse', 'v2.0.0')).toThrow();
-      });
+      await expect(runTransaction(repo, '2.0.0')).rejects.toThrow('Release base mismatch');
+      expect(git(repo, 'rev-parse', 'HEAD')).toBe(before);
+      expect(git(root, '--git-dir', remote, 'rev-parse', 'main')).toBe(advanced);
+      expect(() => git(repo, 'rev-parse', 'v2.0.0')).toThrow();
     });
   }, 30_000);
 
   test('the release transaction rejects a conflicting immutable tag without moving it', async () => {
-    await withTempDir('cc-safety-net-release-', async (root) => {
-      await withPreparedRelease(root, async ({ remote, repo, before }) => {
-        git(repo, 'tag', 'v2.0.0');
-        git(repo, 'push', 'origin', 'v2.0.0');
+    await withPreparedRelease(async ({ root, remote, repo, before }) => {
+      git(repo, 'tag', 'v2.0.0');
+      git(repo, 'push', 'origin', 'v2.0.0');
 
-        await expect(runTransaction(repo, '2.0.0')).rejects.toThrow('different version state');
-        expect(git(repo, 'rev-parse', 'HEAD')).toBe(before);
-        expect(git(repo, 'rev-parse', 'v2.0.0')).toBe(before);
-        expect(git(root, '--git-dir', remote, 'rev-parse', 'main')).toBe(before);
-        expect(git(root, '--git-dir', remote, 'rev-parse', 'v2.0.0')).toBe(before);
-      });
+      await expect(runTransaction(repo, '2.0.0')).rejects.toThrow('different version state');
+      expect(git(repo, 'rev-parse', 'HEAD')).toBe(before);
+      expect(git(repo, 'rev-parse', 'v2.0.0')).toBe(before);
+      expect(git(root, '--git-dir', remote, 'rev-parse', 'main')).toBe(before);
+      expect(git(root, '--git-dir', remote, 'rev-parse', 'v2.0.0')).toBe(before);
     });
   }, 30_000);
 });

@@ -137,13 +137,11 @@ const ANALYSIS_POLICIES = CAPABILITIES.flatMap((capabilities) =>
 );
 
 describe('resolving one rule against a policy and a capability set', () => {
+  const rulesWithDefaultCapabilities = (policy: EffectivePolicy) =>
+    resolveEffectiveDestructiveCommandRules(policy, capabilitiesFor('no policy at all'));
+
   test('a catastrophic rule is always enforced, whatever the level says', () => {
-    expect(
-      resolveEffectiveDestructiveCommandRules(
-        policyWith(true),
-        capabilitiesFor('no policy at all'),
-      )[CATASTROPHIC_ID],
-    ).toEqual({
+    expect(rulesWithDefaultCapabilities(policyWith(true))[CATASTROPHIC_ID]).toEqual({
       enabled: true,
       inheritedEnabled: true,
       changesInherited: false,
@@ -153,10 +151,9 @@ describe('resolving one rule against a policy and a capability set', () => {
 
   test('a catastrophic rule survives the master switch being off, and echoes the override it ignored', () => {
     expect(
-      resolveEffectiveDestructiveCommandRules(
-        policyWith(false, { [CATASTROPHIC_ID]: 'off' }),
-        capabilitiesFor('no policy at all'),
-      )[CATASTROPHIC_ID],
+      rulesWithDefaultCapabilities(policyWith(false, { [CATASTROPHIC_ID]: 'off' }))[
+        CATASTROPHIC_ID
+      ],
     ).toEqual({
       enabled: true,
       inheritedEnabled: true,
@@ -167,12 +164,7 @@ describe('resolving one rule against a policy and a capability set', () => {
   });
 
   test('a rule with no activation capability is on by default and says so', () => {
-    expect(
-      resolveEffectiveDestructiveCommandRules(
-        policyWith(true),
-        capabilitiesFor('no policy at all'),
-      )[ALWAYS_ON_ID],
-    ).toEqual({
+    expect(rulesWithDefaultCapabilities(policyWith(true))[ALWAYS_ON_ID]).toEqual({
       enabled: true,
       inheritedEnabled: true,
       changesInherited: false,
@@ -181,12 +173,7 @@ describe('resolving one rule against a policy and a capability set', () => {
   });
 
   test('a capability-gated rule inherits the preset that gates it', () => {
-    expect(
-      resolveEffectiveDestructiveCommandRules(
-        policyWith(true),
-        capabilitiesFor('no policy at all'),
-      )[FAIL_CLOSED_ID],
-    ).toEqual({
+    expect(rulesWithDefaultCapabilities(policyWith(true))[FAIL_CLOSED_ID]).toEqual({
       enabled: false,
       inheritedEnabled: false,
       changesInherited: false,
@@ -227,10 +214,9 @@ describe('resolving one rule against a policy and a capability set', () => {
 
   test('a rule override that turns a gated rule on records that it changed what it inherited', () => {
     expect(
-      resolveEffectiveDestructiveCommandRules(
-        policyWith(true, { [PARANOID_INTERPRETERS_ID]: 'on' }),
-        capabilitiesFor('no policy at all'),
-      )[PARANOID_INTERPRETERS_ID],
+      rulesWithDefaultCapabilities(policyWith(true, { [PARANOID_INTERPRETERS_ID]: 'on' }))[
+        PARANOID_INTERPRETERS_ID
+      ],
     ).toEqual({
       enabled: true,
       inheritedEnabled: false,
@@ -243,10 +229,7 @@ describe('resolving one rule against a policy and a capability set', () => {
 
   test('a rule override that repeats what was inherited changes nothing', () => {
     expect(
-      resolveEffectiveDestructiveCommandRules(
-        policyWith(true, { [ALWAYS_ON_ID]: 'on' }),
-        capabilitiesFor('no policy at all'),
-      )[ALWAYS_ON_ID],
+      rulesWithDefaultCapabilities(policyWith(true, { [ALWAYS_ON_ID]: 'on' }))[ALWAYS_ON_ID],
     ).toEqual({
       enabled: true,
       inheritedEnabled: true,
@@ -279,10 +262,7 @@ describe('resolving one rule against a policy and a capability set', () => {
 
   test('an override naming no catalog rule contributes no entry', () => {
     expect(
-      resolveEffectiveDestructiveCommandRules(
-        policyWith(true, { 'custom.nope': 'on' }),
-        capabilitiesFor('no policy at all'),
-      )['custom.nope'],
+      rulesWithDefaultCapabilities(policyWith(true, { 'custom.nope': 'on' }))['custom.nope'],
     ).toBeUndefined();
   });
 });

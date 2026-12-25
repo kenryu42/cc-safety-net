@@ -22,9 +22,7 @@ import {
   removeTempRoots,
 } from '../../helpers/temp-home';
 
-afterEach(() => {
-  removeTempRoots();
-});
+afterEach(removeTempRoots);
 
 function findLeftovers(spec: TreeSpec, overrides: Record<string, string | undefined> = {}) {
   const root = createTempRoot('rule-leftovers-');

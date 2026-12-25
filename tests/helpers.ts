@@ -8,15 +8,17 @@ import type { AuditLogEntry } from '@/core/audit';
 import type { VersionFetcher } from '@/hosts/system-info';
 import { withProcessEnv } from './helpers/temp-home';
 
+export function readAuditEntries(home: string) {
+  return listAuditLogFiles(join(home, '.cc-safety-net', 'logs')).flatMap((file) =>
+    readFileSync(file, 'utf8')
+      .split('\n')
+      .filter(Boolean)
+      .map((line) => JSON.parse(line) as AuditLogEntry),
+  );
+}
+
 export function readAuditLogEntriesForSession(homeDir: string, sessionId: string): AuditLogEntry[] {
-  return listAuditLogFiles(join(homeDir, '.cc-safety-net', 'logs'))
-    .flatMap((file) =>
-      readFileSync(file, 'utf8')
-        .split('\n')
-        .filter(Boolean)
-        .map((line) => JSON.parse(line) as AuditLogEntry),
-    )
-    .filter((entry) => entry.sessionId === sessionId);
+  return readAuditEntries(homeDir).filter((entry) => entry.sessionId === sessionId);
 }
 
 export function withEnv<T>(env: Record<string, string | undefined>, fn: () => T): T {
@@ -49,8 +51,7 @@ export function createSpawnEnv(overrides: Record<string, string>) {
 export async function withTempDir<T>(prefix: string, fn: (dir: string) => T | Promise<T>) {
   const dir = mkdtempSync(join(tmpdir(), prefix));
   try {
-    const result = await fn(dir);
-    return result;
+    return await fn(dir);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -178,8 +179,7 @@ export async function withLinkedWorktreeFixture<T>(
 ) {
   const fixture = createLinkedWorktreeFixture();
   try {
-    const result = await fn(fixture);
-    return result;
+    return await fn(fixture);
   } finally {
     fixture.cleanup();
   }

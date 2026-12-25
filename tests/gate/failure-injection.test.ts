@@ -27,12 +27,11 @@ const dependencies = { loadPolicySnapshot: () => policySnapshot(), resolveGitMet
 
 afterAll(tree.remove);
 
-function agreedOn(command: string, overrides = {}) {
-  const ported = portedVerdict(bashCall(command, tree.workspace), environment, {
+function commandVerdict(command: string, overrides: Partial<PortedDependencies> = {}) {
+  return portedVerdict(bashCall(command, tree.workspace), environment, {
     ...dependencies,
     ...overrides,
   });
-  return ported;
 }
 
 describe('a filesystem that throws instead of answering', () => {
@@ -52,13 +51,7 @@ describe('a filesystem that throws instead of answering', () => {
       portedAnalyzeCommand(command, { ...options, environment: throwing }, program, store),
   };
 
-  const brokenRealpathVerdict = (command: string) => {
-    const ported = portedVerdict(bashCall(command, tree.workspace), environment, {
-      ...dependencies,
-      ...breakingPaths,
-    });
-    return ported;
-  };
+  const brokenRealpathVerdict = (command: string) => commandVerdict(command, breakingPaths);
 
   test('a delete under an unresolvable cwd is treated as outside it, not as an internal fault', () => {
     const ported = brokenRealpathVerdict('rm -rf ./build');
@@ -90,9 +83,9 @@ describe('input past the intake caps', () => {
 });
 
 describe('a host that truncated the tool input', () => {
-  function truncatedDenial(report: typeof portedOutputFailedClosed, toolInput: unknown) {
+  function truncatedDenial(toolInput: unknown) {
     const denials: unknown[] = [];
-    report((denial) => denials.push(denial), toolInput, 'run_terminal_command');
+    portedOutputFailedClosed((denial) => denials.push(denial), toolInput, 'run_terminal_command');
     return denials;
   }
 
@@ -101,7 +94,7 @@ describe('a host that truncated the tool input', () => {
     ['no payload at all', undefined, undefined],
   ] as const) {
     test(name, () => {
-      expect(truncatedDenial(portedOutputFailedClosed, toolInput)).toEqual([
+      expect(truncatedDenial(toolInput)).toEqual([
         {
           command,
           intent: 'stop_and_explain',
@@ -117,14 +110,12 @@ describe('a host that truncated the tool input', () => {
 
 describe('process state the two gates read differently', () => {
   test('a Git config count past its cap is a rule denial on both sides', () => {
-    const gitStatusVerdict = () => {
-      const ported = portedVerdict(
+    const gitStatusVerdict = () =>
+      portedVerdict(
         bashCall('git status', tree.workspace),
         createProcessEnvironment(),
         dependencies,
       );
-      return ported;
-    };
     withEnv({ GIT_CONFIG_COUNT: '1025' }, () => {
       expect(gitStatusVerdict().ruleId).toBe('git.alias-config');
     });
@@ -219,9 +210,9 @@ function escapingCause(run: () => unknown): unknown {
 describe('every cap a command can still reach', () => {
   for (const breach of CAP_BREACHES) {
     test(`${breach.name} breaches with the same words`, () => {
-      const verdict = agreedOn(breach.breaching);
+      const verdict = commandVerdict(breach.breaching);
       expect(verdict.reason).toBe(breach.reason);
-      expect(agreedOn(breach.below).reason).not.toBe(breach.reason);
+      expect(commandVerdict(breach.below).reason).not.toBe(breach.reason);
     });
 
     test(`${breach.name} is classified the same way for the audit`, () => {

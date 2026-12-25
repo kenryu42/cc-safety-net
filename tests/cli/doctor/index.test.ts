@@ -18,9 +18,7 @@ import { createFakeBin, type FakeScriptEntry } from '../../helpers/fake-bin';
 import { foldWindowsPosture, normalizeDoctorJson } from '../../helpers/doctor-json';
 import { environmentFor, removeTempRoots } from '../../helpers/temp-home';
 
-afterEach(() => {
-  removeTempRoots();
-});
+afterEach(removeTempRoots);
 
 async function runDoctorJson(slug: string, row: Omit<CliRow, 'args'>) {
   const result = await runCliCommand(

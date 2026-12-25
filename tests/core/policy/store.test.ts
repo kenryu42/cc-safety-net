@@ -15,22 +15,11 @@ import { getUserPolicyDiagnostics } from '@/core/policy/user-policy-diagnostics'
 import { DESTRUCTIVE_COMMAND_RULE_ID_SET } from '@/core/rules/destructive';
 import { SECRET_DEFAULT_OFF_RULE_ID_SET, SECRET_PROTECTION_RULE_ID_SET } from '@/core/rules/secret';
 import { snapshotTree } from '../../helpers/fixture-tree';
-import { createSeededRandom, FUZZ_SEED } from '../../helpers/shell-inputs';
 import { createTempRoot, removeTempRoots } from '../../helpers/temp-home';
-import { mutate, USER_POLICY_VALUES } from './policy-values';
+import { userPolicyDocuments } from './policy-values';
 
 const HOME = '/srv/home/tester';
-const MUTATION_COUNT = 200;
-
-const DOCUMENTS: readonly unknown[] = (() => {
-  const random = createSeededRandom(FUZZ_SEED);
-  return [
-    ...USER_POLICY_VALUES,
-    ...Array.from({ length: MUTATION_COUNT }, (_unused, index) =>
-      mutate(USER_POLICY_VALUES[index % USER_POLICY_VALUES.length], random),
-    ),
-  ];
-})();
+const DOCUMENTS = userPolicyDocuments();
 
 describe('the built-in default policy', () => {
   test('is protective: both protections on, nothing allowed, nothing overridden', () => {

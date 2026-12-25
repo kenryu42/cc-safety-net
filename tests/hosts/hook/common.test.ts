@@ -1,6 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { createFailedClosedDenial, formatDenial } from '@/core/denial';
 import {
@@ -9,6 +8,7 @@ import {
 } from '@/gate/intake';
 import { runConfiguredHookAdapter as portedRunAdapter } from '@/hosts/hook/common';
 import { captureHookRun, readAuditEntries } from '../../helpers/hook-capture';
+import { createTempRoot, removeTempRoots } from '../../helpers/temp-home';
 
 type FakeInput = {
   event?: string;
@@ -103,16 +103,12 @@ const ROWS: readonly Row[] = [
 let fixture: Fixture;
 
 beforeEach(() => {
-  const home = mkdtempSync(
-    join(process.env.CC_SAFETY_NET_TEST_TMPDIR ?? tmpdir(), 'next-hook-common-'),
-  );
+  const home = createTempRoot('next-hook-common-');
   mkdirSync(join(home, 'project'));
   fixture = { home, project: join(home, 'project') };
 });
 
-afterEach(() => {
-  rmSync(fixture.home, { recursive: true, force: true });
-});
+afterEach(removeTempRoots);
 
 function environmentFor(row: Row) {
   return {

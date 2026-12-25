@@ -1,13 +1,8 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from 'bun:test';
 import type { Environment } from '@/core/environment';
-import * as portedLimits from '@/rules-manager/resource-limits';
-import * as portedSync from '@/rules-manager/sync';
-import type {
-  AddRulebookSourceOptions,
-  AddRulebookSourceResult,
-  SyncRulesConfigOptions,
-  SyncRulesConfigResult,
-} from '@/rules-manager/types';
+import * as limits from '@/rules-manager/resource-limits';
+import * as sync from '@/rules-manager/sync';
+import type { AddRulebookSourceOptions, SyncRulesConfigOptions } from '@/rules-manager/types';
 import { type FakeGitHub, type ScriptedRepository, startFakeGitHub } from '../helpers/fake-github';
 import type { TreeEntry, TreeSpec } from '../helpers/fixture-tree';
 import {
@@ -22,63 +17,19 @@ import { describeAsyncOutcome, removeTempRoots } from '../helpers/temp-home';
 
 type RemoveOptions = SyncRulesConfigOptions & { deleteSource?: boolean };
 
-type Manager = {
-  operation(resolveUrl?: (url: string) => string): portedLimits.RuleSyncOperation;
-  budget(limits: {
-    maxRequests?: number;
-    maxResponseBytes?: number;
-  }): portedLimits.RuleSyncResourceBudget;
-  sync(
-    options: SyncRulesConfigOptions,
-    operation: portedLimits.RuleSyncOperation,
-  ): Promise<SyncRulesConfigResult>;
-  plainSync(options: SyncRulesConfigOptions): Promise<SyncRulesConfigResult>;
-  syncWithHooks(
-    options: SyncRulesConfigOptions,
-    hooks: portedSync.RuleSyncTestHooks,
-  ): Promise<SyncRulesConfigResult>;
-  add(
-    source: string,
-    options: AddRulebookSourceOptions,
-    operation: portedLimits.RuleSyncOperation,
-  ): Promise<AddRulebookSourceResult>;
-  plainAdd(source: string, options: AddRulebookSourceOptions): Promise<AddRulebookSourceResult>;
-  addWithHooks(
-    source: string,
-    options: AddRulebookSourceOptions,
-    hooks: portedSync.RuleSyncTestHooks,
-  ): Promise<AddRulebookSourceResult>;
-  remove(match: string, options: RemoveOptions): Promise<SyncRulesConfigResult>;
-  removeWithHooks(
-    match: string,
-    options: RemoveOptions,
-    hooks: portedSync.RuleSyncTestHooks,
-  ): Promise<SyncRulesConfigResult>;
-  map<T, U>(
-    sources: readonly T[],
-    mapper: (source: T, index: number, signal: AbortSignal) => Promise<U>,
-    operation: portedLimits.RuleSyncOperation,
-  ): Promise<U[]>;
-};
-
-function manager(environment: Environment): Manager {
+function manager(environment: Environment) {
   return {
-    operation: portedLimits.createRuleSyncOperation,
-    budget: portedLimits.createRuleSyncResourceBudget,
-    sync: (options, operation) =>
-      portedSync.syncRulesConfigWithOperation(environment, options, operation),
-    plainSync: (options) => portedSync.syncRulesConfig(environment, options),
-    syncWithHooks: (options, hooks) =>
-      portedSync.syncRulesConfigWithHooks(environment, options, hooks),
-    add: (source, options, operation) =>
-      portedSync.addRulebookSourceWithOperation(environment, source, options, operation),
-    plainAdd: (source, options) => portedSync.addRulebookSource(environment, source, options),
-    addWithHooks: (source, options, hooks) =>
-      portedSync.addRulebookSourceWithHooks(environment, source, options, hooks),
-    remove: (match, options) => portedSync.removeRulebookSource(environment, match, options),
-    removeWithHooks: (match, options, hooks) =>
-      portedSync.removeRulebookSourceWithHooks(environment, match, options, hooks),
-    map: portedSync.mapRulebookSources,
+    operation: limits.createRuleSyncOperation,
+    budget: limits.createRuleSyncResourceBudget,
+    sync: sync.syncRulesConfigWithOperation.bind(undefined, environment),
+    plainSync: sync.syncRulesConfig.bind(undefined, environment),
+    syncWithHooks: sync.syncRulesConfigWithHooks.bind(undefined, environment),
+    add: sync.addRulebookSourceWithOperation.bind(undefined, environment),
+    plainAdd: sync.addRulebookSource.bind(undefined, environment),
+    addWithHooks: sync.addRulebookSourceWithHooks.bind(undefined, environment),
+    remove: sync.removeRulebookSource.bind(undefined, environment),
+    removeWithHooks: sync.removeRulebookSourceWithHooks.bind(undefined, environment),
+    map: sync.mapRulebookSources,
   };
 }
 

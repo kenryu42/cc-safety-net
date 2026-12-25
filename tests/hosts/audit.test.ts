@@ -1,6 +1,4 @@
 import { afterAll, afterEach, beforeEach, describe, expect, test } from 'bun:test';
-import { mkdtempSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { IntegrationDenial } from '@/core/denial';
 import { createProcessEnvironment, type Environment } from '@/core/environment';
@@ -13,7 +11,13 @@ import {
 import { withEnv } from '../helpers';
 import { bashCall, createGateTree } from '../helpers/gate-differential';
 import { readAuditEntries } from '../helpers/hook-capture';
-import { auditDirnameFolds, normalize, rootFolds } from '../helpers/temp-home';
+import {
+  auditDirnameFolds,
+  createTempRoot,
+  normalize,
+  removeTempRoots,
+  rootFolds,
+} from '../helpers/temp-home';
 
 const tree = createGateTree('next-hosts-audit-');
 
@@ -209,14 +213,10 @@ describe('a descriptor written to the audit log', () => {
   let auditHome: string;
 
   beforeEach(() => {
-    auditHome = mkdtempSync(
-      join(process.env.CC_SAFETY_NET_TEST_TMPDIR ?? tmpdir(), 'next-hosts-audit-home-'),
-    );
+    auditHome = createTempRoot('next-hosts-audit-home-');
   });
 
-  afterEach(() => {
-    rmSync(auditHome, { recursive: true, force: true });
-  });
+  afterEach(removeTempRoots);
 
   for (const row of WRITE_ROWS) {
     test(row.name, () => {

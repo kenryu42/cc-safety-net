@@ -4,9 +4,7 @@ import { installCursor } from '@/hosts/cursor/install';
 import { type CliRow, runCliDifferential } from '../helpers/cli-differential';
 import { environmentFor, removeTempRoots } from '../helpers/temp-home';
 
-afterEach(() => {
-  removeTempRoots();
-});
+afterEach(removeTempRoots);
 
 const differential = async (row: CliRow) => runCliDifferential(row);
 

@@ -24,7 +24,7 @@ const TREE: TreeSpec = {
 
 afterEach(removeTempRoots);
 
-function readBoth(file: string) {
+function readFixture(file: string) {
   const portedRoot = createTempRoot('scope-config-read-ported-');
   writeTree(portedRoot, TREE);
   return readScopeRulesConfig(join(portedRoot, file));
@@ -32,14 +32,14 @@ function readBoth(file: string) {
 
 describe('reading a scope config reports what the shipped reader reports', () => {
   test('a missing config reads as the empty default', () => {
-    expect(readBoth('nothing/rule.json')).toEqual({
+    expect(readFixture('nothing/rule.json')).toEqual({
       ok: true,
       config: { version: 1, rules: [], overrides: {}, transparent_wrappers: [] },
     });
   });
 
   test('a listed source keeps its overrides and gains the omitted fields', () => {
-    expect(readBoth('listed/rule.json')).toEqual({
+    expect(readFixture('listed/rule.json')).toEqual({
       ok: true,
       config: {
         version: 1,
@@ -55,7 +55,7 @@ describe('reading a scope config reports what the shipped reader reports', () =>
     ['garbled/rule.json', 'Invalid JSON'],
     ['over-limit/rule.json', "Rule config exceeds CC Safety Net's safe source limit."],
   ])('%s refuses the scope with %s', (file, message) => {
-    expect(readBoth(file)).toEqual({
+    expect(readFixture(file)).toEqual({
       ok: false,
       result: { ok: false, errors: [message], entries: [] },
     });
@@ -65,13 +65,13 @@ describe('reading a scope config reports what the shipped reader reports', () =>
 const WRITES = [
   {
     name: 'a default config with no sources',
-    ported: (path: string) => writeDefaultRulesConfig(path),
+    write: writeDefaultRulesConfig,
     states: (written: unknown) =>
       expect(written).toEqual({ version: 1, rules: [], overrides: {}, transparent_wrappers: [] }),
   },
   {
     name: 'the starter rulebook `rule init --example` writes',
-    ported: (path: string) => writeStarterRulebook(path),
+    write: writeStarterRulebook,
     states: (written: unknown) =>
       expect(starterExample(written)).toEqual({
         name: 'example-rules',
@@ -104,7 +104,7 @@ describe('writing a scope file leaves what the shipped writer leaves', () => {
   test.each(WRITES)('writes $name', (row) => {
     const portedRoot = createTempRoot('scope-config-write-ported-');
     const target = 'scope/rules/written.json';
-    row.ported(join(portedRoot, target));
+    row.write(join(portedRoot, target));
     const tree = snapshotTree(portedRoot);
     const written: unknown = JSON.parse(tree.at(-1)?.content ?? 'null');
     row.states(written);
