@@ -44,11 +44,6 @@ Sponsors fund development. A listing isn't an endorsement.
 </p>
 
 <p>
-  <a href="https://ccsafetynet.com/go/fastaitoken?from=readme"><img alt="FastAIToken: One API, access every AI model, from 6% of list price." src="./.github/assets/fastaitoken-banner.png" width="720"></a>
-  <img src="https://ccsafetynet.com/go/fastaitoken/view?from=readme" alt="" width="1" height="1">
-</p>
-
-<p>
   <a href="https://ccsafetynet.com/go/ohmygpt?from=readme"><img alt="OhMyGPT: Official relay API since 2023. Zero data collection." src="./.github/assets/ohmygpt-banner.png" width="720"></a>
   <img src="https://ccsafetynet.com/go/ohmygpt/view?from=readme" alt="" width="1" height="1">
 </p>
