@@ -19,6 +19,16 @@ export function detect(context: DetectContext): HookDetection {
   const entry = findManagedEntry(settings.preToolUse, QWEN_CODE_MANAGED_HOOK.command);
   if (!entry) return { platform: 'qwen-code', status: 'n/a', configPath };
 
+  if (settings.config.disableAllHooks === true) {
+    return {
+      platform: 'qwen-code',
+      status: 'disabled',
+      method: 'hook config',
+      configPath,
+      errors: [`"disableAllHooks" is true in ${configPath}, so Qwen Code runs no hooks`],
+    };
+  }
+
   const errors = managedEntryDriftErrors(
     entry,
     QWEN_CODE_MANAGED_HOOK.command,

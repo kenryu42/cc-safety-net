@@ -41,6 +41,7 @@ export const HOST_ENV_NAMES = [
   'npm_config_cache',
   'TMPDIR',
   'KIMI_CODE_HOME',
+  'QWEN_HOME',
   'GROK_HOME',
   'HERMES_HOME',
   'OPENCLAW_HOME',

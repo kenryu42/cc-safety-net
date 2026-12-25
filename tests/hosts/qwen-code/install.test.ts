@@ -141,6 +141,19 @@ describe('the Qwen Code detector differential', () => {
     });
   });
 
+  test('reports the hook as disabled while Qwen Code runs no hooks', async () => {
+    const seed = settingsText({ disableAllHooks: true, hooks: { PreToolUse: [OUR_ENTRY] } });
+
+    expect(await detection({ [SETTINGS]: seed })).toEqual({
+      kind: 'returned',
+      value: {
+        ...configuredAt(SETTINGS_PATH),
+        status: 'disabled',
+        errors: [`"disableAllHooks" is true in ${SETTINGS_PATH}, so Qwen Code runs no hooks`],
+      },
+    });
+  });
+
   test('reports unparseable settings instead of calling the hook absent', async () => {
     expect(await detection({ [SETTINGS]: '{ "hooks": {' })).toEqual({
       kind: 'returned',
