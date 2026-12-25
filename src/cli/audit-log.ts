@@ -4,7 +4,7 @@ import { findSuspectEntries } from '@/audit/display';
 import { listAuditLogFiles, readAuditLogEntries } from '@/audit/reader';
 import { pruneExpiredAuditLogs } from '@/audit/retention';
 import { getAuditLogsDir } from '@/audit/writer';
-import { parseCommandArgs, reportCommandArgErrors } from '@/cli/args';
+import { parseCommandArgs, reportCommandErrors } from '@/cli/args';
 import { renderTerminalText } from '@/cli/utils/terminal';
 import type { AuditLogEntry } from '@/core/audit';
 import type { Environment } from '@/core/environment';
@@ -12,9 +12,7 @@ import { readRetentionDays } from '@/core/policy/retention';
 
 type LogsFlags = {
   limit: number;
-  limitExplicit: boolean;
   since: number;
-  sinceExplicit: boolean;
   all: boolean;
   json: boolean;
   suspect: boolean;
@@ -56,7 +54,7 @@ function parseLogsFlags(environment: Environment, args: string[]): LogsFlags | n
     },
     args,
   );
-  if (reportCommandArgErrors(parsed.errors)) return null;
+  if (reportCommandErrors(parsed.errors)) return null;
 
   if (parsed.values.id !== undefined && !/^[a-f0-9]{16}$/.test(parsed.values.id)) {
     console.error('--id must be 16 hexadecimal characters');
@@ -77,50 +75,29 @@ function parseLogsFlags(environment: Environment, args: string[]): LogsFlags | n
   }
 
   const flags: LogsFlags = {
+    ...parsed.flags,
+    ...parsed.values,
     limit,
-    limitExplicit: parsed.values.limit !== undefined,
     since,
-    sinceExplicit: parsed.values.since !== undefined,
-    all: parsed.flags.all,
-    json: parsed.flags.json,
-    suspect: parsed.flags.suspect,
-    pruneLegacy: parsed.flags.pruneLegacy,
-    dryRun: parsed.flags.dryRun,
-    id: parsed.values.id,
-    agent: parsed.values.agent,
-    rule: parsed.values.rule,
-    session: parsed.values.session,
     project: parsed.values.project === undefined ? undefined : resolve(parsed.values.project),
   };
+  const hasFilters =
+    flags.agent !== undefined ||
+    flags.rule !== undefined ||
+    flags.session !== undefined ||
+    flags.project !== undefined ||
+    flags.suspect ||
+    parsed.values.since !== undefined ||
+    parsed.values.limit !== undefined;
 
-  if (
-    flags.id &&
-    (flags.agent !== undefined ||
-      flags.rule !== undefined ||
-      flags.session !== undefined ||
-      flags.project !== undefined ||
-      flags.suspect ||
-      flags.sinceExplicit ||
-      flags.limitExplicit)
-  ) {
+  if (flags.id && hasFilters) {
     console.error(
       '--id cannot be combined with --agent, --rule, --session, --project, --suspect, --since, or --limit',
     );
     return null;
   }
 
-  if (
-    flags.pruneLegacy &&
-    (flags.id !== undefined ||
-      flags.agent !== undefined ||
-      flags.rule !== undefined ||
-      flags.session !== undefined ||
-      flags.project !== undefined ||
-      flags.suspect ||
-      flags.all ||
-      flags.sinceExplicit ||
-      flags.limitExplicit)
-  ) {
+  if (flags.pruneLegacy && (flags.id !== undefined || flags.all || hasFilters)) {
     console.error(
       '--prune-legacy cannot be combined with --id, --agent, --rule, --session, --project, --suspect, --all, --since, or --limit',
     );

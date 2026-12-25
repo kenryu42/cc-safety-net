@@ -1,16 +1,13 @@
-import { existsSync, readFileSync, statSync } from 'node:fs';
+import { readFileSync, statSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import type { DetectContext, HookDetection } from '@/hosts/detect/context';
+import { isRecord } from '@/core/is-record';
+import { type DetectContext, type HookDetection, readHookConfig } from '@/hosts/detect/context';
 import {
   GROK_BUILD_HOOK_COMMAND,
   GROK_BUILD_HOOK_TIMEOUT,
   getGrokBuildHooksPath,
 } from '@/hosts/grok-build/install';
 import { findManagedEntry, managedEntryDriftErrors } from '@/hosts/install/pre-tool-use-entries';
-
-function _isRecord(value: unknown): value is Record<string, unknown> {
-  return !!value && typeof value === 'object' && !Array.isArray(value);
-}
 
 function _readOptionalFile(path: string): string | undefined {
   try {
@@ -25,26 +22,11 @@ function _readOptionalFile(path: string): string | undefined {
 export function detect(context: DetectContext): HookDetection {
   const configPath = getGrokBuildHooksPath(context.environment);
 
-  if (!existsSync(configPath)) {
-    return { platform: 'grok-build', status: 'n/a', configPath };
-  }
-
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(readFileSync(configPath, 'utf-8'));
-  } catch (e) {
-    return {
-      platform: 'grok-build',
-      status: 'n/a',
-      configPath,
-      errors: [
-        `Failed to parse Grok Build hooks config ${configPath}: ${e instanceof Error ? e.message : String(e)}`,
-      ],
-    };
-  }
-
+  const config = readHookConfig<unknown>('grok-build', 'Grok Build', configPath, JSON.parse);
+  if ('status' in config) return config;
+  const parsed = config.value;
   const preToolUse =
-    _isRecord(parsed) && _isRecord(parsed.hooks) && Array.isArray(parsed.hooks.PreToolUse)
+    isRecord(parsed) && isRecord(parsed.hooks) && Array.isArray(parsed.hooks.PreToolUse)
       ? parsed.hooks.PreToolUse
       : [];
   const entry = findManagedEntry(preToolUse, GROK_BUILD_HOOK_COMMAND);
@@ -53,7 +35,7 @@ export function detect(context: DetectContext): HookDetection {
   }
 
   const handlerIndex = Array.isArray(entry.hooks)
-    ? entry.hooks.findIndex((hook) => _isRecord(hook) && hook.command === GROK_BUILD_HOOK_COMMAND)
+    ? entry.hooks.findIndex((hook) => isRecord(hook) && hook.command === GROK_BUILD_HOOK_COMMAND)
     : -1;
   const hookName = `global/cc-safety-net:pre_tool_use[${preToolUse.indexOf(entry)}].hooks[${handlerIndex}]`;
   const disabledHooksPath = join(dirname(dirname(configPath)), 'disabled-hooks');

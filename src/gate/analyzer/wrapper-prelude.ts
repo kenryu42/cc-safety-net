@@ -67,6 +67,10 @@ export function stripWrapperWords(
   let result = words;
   const allEnvAssignments = new Map<string, string>();
   const effectiveEnvAssignments = new Map(inheritedEnvAssignments ?? []);
+  const recordAssignment = (value: string, name: string) => {
+    allEnvAssignments.set(name, value);
+    effectiveEnvAssignments.set(name, value);
+  };
   const envSplitValues: string[] = [];
   let currentCwd = cwd;
 
@@ -74,10 +78,7 @@ export function stripWrapperWords(
     const before = wordsText(result);
 
     const stripped = stripEnvAssignmentWords(result);
-    for (const [k, v] of stripped.envAssignments) {
-      allEnvAssignments.set(k, v);
-      effectiveEnvAssignments.set(k, v);
-    }
+    stripped.envAssignments.forEach(recordAssignment);
     result = stripped.words;
     if (result.length === 0) break;
 
@@ -94,8 +95,7 @@ export function stripWrapperWords(
           effectiveEnvAssignments,
         );
       if (appendAssignment) {
-        allEnvAssignments.set(appendAssignment.name, appendAssignment.value);
-        effectiveEnvAssignments.set(appendAssignment.name, appendAssignment.value);
+        recordAssignment(appendAssignment.value, appendAssignment.name);
       }
 
       result = result.slice(1);
@@ -122,10 +122,7 @@ export function stripWrapperWords(
       if (envResult.cwd !== undefined) {
         currentCwd = envResult.cwd;
       }
-      for (const [k, v] of envResult.envAssignments) {
-        allEnvAssignments.set(k, v);
-        effectiveEnvAssignments.set(k, v);
-      }
+      envResult.envAssignments.forEach(recordAssignment);
     }
     if (head === 'command') {
       result = stripCommandWords(result);
@@ -138,10 +135,7 @@ export function stripWrapperWords(
   }
 
   const final = stripEnvAssignmentWords(result);
-  for (const [k, v] of final.envAssignments) {
-    allEnvAssignments.set(k, v);
-    effectiveEnvAssignments.set(k, v);
-  }
+  final.envAssignments.forEach(recordAssignment);
 
   return {
     words: final.words,

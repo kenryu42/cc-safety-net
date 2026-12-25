@@ -1,4 +1,4 @@
-import { parseCommandArgs, reportCommandArgErrors } from '@/cli/args';
+import { parseCommandArgs, reportCommandErrors } from '@/cli/args';
 import { runLogsCommand } from '@/cli/audit-log';
 import { type CommandName, findCommand } from '@/cli/commands/index';
 import { parseDoctorFlags, runDoctor } from '@/cli/doctor/index';
@@ -56,7 +56,7 @@ const commandHandlers = {
     process.exit(await runPolicyCommand(createProcessEnvironment(), args));
   },
   status: async (args) => {
-    if (reportCommandArgErrors(parseCommandArgs({ label: 'status' }, args).errors)) {
+    if (reportCommandErrors(parseCommandArgs({ label: 'status' }, args).errors)) {
       process.exit(1);
     }
     printStatus(createProcessEnvironment());
@@ -70,7 +70,7 @@ const commandHandlers = {
       await printStatusline(createProcessEnvironment());
       return;
     }
-    reportCommandArgErrors(parsed.errors);
+    reportCommandErrors(parsed.errors);
     if (!parsed.flags.claudeCode) console.error('statusline requires --claude-code (-cc)');
     showCommandHelp('statusline', console.error);
     process.exit(1);

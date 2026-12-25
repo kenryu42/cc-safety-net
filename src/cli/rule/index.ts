@@ -1,5 +1,5 @@
 import { join } from 'node:path';
-import { parseCommandArgs } from '@/cli/args';
+import { parseCommandArgs, reportCommandErrors } from '@/cli/args';
 import { ruleAddExamples, ruleAddOptions, ruleCommand } from '@/cli/commands/rule';
 import { printCommandHelp } from '@/cli/help';
 import { RULE_DOC } from '@/cli/rule/doc';
@@ -101,10 +101,7 @@ async function runRuleCommandInternal(
     printCommandHelp(helpCommand);
     return 0;
   }
-  if (flags.errors.length > 0) {
-    for (const error of flags.errors) console.error(error);
-    return 1;
-  }
+  if (reportCommandErrors(flags.errors)) return 1;
 
   const subcommand = flags.positionals[0];
   if (!subcommand) {
@@ -136,8 +133,7 @@ async function runRuleCommandInternal(
       writeStarterRulebook(rulebookTarget);
 
     const errors = getRulesConfigRuntimeErrorsForConfig(scope.configPath, scope.filesystemScope);
-    for (const error of errors) console.error(error);
-    if (errors.length > 0) return 1;
+    if (reportCommandErrors(errors)) return 1;
     console.log('Rule config initialized.');
     return 0;
   }
@@ -419,10 +415,7 @@ async function runRuleWrapperCommand(environment: Environment, flags: RuleFlags)
 
   if (action === 'list') {
     const loaded = readRulesConfig(configPath);
-    if (loaded.errors.length > 0) {
-      for (const error of loaded.errors) console.error(error);
-      return 1;
-    }
+    if (reportCommandErrors(loaded.errors)) return 1;
     printTransparentWrappers(loaded.config?.transparent_wrappers ?? []);
     return 0;
   }
@@ -437,10 +430,7 @@ async function runRuleWrapperCommand(environment: Environment, flags: RuleFlags)
   }
 
   const loaded = readRulesConfig(configPath);
-  if (loaded.errors.length > 0) {
-    for (const error of loaded.errors) console.error(error);
-    return 1;
-  }
+  if (reportCommandErrors(loaded.errors)) return 1;
   const config = loaded.config ?? DEFAULT_CONFIG;
   const wrappers =
     action === 'add'
@@ -490,7 +480,7 @@ function runRuleToolCommand(environment: Environment, flags: RuleFlags, cwd: str
   const scope = getScopePaths(environment, { global: !flags.project });
   const loaded = readScopeRulesConfig(scope.configTarget);
   if (!loaded.ok) {
-    for (const error of loaded.result.errors) console.error(error);
+    reportCommandErrors(loaded.result.errors);
     return 1;
   }
   const cwdArg = flags.noCwdArg ? (false as const) : flags.cwdArg;
@@ -526,10 +516,7 @@ function listCommandTools(environment: Environment, cwd: string): number {
     return { scope, path: paths.configPath, ...readRulesConfig(paths.configTarget) };
   });
   const errors = scopes.flatMap((scope) => scope.errors.map((error) => `${scope.path}: ${error}`));
-  if (errors.length > 0) {
-    for (const error of errors) console.error(error);
-    return 1;
-  }
+  if (reportCommandErrors(errors)) return 1;
   printCommandToolsList(
     scopes.flatMap((scope) =>
       (scope.config?.command_tools ?? []).map((tool) => ({ scope: scope.scope, tool })),

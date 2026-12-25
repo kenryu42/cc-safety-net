@@ -1,3 +1,4 @@
+import { helpOption } from '@/cli/args';
 import type { Command } from './types';
 
 export const ruleAddOptions = [
@@ -8,7 +9,7 @@ export const ruleAddOptions = [
     description: 'Add only these repository rulebooks',
   },
   { flags: '-g, --global', description: 'Use user-scope rule config' },
-  { flags: '-h, --help', description: 'Show this help' },
+  helpOption(),
 ];
 
 export const ruleAddExamples = [
@@ -62,7 +63,7 @@ export const ruleCommand = {
       description: 'Read no working-directory argument with rule tool add, for a remote tool',
     },
     ...ruleAddOptions.slice(0, 2),
-    { flags: '-h, --help', description: 'Show this help' },
+    helpOption(),
   ],
   examples: [
     'cc-safety-net rule init',

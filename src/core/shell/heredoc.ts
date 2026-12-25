@@ -26,17 +26,9 @@ export function readHeredocDelimiter(
   let i = start;
   while (i < end && !isBoundary(source[i] ?? '')) {
     const char = source[i] ?? '';
-    if (char === "'") {
+    if (char === "'" || char === '"') {
       quoted = true;
-      const result = readQuotedDelimiter(source, i + 1, end, "'");
-      delimiter += result.text;
-      ambiguous ||= !result.closed;
-      i = result.next;
-      continue;
-    }
-    if (char === '"') {
-      quoted = true;
-      const result = readQuotedDelimiter(source, i + 1, end, '"');
+      const result = readQuotedDelimiter(source, i + 1, end, char);
       delimiter += result.text;
       ambiguous ||= !result.closed;
       i = result.next;

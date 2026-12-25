@@ -30,15 +30,11 @@ export const commands = [
 export type CommandName = (typeof commands)[number]['name'];
 type RegisteredCommand = Command & { name: CommandName };
 
-function getCommandAliases(command: Command): readonly string[] {
-  return command.aliases ?? [];
-}
-
 export function findCommand(nameOrAlias: string): RegisteredCommand | undefined {
   const normalized = nameOrAlias.toLowerCase();
   return commands.find(
-    (cmd) =>
+    (cmd: Command) =>
       cmd.name.toLowerCase() === normalized ||
-      getCommandAliases(cmd).some((alias) => alias.toLowerCase() === normalized),
+      cmd.aliases?.some((alias) => alias.toLowerCase() === normalized),
   );
 }

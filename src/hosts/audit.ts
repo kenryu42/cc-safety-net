@@ -1,6 +1,6 @@
 import { writeAuditLog } from '@/audit/writer';
-import type { AuditErrorCode, AuditFailureStage } from '@/core/audit';
-import type { BlockIntent, Decision } from '@/core/decision';
+import type { AuditErrorCode, AuditFailureStage, AuditLogMetadata } from '@/core/audit';
+import type { Decision } from '@/core/decision';
 import type { IntegrationDenial } from '@/core/denial';
 import type { Environment } from '@/core/environment';
 import type { EffectiveSafetyLevel } from '@/core/policy/types';
@@ -13,19 +13,13 @@ type GuardEvaluation = {
   configFallback?: { reason: string };
 };
 
-type GuardAuditDescriptor = {
+type GuardAuditDescriptor = Omit<AuditLogMetadata, 'agent' | 'shape'> & {
   decision: 'allow' | 'deny';
   command: string;
   segment: string;
   reason: string;
   cwd: string;
   toolName: string;
-  level?: EffectiveSafetyLevel;
-  configFallback?: true;
-  ruleId?: string;
-  intent?: BlockIntent;
-  failureStage?: AuditFailureStage;
-  errorCode?: AuditErrorCode;
 };
 
 export function projectGuardAudit(
@@ -73,6 +67,15 @@ function getInvocationCommand(invocation: ToolInvocation): string {
   return 'command' in invocation ? (invocation.command ?? '') : '';
 }
 
+function readSessionId(getSessionId: () => string | undefined) {
+  try {
+    const id = getSessionId();
+    return typeof id === 'string' && id.trim() ? id : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 export function writeGuardAudit(
   environment: Environment,
   audit: GuardAuditDescriptor | undefined,
@@ -80,13 +83,8 @@ export function writeGuardAudit(
   options: { agent: string; shape?: string },
 ): void {
   if (!audit) return;
-  let sessionId: string | undefined;
-  try {
-    sessionId = getSessionId();
-  } catch {
-    return;
-  }
-  if (typeof sessionId !== 'string' || !sessionId.trim()) return;
+  const sessionId = readSessionId(getSessionId);
+  if (!sessionId) return;
   writeAuditLog(environment, sessionId, audit.command, audit.segment, audit.reason, audit.cwd, {
     decision: audit.decision,
     agent: options.agent,
@@ -113,13 +111,8 @@ export function writeIntegrationDenialAudit(
     decision?: 'allow' | 'deny';
   },
 ): void {
-  let sessionId: string | undefined;
-  try {
-    sessionId = getSessionId();
-  } catch {
-    return;
-  }
-  if (typeof sessionId !== 'string' || !sessionId.trim()) return;
+  const sessionId = readSessionId(getSessionId);
+  if (!sessionId) return;
   writeAuditLog(
     environment,
     sessionId,

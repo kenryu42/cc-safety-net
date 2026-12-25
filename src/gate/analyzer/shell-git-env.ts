@@ -1,5 +1,5 @@
 import { isGitConfigEnvName } from '@/core/git/worktree';
-import type { CommandWord } from '@/core/shell/model';
+import { type CommandWord, isBareLiteral } from '@/core/shell/model';
 import { analysisWordText } from './command-words';
 import {
   isGitContextEnvOverrideName,
@@ -56,12 +56,7 @@ export function withImplicitShellVariables(
 }
 
 export function expandHomeTildeWord(word: CommandWord, home: string): string | null {
-  return word.provenance === 'literal' &&
-    !word.quoted &&
-    word.raw === word.text &&
-    word.raw.startsWith('~/')
-    ? `${home}${word.raw.slice(1)}`
-    : null;
+  return isBareLiteral(word) && word.raw.startsWith('~/') ? `${home}${word.raw.slice(1)}` : null;
 }
 
 export function segmentTokensWithExpandedAssignments(

@@ -12,9 +12,9 @@ import type { AnalyzeInput, EnvironmentContext } from '@/gate/analysis';
 import { analyzeCommandWithProgram, analyzeOrCapBreach } from '@/gate/analyzer';
 import { dangerousInTextMatch } from '@/gate/analyzer/dangerous-text';
 import { EXEC_WRAPPERS } from '@/gate/analyzer/transparent-wrappers';
-import { REASON_DYNAMIC_SHELL_SOURCE } from '@/gate/analyzer/reasons';
 import {
   REASON_COMMAND_ANALYSIS_LIMIT,
+  REASON_DYNAMIC_SHELL_SOURCE,
   REASON_GIT_METADATA_PROTECTION,
   REASON_RECURSION_LIMIT,
   REASON_SAFETY_NET_FAILED_CLOSED,
@@ -187,58 +187,48 @@ export function evaluateGuard(
       options.environment,
     ),
   );
+  const denyMutation = (target: string, ruleId: string, reason: string): GuardEvaluation => ({
+    stage: 'policy-protection',
+    ...promoted,
+    decision: {
+      kind: 'deny',
+      reason,
+      ruleId,
+      intent: 'hard_stop',
+      evidence: { command: command ?? target, segment: target },
+    },
+  });
   const policyTarget = callDependency('policy-protection', command, () =>
     dependencies.findPolicyMutation(facts, options.environment, budget),
   );
   if (policyTarget) {
-    const displayCommand = command ?? policyTarget.target;
-    return {
-      stage: 'policy-protection',
-      ...promoted,
-      decision: {
-        kind: 'deny',
-        reason: REASON_POLICY_CONFIG_PROTECTION,
-        ruleId: 'guard.policy-config',
-        intent: 'hard_stop',
-        evidence: { command: displayCommand, segment: policyTarget.target },
-      },
-    };
+    return denyMutation(
+      policyTarget.target,
+      'guard.policy-config',
+      REASON_POLICY_CONFIG_PROTECTION,
+    );
   }
 
   const policyApplyTarget = callDependency('policy-protection', command, () =>
     findPolicyApplyInvocationInSemanticFacts(facts, options.environment, budget),
   );
   if (policyApplyTarget) {
-    const displayCommand = command ?? policyApplyTarget.target;
-    return {
-      stage: 'policy-protection',
-      ...promoted,
-      decision: {
-        kind: 'deny',
-        reason: REASON_POLICY_APPLY_PROTECTION,
-        ruleId: 'guard.policy-apply',
-        intent: 'hard_stop',
-        evidence: { command: displayCommand, segment: policyApplyTarget.target },
-      },
-    };
+    return denyMutation(
+      policyApplyTarget.target,
+      'guard.policy-apply',
+      REASON_POLICY_APPLY_PROTECTION,
+    );
   }
 
   const gitMetadataTarget = callDependency('policy-protection', command, () =>
     dependencies.findGitMetadataMutation(facts, protectedGitMetadata, options.environment, budget),
   );
   if (gitMetadataTarget) {
-    const displayCommand = command ?? gitMetadataTarget.target;
-    return {
-      stage: 'policy-protection',
-      ...promoted,
-      decision: {
-        kind: 'deny',
-        reason: REASON_GIT_METADATA_PROTECTION,
-        ruleId: 'guard.git-metadata',
-        intent: 'hard_stop',
-        evidence: { command: displayCommand, segment: gitMetadataTarget.target },
-      },
-    };
+    return denyMutation(
+      gitMetadataTarget.target,
+      'guard.git-metadata',
+      REASON_GIT_METADATA_PROTECTION,
+    );
   }
 
   const snapshot = declarationSnapshot ?? loadSnapshot();

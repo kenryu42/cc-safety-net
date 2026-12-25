@@ -1,6 +1,7 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { AuditLogEntry } from '@/core/audit';
+import { isRecord } from '@/core/is-record';
 
 export function listAuditLogFiles(logsDir: string, skips?: { count: number }): string[] {
   try {
@@ -26,9 +27,8 @@ const OPTIONAL_STRING_FIELDS = [
   'failureStage',
 ] as const;
 
-function isReadableAuditLogEntry(value: unknown): value is AuditLogEntry {
-  if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
-  const record = value as Record<string, unknown>;
+function isReadableAuditLogEntry(record: unknown): record is AuditLogEntry {
+  if (!isRecord(record)) return false;
   if (typeof record.ts !== 'string' || typeof record.command !== 'string') return false;
   return OPTIONAL_STRING_FIELDS.every(
     (field) => record[field] === undefined || typeof record[field] === 'string',

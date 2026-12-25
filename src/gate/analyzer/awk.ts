@@ -222,22 +222,14 @@ export function extractAwkSystemCommands(
     if (code[i] !== '(') continue;
     i = skipAwkWhitespace(code, i + 1);
 
-    const quote = code[i];
-    if (quote !== '"' && quote !== "'") {
-      sawSystem = true;
-      dynamic = true;
-      continue;
-    }
-
-    const parsed = readAwkStringLiteral(code, i, quote);
+    sawSystem = true;
+    const parsed = readAwkStringAt(code, i);
     if (!parsed) {
-      sawSystem = true;
       dynamic = true;
       continue;
     }
 
     i = skipAwkWhitespace(code, parsed.endIndex);
-    sawSystem = true;
     if (code[i] !== ')') {
       dynamic = true;
       searchIndex = parsed.endIndex;
@@ -276,13 +268,13 @@ function extractAwkPipeCommands(
       if (parsed && lastSignificantEnd === statementStart) {
         leadingString = { ...parsed, startIndex: i };
       }
-      lastSignificantEnd = parsed?.endIndex ?? i + 1;
       i = parsed?.endIndex ?? i + 1;
+      lastSignificantEnd = i;
       continue;
     }
 
-    if (char === '#') {
-      i = findAwkLineEnd(code, i + 1);
+    if (char === '#' || ';\n{}'.includes(char)) {
+      i = char === '#' ? findAwkLineEnd(code, i + 1) : i + 1;
       statementStart = i;
       printKeywordIndex = null;
       leadingString = null;
@@ -291,17 +283,7 @@ function extractAwkPipeCommands(
     }
 
     if (char === '/' && isLikelyAwkRegexStart(code, i)) {
-      const regexEnd = findAwkRegexEnd(code, i + 1);
-      lastSignificantEnd = regexEnd ?? i + 1;
-      i = regexEnd ?? i + 1;
-      continue;
-    }
-
-    if (';\n{}'.includes(char)) {
-      i++;
-      statementStart = i;
-      printKeywordIndex = null;
-      leadingString = null;
+      i = findAwkRegexEnd(code, i + 1) ?? i + 1;
       lastSignificantEnd = i;
       continue;
     }

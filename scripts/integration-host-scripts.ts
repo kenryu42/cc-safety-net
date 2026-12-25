@@ -1,10 +1,18 @@
-export const PI_HOST_SCRIPT = `
+const READ_HOST_INPUT = `
 import { pathToFileURL } from 'node:url';
 
 let input = '';
-for await (const chunk of process.stdin) input += chunk;
+for await (const chunk of process.stdin) input += chunk;`;
+
+const HOST_REQUESTS = `${READ_HOST_INPUT}
 const parsed = JSON.parse(input);
-const requests = Array.isArray(parsed) ? parsed : [parsed];
+const requests = Array.isArray(parsed) ? parsed : [parsed];`;
+
+const HOST_PLUGIN = `${READ_HOST_INPUT}
+const request = JSON.parse(input);
+const plugin = (await import(pathToFileURL(process.argv[1]).href)).default;`;
+
+export const PI_HOST_SCRIPT = `${HOST_REQUESTS}
 const events = new Map();
 const commands = new Map();
 const sentMessages = [];
@@ -45,13 +53,7 @@ for (const request of requests) {
 process.stdout.write(JSON.stringify(Array.isArray(parsed) ? { results } : results[0]));
 `;
 
-export const DEEPSEEK_HARNESS_HOST_SCRIPT = `
-import { pathToFileURL } from 'node:url';
-
-let input = '';
-for await (const chunk of process.stdin) input += chunk;
-const request = JSON.parse(input);
-const plugin = (await import(pathToFileURL(process.argv[1]).href)).default;
+export const DEEPSEEK_HARNESS_HOST_SCRIPT = `${HOST_PLUGIN}
 const guards = [];
 const postExecuteListeners = [];
 plugin.apply({
@@ -109,13 +111,7 @@ process.stdout.write(JSON.stringify(result));
 `;
 
 /** @internal */
-export const OPENCLAW_HOST_SCRIPT = `
-import { pathToFileURL } from 'node:url';
-
-let input = '';
-for await (const chunk of process.stdin) input += chunk;
-const request = JSON.parse(input);
-const plugin = (await import(pathToFileURL(process.argv[1]).href)).default;
+export const OPENCLAW_HOST_SCRIPT = `${HOST_PLUGIN}
 let registration;
 let handler;
 plugin.register({
@@ -145,13 +141,7 @@ process.stdout.write(JSON.stringify({
 }));
 `;
 
-export const OPENCODE_HOST_SCRIPT = `
-import { pathToFileURL } from 'node:url';
-
-let input = '';
-for await (const chunk of process.stdin) input += chunk;
-const parsed = JSON.parse(input);
-const requests = Array.isArray(parsed) ? parsed : [parsed];
+export const OPENCODE_HOST_SCRIPT = `${HOST_REQUESTS}
 const pluginModule = await import(pathToFileURL(process.argv[1]).href);
 // OpenCode >=1.18.29 prefers the object entrypoint, without also invoking named exports.
 const factories = [pluginModule.default.server];

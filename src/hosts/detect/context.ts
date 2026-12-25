@@ -38,6 +38,25 @@ export function readStateFile(
   }
 }
 
+export function readHookConfig<T>(
+  platform: HookPlatform,
+  name: string,
+  configPath: string,
+  parse: (raw: string) => T,
+): HookDetection | { value: T } {
+  const unavailable: HookDetection = { platform, status: 'n/a', configPath };
+  if (!existsSync(configPath)) return unavailable;
+  try {
+    return { value: parse(readFileSync(configPath, 'utf-8')) };
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    return {
+      ...unavailable,
+      errors: [`Failed to parse ${name} hooks config ${configPath}: ${message}`],
+    };
+  }
+}
+
 export function expandTilde(value: string, homeDir: string): string {
   if (value === '~') return homeDir;
   if (value.startsWith('~/') || value.startsWith('~\\')) return join(homeDir, value.slice(2));

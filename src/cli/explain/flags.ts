@@ -1,5 +1,5 @@
 import { existsSync } from 'node:fs';
-import { parseCommandArgs, reportCommandArgErrors } from '@/cli/args';
+import { parseCommandArgs, reportCommandErrors } from '@/cli/args';
 import type { ShellKind } from '@/core/shell/model';
 
 const SHELL_SAFE_ARGUMENT = /^[A-Za-z0-9_@%+=:,./-]+$/;
@@ -24,7 +24,7 @@ export function parseExplainFlags(args: string[]): ExplainFlags | null {
     },
     args,
   );
-  if (reportCommandArgErrors(parsed.errors)) {
+  if (reportCommandErrors(parsed.errors)) {
     console.error(USAGE);
     console.error('Pass -- before a command that starts with dashes.');
     return null;

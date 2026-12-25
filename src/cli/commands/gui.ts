@@ -1,3 +1,4 @@
+import { helpOption } from '@/cli/args';
 import type { Command } from './types';
 
 export const guiCommand = {
@@ -6,7 +7,7 @@ export const guiCommand = {
   usage: 'gui [options]',
   options: [
     { flags: '--no-open', description: 'Print the URL without opening a browser' },
-    { flags: '-h, --help', description: 'Show this help' },
+    helpOption(),
   ],
   examples: ['cc-safety-net gui', 'cc-safety-net gui --no-open'],
 } satisfies Command;

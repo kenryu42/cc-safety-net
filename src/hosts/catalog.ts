@@ -39,6 +39,14 @@ export const DEEPSEEK_HARNESS_INSTALLER_NPX_PROBE = [
 
 export const CURSOR_AGENT_PROBE = ['cursor-agent', '--version'] as const;
 
+function installWithVersionProbe<
+  Flag extends string,
+  Kind extends InstallMetadata['artifactKind'],
+  Executable extends string,
+>(flag: Flag, artifactKind: Kind, executable: Executable) {
+  return { flag, artifactKind, probeCommand: [executable, '--version'] } as const;
+}
+
 const catalog = [
   {
     id: 'antigravity-cli',
@@ -48,11 +56,7 @@ const catalog = [
       description: 'Run as Antigravity CLI PreToolUse hook',
       legacyTopLevelFlags: [],
     },
-    install: {
-      flag: '--agy-cli',
-      artifactKind: 'plugin',
-      probeCommand: ['agy', '--version'],
-    },
+    install: installWithVersionProbe('--agy-cli', 'plugin', 'agy'),
   },
   {
     id: 'claude-code',
@@ -64,11 +68,7 @@ const catalog = [
       description: 'Run as Coding CLI PreToolUse hook',
       legacyTopLevelFlags: ['-cc', '--claude-code'],
     },
-    install: {
-      flag: '--claude-code',
-      artifactKind: 'plugin',
-      probeCommand: ['claude', '--version'],
-    },
+    install: installWithVersionProbe('--claude-code', 'plugin', 'claude'),
   },
   {
     id: 'codex',
@@ -78,11 +78,7 @@ const catalog = [
       description: 'Run as a Codex PreToolUse hook',
       legacyTopLevelFlags: [],
     },
-    install: {
-      flag: '--codex',
-      artifactKind: 'plugin',
-      probeCommand: ['codex', '--version'],
-    },
+    install: installWithVersionProbe('--codex', 'plugin', 'codex'),
   },
   {
     id: 'copilot-cli',
@@ -92,11 +88,7 @@ const catalog = [
       description: 'Run as GitHub Copilot CLI PreToolUse hook',
       legacyTopLevelFlags: ['-cp', '--copilot-cli'],
     },
-    install: {
-      flag: '--copilot-cli',
-      artifactKind: 'plugin',
-      probeCommand: ['copilot', '--version'],
-    },
+    install: installWithVersionProbe('--copilot-cli', 'plugin', 'copilot'),
   },
   {
     id: 'gemini-cli',
@@ -106,11 +98,7 @@ const catalog = [
       description: 'Run as Gemini CLI BeforeTool hook',
       legacyTopLevelFlags: ['-gc', '--gemini-cli'],
     },
-    install: {
-      flag: '--gemini-cli',
-      artifactKind: 'extension',
-      probeCommand: ['gemini', '--version'],
-    },
+    install: installWithVersionProbe('--gemini-cli', 'extension', 'gemini'),
   },
   {
     id: 'grok-build',
@@ -120,11 +108,7 @@ const catalog = [
       description: 'Run as Grok Build PreToolUse hook',
       legacyTopLevelFlags: [],
     },
-    install: {
-      flag: '--grok-build',
-      artifactKind: 'hook config',
-      probeCommand: ['grok', '--version'],
-    },
+    install: installWithVersionProbe('--grok-build', 'hook config', 'grok'),
   },
   {
     id: 'hermes-agent',
@@ -134,11 +118,7 @@ const catalog = [
       description: 'Run as Hermes Agent pre_tool_call hook',
       legacyTopLevelFlags: [],
     },
-    install: {
-      flag: '--hermes-agent',
-      artifactKind: 'plugin',
-      probeCommand: ['hermes', '--version'],
-    },
+    install: installWithVersionProbe('--hermes-agent', 'plugin', 'hermes'),
   },
   {
     id: 'kimi-code',
@@ -148,38 +128,22 @@ const catalog = [
       description: 'Run as Kimi Code PreToolUse hook',
       legacyTopLevelFlags: [],
     },
-    install: {
-      flag: '--kimi-code',
-      artifactKind: 'hook config',
-      probeCommand: ['kimi', '--version'],
-    },
+    install: installWithVersionProbe('--kimi-code', 'hook config', 'kimi'),
   },
   {
     id: 'openclaw',
     displayName: 'OpenClaw',
-    install: {
-      flag: '--openclaw',
-      artifactKind: 'plugin',
-      probeCommand: ['openclaw', '--version'],
-    },
+    install: installWithVersionProbe('--openclaw', 'plugin', 'openclaw'),
   },
   {
     id: 'opencode',
     displayName: 'OpenCode',
-    install: {
-      flag: '--opencode',
-      artifactKind: 'plugin',
-      probeCommand: ['opencode', '--version'],
-    },
+    install: installWithVersionProbe('--opencode', 'plugin', 'opencode'),
   },
   {
     id: 'pi',
     displayName: 'Pi',
-    install: {
-      flag: '--pi',
-      artifactKind: 'package',
-      probeCommand: ['pi', '--version'],
-    },
+    install: installWithVersionProbe('--pi', 'package', 'pi'),
   },
   {
     id: 'cursor',
@@ -189,11 +153,7 @@ const catalog = [
       description: 'Run as Cursor preToolUse hook',
       legacyTopLevelFlags: [],
     },
-    install: {
-      flag: '--cursor',
-      artifactKind: 'hook config',
-      probeCommand: ['cursor', '--version'],
-    },
+    install: installWithVersionProbe('--cursor', 'hook config', 'cursor'),
   },
   {
     id: 'deepseek-harness',
@@ -212,11 +172,7 @@ const catalog = [
       description: 'Run as Devin CLI PreToolUse hook',
       legacyTopLevelFlags: [],
     },
-    install: {
-      flag: '--devin',
-      artifactKind: 'hook config',
-      probeCommand: ['devin', '--version'],
-    },
+    install: installWithVersionProbe('--devin', 'hook config', 'devin'),
   },
   {
     id: 'droid',
@@ -226,29 +182,17 @@ const catalog = [
       description: 'Run as Factory Droid PreToolUse hook',
       legacyTopLevelFlags: [],
     },
-    install: {
-      flag: '--droid',
-      artifactKind: 'hook config',
-      probeCommand: ['droid', '--version'],
-    },
+    install: installWithVersionProbe('--droid', 'hook config', 'droid'),
   },
   {
     id: 'vscode',
     displayName: 'VS Code',
-    install: {
-      flag: '--vscode',
-      artifactKind: 'plugin',
-      probeCommand: ['code', '--version'],
-    },
+    install: installWithVersionProbe('--vscode', 'plugin', 'code'),
   },
   {
     id: 'amp',
     displayName: 'Amp Code',
-    install: {
-      flag: '--amp',
-      artifactKind: 'plugin',
-      probeCommand: ['amp', '--version'],
-    },
+    install: installWithVersionProbe('--amp', 'plugin', 'amp'),
   },
 ] as const satisfies readonly IntegrationCatalogEntry[];
 

@@ -1,6 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import type { BlockIntent } from '@/core/decision';
 import type { Environment } from '@/core/environment';
+import { isRecord } from '@/core/is-record';
 import { DESTRUCTIVE_COMMAND_RULE_ID_SET } from '@/core/rules/destructive';
 import { SECRET_DEFAULT_OFF_RULE_ID_SET, SECRET_PROTECTION_RULE_ID_SET } from '@/core/rules/secret';
 import {
@@ -184,65 +185,48 @@ export function projectPolicyProjection(
         })
       : {}),
   };
-  const destructiveSection = {
-    ...(typeof destructive.enabled === 'boolean' ? { enabled: destructive.enabled } : {}),
-    ...(destructive.overrides !== undefined
-      ? {
-          overrides: repairRuleOverrides(
-            destructive.overrides,
-            DESTRUCTIVE_COMMAND_RULE_ID_SET,
-            DESTRUCTIVE_OVERRIDES,
-            IGNORE_ISSUES,
-          ),
-        }
-      : {}),
-    ...(destructive.allow_paths !== undefined
-      ? {
-          allow_paths: repairPaths(
-            destructive.allow_paths,
-            getDestructiveAllowPathError,
-            home,
-            ['destructive_command_protection', 'allow_paths'],
-            IGNORE_ISSUES,
-          ),
-        }
-      : {}),
-  };
-  const secretSection = {
-    ...(typeof secret.enabled === 'boolean' ? { enabled: secret.enabled } : {}),
-    ...(secret.overrides !== undefined
-      ? {
-          overrides: repairRuleOverrides(
-            secret.overrides,
-            SECRET_PROTECTION_RULE_ID_SET,
-            SECRET_OVERRIDES,
-            IGNORE_ISSUES,
-          ),
-        }
-      : {}),
-    ...(secret.deny_paths !== undefined
-      ? {
-          deny_paths: repairPaths(
-            secret.deny_paths,
-            getSecretDenyPathError,
-            home,
-            ['secret_protection', 'deny_paths'],
-            IGNORE_ISSUES,
-          ),
-        }
-      : {}),
-    ...(secret.allow_paths !== undefined
-      ? {
-          allow_paths: repairPaths(
-            secret.allow_paths,
-            getSecretAllowPathError,
-            home,
-            ['secret_protection', 'allow_paths'],
-            IGNORE_ISSUES,
-          ),
-        }
-      : {}),
-  };
+  const destructiveSection: NonNullable<ProjectPolicyProjection['destructive_command_protection']> =
+    {};
+  if (typeof destructive.enabled === 'boolean') destructiveSection.enabled = destructive.enabled;
+  if (destructive.overrides !== undefined) {
+    destructiveSection.overrides = repairRuleOverrides(
+      destructive.overrides,
+      DESTRUCTIVE_RULES,
+      IGNORE_ISSUES,
+    );
+  }
+  if (destructive.allow_paths !== undefined) {
+    destructiveSection.allow_paths = repairPaths(
+      destructive.allow_paths,
+      getDestructiveAllowPathError,
+      home,
+      ['destructive_command_protection', 'allow_paths'],
+      IGNORE_ISSUES,
+    );
+  }
+  const secretSection: NonNullable<ProjectPolicyProjection['secret_protection']> = {};
+  if (typeof secret.enabled === 'boolean') secretSection.enabled = secret.enabled;
+  if (secret.overrides !== undefined) {
+    secretSection.overrides = repairRuleOverrides(secret.overrides, SECRET_RULES, IGNORE_ISSUES);
+  }
+  if (secret.deny_paths !== undefined) {
+    secretSection.deny_paths = repairPaths(
+      secret.deny_paths,
+      getSecretDenyPathError,
+      home,
+      ['secret_protection', 'deny_paths'],
+      IGNORE_ISSUES,
+    );
+  }
+  if (secret.allow_paths !== undefined) {
+    secretSection.allow_paths = repairPaths(
+      secret.allow_paths,
+      getSecretAllowPathError,
+      home,
+      ['secret_protection', 'allow_paths'],
+      IGNORE_ISSUES,
+    );
+  }
   return {
     policy: withPresentFields({
       safety: safetySection,
@@ -291,22 +275,16 @@ const IGNORE_ISSUES: ReportIssue = () => undefined;
 const NOT_A_BOOLEAN = 'must be a boolean';
 const NOT_AN_OBJECT = 'must be an object if provided';
 const AUDIT_RETENTION_ERROR = `must be an integer between ${MIN_AUDIT_RETENTION_DAYS} and ${MAX_AUDIT_RETENTION_DAYS}`;
-const DESTRUCTIVE_OVERRIDES = {
-  path: ['destructive_command_protection', 'overrides'],
+const DESTRUCTIVE_RULES = {
+  section: 'destructive_command_protection',
   label: 'destructive command',
-} as const;
-const SECRET_OVERRIDES = {
-  path: ['secret_protection', 'overrides'],
+  ids: DESTRUCTIVE_COMMAND_RULE_ID_SET,
+};
+const SECRET_RULES = {
+  section: 'secret_protection',
   label: 'secret protection',
-} as const;
-const DESTRUCTIVE_MESSAGES = {
-  path: ['destructive_command_protection', 'messages'],
-  label: 'destructive command',
-} as const;
-const SECRET_MESSAGES = {
-  path: ['secret_protection', 'messages'],
-  label: 'secret protection',
-} as const;
+  ids: SECRET_PROTECTION_RULE_ID_SET,
+};
 const RULE_MESSAGE_FIELDS = ['reason', 'intent'];
 export const USER_POLICY_FIELDS = [
   'version',
@@ -388,18 +366,8 @@ function salvagePolicy(value: unknown, home: string, report: ReportIssue): GuiPo
         true,
         report,
       ),
-      overrides: repairRuleOverrides(
-        destructiveCommand.overrides,
-        DESTRUCTIVE_COMMAND_RULE_ID_SET,
-        DESTRUCTIVE_OVERRIDES,
-        report,
-      ),
-      ...repairRuleMessages(
-        destructiveCommand.messages,
-        DESTRUCTIVE_COMMAND_RULE_ID_SET,
-        DESTRUCTIVE_MESSAGES,
-        report,
-      ),
+      overrides: repairRuleOverrides(destructiveCommand.overrides, DESTRUCTIVE_RULES, report),
+      ...repairRuleMessages(destructiveCommand.messages, DESTRUCTIVE_RULES, report),
       allow_paths: repairPaths(
         destructiveCommand.allow_paths,
         getDestructiveAllowPathError,
@@ -410,18 +378,8 @@ function salvagePolicy(value: unknown, home: string, report: ReportIssue): GuiPo
     },
     secret_protection: {
       enabled: readBoolean(secret.enabled, ['secret_protection', 'enabled'], true, report),
-      overrides: repairRuleOverrides(
-        secret.overrides,
-        SECRET_PROTECTION_RULE_ID_SET,
-        SECRET_OVERRIDES,
-        report,
-      ),
-      ...repairRuleMessages(
-        secret.messages,
-        SECRET_PROTECTION_RULE_ID_SET,
-        SECRET_MESSAGES,
-        report,
-      ),
+      overrides: repairRuleOverrides(secret.overrides, SECRET_RULES, report),
+      ...repairRuleMessages(secret.messages, SECRET_RULES, report),
       deny_paths: repairPaths(
         secret.deny_paths,
         getSecretDenyPathError,
@@ -497,25 +455,25 @@ function readAuditRetentionDays(value: unknown, report: ReportIssue): number {
   return clampAuditRetentionDays(value);
 }
 
-type RuleEntries = { readonly path: readonly PropertyKey[]; readonly label: string };
+type RuleGroup = { section: string; label: string; ids: ReadonlySet<string> };
 
 function repairRuleEntries<T>(
   value: unknown,
-  knownRuleIds: ReadonlySet<string>,
-  entries: RuleEntries,
+  group: RuleGroup,
+  field: 'overrides' | 'messages',
   report: ReportIssue,
   repairEntry: (entry: unknown, path: readonly PropertyKey[]) => T | undefined,
 ): Record<string, T> {
   if (value === undefined) return {};
   if (!isRecord(value)) {
-    report(typed(entries.path, NOT_AN_OBJECT));
+    report(typed([group.section, field], NOT_AN_OBJECT));
     return {};
   }
   return Object.fromEntries(
     Object.entries(value).flatMap(([id, entry]) => {
-      const path = [...entries.path, id];
-      if (!knownRuleIds.has(id)) {
-        report({ path, message: `unknown ${entries.label} rule id "${id}"`, kind: 'key' });
+      const path = [group.section, field, id];
+      if (!group.ids.has(id)) {
+        report({ path, message: `unknown ${group.label} rule id "${id}"`, kind: 'key' });
         return [];
       }
       const repaired = repairEntry(entry, path);
@@ -524,19 +482,14 @@ function repairRuleEntries<T>(
   );
 }
 
-function repairRuleOverrides(
-  value: unknown,
-  knownRuleIds: ReadonlySet<string>,
-  overrides: RuleEntries,
-  report: ReportIssue,
-) {
-  return repairRuleEntries(value, knownRuleIds, overrides, report, (override, path) => {
+function repairRuleOverrides(value: unknown, group: RuleGroup, report: ReportIssue) {
+  return repairRuleEntries(value, group, 'overrides', report, (override, path) => {
     if (override === 'on' || override === 'off') return override;
     report(
       typed(
         path,
         isRecord(override)
-          ? `must be "on" or "off"; a custom reason belongs in ${String(overrides.path[0])}.messages`
+          ? `must be "on" or "off"; a custom reason belongs in ${group.section}.messages`
           : 'must be "on" or "off"',
       ),
     );
@@ -546,11 +499,10 @@ function repairRuleOverrides(
 
 function repairRuleMessages(
   value: unknown,
-  knownRuleIds: ReadonlySet<string>,
-  messages: RuleEntries,
+  group: RuleGroup,
   report: ReportIssue,
 ): { messages?: Record<string, RuleMessage> } {
-  const repaired = repairRuleEntries(value, knownRuleIds, messages, report, (message, path) => {
+  const repaired = repairRuleEntries(value, group, 'messages', report, (message, path) => {
     if (!isRecord(message)) {
       report(typed(path, 'must be an object with a reason'));
       return undefined;
@@ -587,10 +539,6 @@ function repairPaths(
     );
     return [];
   });
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return !!value && typeof value === 'object' && !Array.isArray(value);
 }
 
 export function createDefaultGuiPolicy(): GuiPolicy {

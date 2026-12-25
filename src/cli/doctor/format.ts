@@ -1,5 +1,6 @@
 import { colors } from '@/cli/utils/colors';
 import { renderTerminalText } from '@/cli/utils/terminal';
+import { SAFETY_OVERRIDE_KEYS } from '@/core/policy/safety-level';
 import { describePolicyScope } from '@/core/policy/types';
 import { doctorIntegrationOrder, getIntegrationDisplayName } from '@/hosts/catalog';
 import type {
@@ -48,37 +49,19 @@ function formatAsciiTable(options: TableOptions): string {
 }
 
 export function formatHooksSection(hooks: HookStatus[]): string {
-  const lines: string[] = [];
-
-  lines.push('Hook Integration');
-  lines.push(formatHooksTable(hooks));
-
-  const warnings: Array<{ platform: string; message: string }> = [];
-  const errors: Array<{ platform: string; message: string }> = [];
-
+  const warnings: string[] = [];
+  const errors: string[] = [];
   for (const hook of hooks) {
-    const platformName = getIntegrationDisplayName(hook.platform);
-
-    if (hook.errors && hook.errors.length > 0) {
-      for (const err of hook.errors) {
-        if (hook.configured) {
-          warnings.push({ platform: platformName, message: err });
-        } else {
-          errors.push({ platform: platformName, message: err });
-        }
+    const platform = getIntegrationDisplayName(hook.platform);
+    for (const message of hook.errors ?? []) {
+      if (hook.configured) {
+        warnings.push(`   Warning (${platform}): ${message}`);
+        continue;
       }
+      errors.push(colors.red(`   Error (${platform}): ${message}`));
     }
   }
-
-  for (const w of warnings) {
-    lines.push(`   Warning (${w.platform}): ${w.message}`);
-  }
-
-  for (const e of errors) {
-    lines.push(colors.red(`   Error (${e.platform}): ${e.message}`));
-  }
-
-  return lines.join('\n');
+  return ['Hook Integration', formatHooksTable(hooks), ...warnings, ...errors].join('\n');
 }
 
 function formatHooksTable(hooks: HookStatus[]): string {
@@ -135,10 +118,6 @@ export function formatEngineSelfTestSection(selfTest: SelfTestSummary): string {
 }
 
 function formatRulesTable(rules: EffectiveRule[]): string {
-  if (rules.length === 0) {
-    return '   (no custom rules)';
-  }
-
   const headers = ['Source', 'Name', 'Command', 'Block Args'];
   const rows = rules.map((r) => [
     r.source,
@@ -151,21 +130,17 @@ function formatRulesTable(rules: EffectiveRule[]): string {
 }
 
 export function formatConfigSection(report: DoctorReport): string {
-  const lines: string[] = [];
-
-  lines.push('Configuration');
-  lines.push(formatConfigTable(report.userConfig, report.projectConfig));
-
-  lines.push('');
-
-  if (report.effectiveRules.length > 0) {
-    lines.push(`   Effective rules (${report.effectiveRules.length} total):`);
-    lines.push(formatRulesTable(report.effectiveRules));
-  } else {
-    lines.push('   Effective rules: (none - using built-in rules only)');
-  }
-
-  return lines.join('\n');
+  return [
+    'Configuration',
+    formatConfigTable(report.userConfig, report.projectConfig),
+    '',
+    ...(report.effectiveRules.length
+      ? [
+          `   Effective rules (${report.effectiveRules.length} total):`,
+          formatRulesTable(report.effectiveRules),
+        ]
+      : ['   Effective rules: (none - using built-in rules only)']),
+  ].join('\n');
 }
 
 function formatConfigTable(userConfig: ConfigSourceInfo, projectConfig: ConfigSourceInfo): string {
@@ -186,11 +161,7 @@ function formatConfigTable(userConfig: ConfigSourceInfo, projectConfig: ConfigSo
 }
 
 export function formatEnvironmentSection(envVars: EnvVarInfo[]): string {
-  const lines: string[] = [];
-  lines.push('Environment');
-  lines.push(formatEnvironmentTable(envVars));
-
-  return lines.join('\n');
+  return `Environment\n${formatEnvironmentTable(envVars)}`;
 }
 
 export function formatEffectiveSafetySection(report: DoctorReport): string {
@@ -200,17 +171,11 @@ export function formatEffectiveSafetySection(report: DoctorReport): string {
     `   Selected preset: ${report.effectiveSafety.selectedPreset}${scopes ? ` (${describePolicyScope(scopes.levelScope)})` : ''}`,
     `   Effective: ${report.effectiveSafety.level}`,
   ];
-  const capabilityLabels = [
-    ['fail_closed', 'fail_closed'],
-    ['paranoid_rm', 'paranoid_rm'],
-    ['paranoid_interpreters', 'paranoid_interpreters'],
-  ] as const;
-
-  for (const [key, label] of capabilityLabels) {
+  for (const key of SAFETY_OVERRIDE_KEYS) {
     const capability = report.effectiveSafety.capabilities[key];
     const state = capability.enabled ? colors.green('ON') : colors.dim('OFF');
     const sources = capability.sources.length > 0 ? ` (${capability.sources.join(', ')})` : '';
-    lines.push(`   ${label}: ${state} via ${capability.source}${sources}`);
+    lines.push(`   ${key}: ${state} via ${capability.source}${sources}`);
   }
 
   if (scopes && scopes.weakenings.length > 0) {
@@ -299,88 +264,52 @@ function formatActivityTable(entries: Array<{ relativeTime: string; command: str
 }
 
 export function formatUpdateSection(update: UpdateInfo): string {
-  const lines: string[] = [];
-  lines.push('Update Check');
-
-  if (update.latestVersion === null && !update.error) {
-    lines.push(
-      formatUpdateTable([
-        ['Status', colors.dim('Skipped')],
-        ['Installed', update.currentVersion],
-      ]),
-    );
-    return lines.join('\n');
-  }
-
+  const section = (rows: string[][]) => `Update Check\n${formatAsciiTable({ rows })}`;
   if (update.error) {
-    lines.push(
-      formatUpdateTable([
-        ['Status', `${colors.yellow('\u26a0')} Error`],
-        ['Installed', update.currentVersion],
-        ['Error', colors.dim(update.error)],
-      ]),
-    );
-    return lines.join('\n');
+    return section([
+      ['Status', `${colors.yellow('\u26a0')} Error`],
+      ['Installed', update.currentVersion],
+      ['Error', colors.dim(update.error)],
+    ]);
   }
-
-  if (update.updateAvailable) {
-    lines.push(
-      formatUpdateTable([
-        ['Status', `${colors.yellow('\u26a0')} Update Available`],
-        ['Current', update.currentVersion],
-        ['Latest', colors.green(update.latestVersion ?? '')],
-      ]),
-    );
-    lines.push('');
-    lines.push('   Run: bunx cc-safety-net@latest doctor');
-    lines.push('   Or:  npx cc-safety-net@latest doctor');
-    return lines.join('\n');
+  if (update.latestVersion === null) {
+    return section([
+      ['Status', colors.dim('Skipped')],
+      ['Installed', update.currentVersion],
+    ]);
   }
-
-  lines.push(
-    formatUpdateTable([
+  if (!update.updateAvailable) {
+    return section([
       ['Status', `${colors.green('\u2713')} Up to date`],
       ['Version', update.currentVersion],
+    ]);
+  }
+  return [
+    section([
+      ['Status', `${colors.yellow('\u26a0')} Update Available`],
+      ['Current', update.currentVersion],
+      ['Latest', colors.green(update.latestVersion)],
     ]),
-  );
-  return lines.join('\n');
-}
-
-function formatUpdateTable(rows: string[][]): string {
-  return formatAsciiTable({ rows });
+    '',
+    '   Run: bunx cc-safety-net@latest doctor',
+    '   Or:  npx cc-safety-net@latest doctor',
+  ].join('\n');
 }
 
 export function formatSystemInfoSection(system: SystemInfo): string {
-  const lines: string[] = [];
-  lines.push('System Info');
-  lines.push(formatSystemInfoTable(system));
-
-  return lines.join('\n');
-}
-
-function formatSystemInfoTable(system: SystemInfo): string {
-  const headers = ['Component', 'Version'];
-
-  const formatValue = (value: string | null): string => {
-    if (value === null) return colors.dim('not found');
-    return value;
-  };
-
-  const rowData = [
-    { label: 'cc-safety-net', value: system.version },
-    ...doctorIntegrationOrder.map((id) => ({
-      label: getIntegrationDisplayName(id),
-      value: system.versions[id] ?? null,
-    })),
-    { label: 'Node.js', value: system.nodeVersion },
-    { label: 'npm', value: system.npmVersion },
-    { label: 'Bun', value: system.bunVersion },
-    { label: 'Platform', value: system.platform },
+  const version = (value: string | null | undefined) => value ?? colors.dim('not found');
+  const rows = [
+    ['cc-safety-net', system.version],
+    ...doctorIntegrationOrder.map((id) => [
+      getIntegrationDisplayName(id),
+      version(system.versions[id]),
+    ]),
+    ['Node.js', version(system.nodeVersion)],
+    ['npm', version(system.npmVersion)],
+    ['Bun', version(system.bunVersion)],
+    ['Platform', system.platform],
   ];
-
-  const rows = rowData.map((r) => [r.label, formatValue(r.value)]);
-
-  return formatAsciiTable({ headers, rows });
+  return `System Info\n${formatAsciiTable({ headers: ['Component', 'Version'], rows })}`;
 }
 
 export function formatSummary(report: DoctorReport): string {

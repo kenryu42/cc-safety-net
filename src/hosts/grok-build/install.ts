@@ -2,6 +2,7 @@ import { existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import type { Environment } from '@/core/environment';
 import { atomicWriteFile } from '@/core/io/atomic-write';
+import { isRecord } from '@/core/is-record';
 import {
   canonicalPreToolUseEntry,
   isInstalledOnceCanonically,
@@ -26,10 +27,6 @@ export function getGrokBuildHooksPath(environment: Environment): string {
 }
 
 type GrokBuildConfig = { hooks?: unknown; [key: string]: unknown };
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
 
 function parseGrokBuildConfig(raw: string): GrokBuildConfig | null {
   try {

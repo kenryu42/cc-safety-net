@@ -1,5 +1,9 @@
 const HELP_FLAGS = ['-h', '--help'];
 
+export function helpOption() {
+  return { flags: HELP_FLAGS.join(', '), description: 'Show this help' };
+}
+
 export function parseCommandArgs<
   Flag extends string,
   Valued extends string,
@@ -96,7 +100,7 @@ export function parseCommandArgs<
   return { flags, values, lists, positionals, help, errors };
 }
 
-export function reportCommandArgErrors(errors: readonly string[]): boolean {
+export function reportCommandErrors(errors: readonly string[]): boolean {
   for (const error of errors) console.error(error);
   return errors.length > 0;
 }

@@ -42,32 +42,24 @@ export type DestructiveCommandRuleOverride = 'on' | 'off';
 
 export type RuleMessage = { reason: string; intent?: BlockIntent };
 
+type GuiRuleSettings = {
+  enabled: boolean;
+  overrides: Record<string, DestructiveCommandRuleOverride>;
+  messages?: Record<string, RuleMessage>;
+  allow_paths: string[];
+};
+
 export type GuiPolicy = {
   version: 1;
   safety: {
     level: PolicySafetyLevel;
-    overrides: {
-      fail_closed?: boolean;
-      paranoid_rm?: boolean;
-      paranoid_interpreters?: boolean;
-    };
+    overrides: Partial<Record<RuleActivationCapability, boolean>>;
   };
   workflow: {
     worktree_mode: boolean;
   };
-  destructive_command_protection: {
-    enabled: boolean;
-    overrides: Record<string, DestructiveCommandRuleOverride>;
-    messages?: Record<string, RuleMessage>;
-    allow_paths: string[];
-  };
-  secret_protection: {
-    enabled: boolean;
-    overrides: Record<string, DestructiveCommandRuleOverride>;
-    messages?: Record<string, RuleMessage>;
-    deny_paths: string[];
-    allow_paths: string[];
-  };
+  destructive_command_protection: GuiRuleSettings;
+  secret_protection: GuiRuleSettings & { deny_paths: string[] };
   audit: {
     retention_days: number;
   };
@@ -110,7 +102,7 @@ export type EffectivePolicy = {
   readonly heredocDataWrappers: readonly string[];
   readonly commandTools: readonly { readonly name: string; readonly cwd?: string | false }[];
   readonly safety: {
-    readonly level: 'standard' | 'strict' | 'paranoid';
+    readonly level: PolicySafetyLevel;
     readonly overrides?: {
       readonly failClosed?: boolean;
       readonly paranoidRm?: boolean;
@@ -161,22 +153,12 @@ export function describePolicyScope(scope: PolicyScopes['levelScope']): string {
   return scope === 'default' ? 'built-in default' : `${scope} policy`;
 }
 
-export type PolicySnapshot =
-  | {
-      readonly state: 'ready';
-      readonly policy: EffectivePolicy;
-      readonly diagnostics: readonly string[];
-      readonly ruleMetadata: Readonly<Record<string, CustomRuleMetadata>>;
-      readonly policyScopes?: PolicyScopes;
-    }
-  | {
-      readonly state: 'degraded';
-      readonly policy: EffectivePolicy;
-      readonly diagnostics: readonly string[];
-      readonly reason: string;
-      readonly ruleMetadata: Readonly<Record<string, CustomRuleMetadata>>;
-      readonly policyScopes?: PolicyScopes;
-    };
+export type PolicySnapshot = ConfigStateInfo & {
+  readonly policy: EffectivePolicy;
+  readonly diagnostics: readonly string[];
+  readonly ruleMetadata: Readonly<Record<string, CustomRuleMetadata>>;
+  readonly policyScopes?: PolicyScopes;
+};
 
 export type ConfigStateInfo =
   | { readonly state: 'ready' }

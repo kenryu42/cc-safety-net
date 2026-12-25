@@ -1,3 +1,4 @@
+import { helpOption } from '@/cli/args';
 import type { Command } from './types';
 
 export const explainCommand = {
@@ -20,10 +21,7 @@ export const explainCommand = {
       argument: '<auto|posix|powershell>',
       description: 'Parse the command as this shell (default: auto)',
     },
-    {
-      flags: '-h, --help',
-      description: 'Show this help',
-    },
+    helpOption(),
   ],
   examples: [
     'cc-safety-net explain "git reset --hard"',

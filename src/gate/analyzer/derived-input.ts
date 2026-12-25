@@ -74,17 +74,34 @@ function analyzeDynamicStructure(
   if (dynamicIndexes.length === 0) return null;
 
   const head = normalizeCommandToken(words[0]?.text ?? '');
+  if (head === 'xargs' || head === 'parallel') {
+    const tokens = words.map(analysisWordText);
+    const childStart =
+      head === 'xargs'
+        ? extractXargsChildCommandWithInfo(tokens).childStart
+        : extractParallelChildStart(tokens);
+    return analyzeDynamicChildStructure(
+      dialect,
+      words.slice(childStart),
+      head,
+      environment,
+      strict,
+      policy,
+    );
+  }
+
+  const structureEnabled = () =>
+    destructiveCommandRuleIsEnabled(policy, 'shell.dynamic-structure', strict);
+  const structureMatch = () =>
+    filterDestructiveCommandMatch(
+      destructiveCommandMatch('shell.dynamic-structure', REASON_DYNAMIC_STRUCTURE),
+      policy,
+    );
   if (head === 'git') {
     const gitWords = analyzedViewWords(dialect, words);
     const subcommandIndex = findGitSubcommandIndex(gitWords);
-    if (
-      destructiveCommandRuleIsEnabled(policy, 'shell.dynamic-structure', strict) &&
-      dynamicIndexes.some((index) => index <= subcommandIndex)
-    ) {
-      return filterDestructiveCommandMatch(
-        destructiveCommandMatch('shell.dynamic-structure', REASON_DYNAMIC_STRUCTURE),
-        policy,
-      );
+    if (structureEnabled() && dynamicIndexes.some((index) => index <= subcommandIndex)) {
+      return structureMatch();
     }
     if (filterDestructiveCommandMatch(analyzeGitMatch(gitWords, { environment }), policy))
       return null;
@@ -93,29 +110,20 @@ function analyzeDynamicStructure(
       (word, index) => index > subcommandIndex && analysisWordText(word) === '--',
     );
     if (
-      destructiveCommandRuleIsEnabled(policy, 'shell.dynamic-structure', strict) &&
+      structureEnabled() &&
       subcommand &&
       GIT_RULE_SUBCOMMANDS.has(subcommand) &&
       dynamicIndexes.some(
         (index) => index > subcommandIndex && (dataBoundary === -1 || index < dataBoundary),
       )
     ) {
-      return filterDestructiveCommandMatch(
-        destructiveCommandMatch('shell.dynamic-structure', REASON_DYNAMIC_STRUCTURE),
-        policy,
-      );
+      return structureMatch();
     }
     return null;
   }
 
   if (head === 'find') {
-    return destructiveCommandRuleIsEnabled(policy, 'shell.dynamic-structure', strict) &&
-      hasDynamicFindStructure(words)
-      ? filterDestructiveCommandMatch(
-          destructiveCommandMatch('shell.dynamic-structure', REASON_DYNAMIC_STRUCTURE),
-          policy,
-        )
-      : null;
+    return structureEnabled() && hasDynamicFindStructure(words) ? structureMatch() : null;
   }
 
   if (head === 'rm') {
@@ -124,39 +132,16 @@ function analyzeDynamicStructure(
     );
 
     const trailingJudgedByRmRules = hasRecursiveForceFlags(words.map(analysisWordText));
-    return destructiveCommandRuleIsEnabled(policy, 'shell.dynamic-structure', strict) &&
+    return structureEnabled() &&
       dynamicIndexes.some(
         (index) =>
           (dataBoundary === -1 || index < dataBoundary) &&
           (index < words.length - 1 || !trailingJudgedByRmRules),
       )
-      ? filterDestructiveCommandMatch(
-          destructiveCommandMatch('shell.dynamic-structure', REASON_DYNAMIC_STRUCTURE),
-          policy,
-        )
+      ? structureMatch()
       : null;
   }
 
-  if (head === 'xargs') {
-    return analyzeDynamicChildStructure(
-      dialect,
-      words.slice(extractXargsChildCommandWithInfo(words.map(analysisWordText)).childStart),
-      'xargs',
-      environment,
-      strict,
-      policy,
-    );
-  }
-  if (head === 'parallel') {
-    return analyzeDynamicChildStructure(
-      dialect,
-      words.slice(extractParallelChildStart(words.map(analysisWordText))),
-      'parallel',
-      environment,
-      strict,
-      policy,
-    );
-  }
   return null;
 }
 

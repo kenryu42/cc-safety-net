@@ -1,3 +1,4 @@
+import { helpOption } from '@/cli/args';
 import type { Command } from './types';
 
 export const statuslineCommand = {
@@ -9,10 +10,7 @@ export const statuslineCommand = {
       flags: '-cc, --claude-code',
       description: 'Print status line for Claude Code',
     },
-    {
-      flags: '-h, --help',
-      description: 'Show this help',
-    },
+    helpOption(),
   ],
   examples: ['cc-safety-net statusline -cc', 'cc-safety-net statusline --claude-code'],
 } satisfies Command;

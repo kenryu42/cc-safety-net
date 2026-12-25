@@ -1,10 +1,11 @@
 import { mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { createInterface } from 'node:readline';
-import { parseCommandArgs } from '@/cli/args';
+import { parseCommandArgs, reportCommandErrors } from '@/cli/args';
 import { policyCommand } from '@/cli/commands/policy';
 import { printCommandHelp } from '@/cli/help';
 import type { Environment } from '@/core/environment';
+import { isRecord } from '@/core/is-record';
 import { writeJsonAtomic } from '@/core/policy/config-file';
 import {
   buildProjectPolicyFileValue,
@@ -57,10 +58,7 @@ export async function runPolicyCommand(
       : []),
     ...parsed.positionals.slice(2).map((extra) => `Unexpected policy argument: ${extra}`),
   ];
-  if (errors.length > 0) {
-    for (const error of errors) console.error(error);
-    return 1;
-  }
+  if (reportCommandErrors(errors)) return 1;
   const file = parsed.positionals[1];
   if (!subcommand || !file) {
     printCommandHelp(policyCommand, console.error);
@@ -181,8 +179,4 @@ function printPolicyDiff(current: GuiPolicy, proposed: GuiPolicy, global: boolea
   for (const row of rows) {
     console.log(`  ${row.field}: ${row.before ?? UNSET} -> ${row.after ?? UNSET}`);
   }
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return !!value && typeof value === 'object' && !Array.isArray(value);
 }

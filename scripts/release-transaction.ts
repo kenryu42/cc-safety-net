@@ -3,14 +3,15 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { assertExactReleaseBase, pushReleaseAtomically } from './release-git';
-import { assertReleaseVersion, classifyReleaseState } from './release-state';
+import {
+  assertReleaseVersion,
+  classifyReleaseState,
+  releaseManifests,
+  requiredArgument,
+} from './release-state';
 
 const RELEASE_PATHS = [
-  'package.json',
-  '.claude-plugin/plugin.json',
-  '.codex-plugin/plugin.json',
-  '.cursor-plugin/plugin.json',
-  'kimi.plugin.json',
+  ...Object.values(releaseManifests),
   'assets/cc-safety-net.schema.json',
   'dist',
 ] as const;
@@ -21,24 +22,10 @@ function runGit(cwd: string, args: string[], allowFailure = false) {
   throw new Error(result.stderr.toString().trim() || `git ${args[0]} failed`);
 }
 
-function argument(name: string): string {
-  const index = process.argv.indexOf(name);
-  const value = index === -1 ? undefined : process.argv[index + 1];
-  if (value) return value;
-  throw new Error(`${name} is required`);
-}
-
-function manifestVersion(path: string): string {
-  const version = (JSON.parse(readFileSync(path, 'utf8')) as { version?: unknown }).version;
+function manifestVersion(text: string, label: string): string {
+  const version = (JSON.parse(text) as { version?: unknown }).version;
   if (typeof version === 'string') return version;
-  throw new Error(`${path} has no string version`);
-}
-
-function committedManifestVersion(cwd: string, path: string): string {
-  const result = runGit(cwd, ['show', `HEAD:${path}`]);
-  const version = (JSON.parse(result.stdout.toString()) as { version?: unknown }).version;
-  if (typeof version === 'string') return version;
-  throw new Error(`Committed ${path} has no string version`);
+  throw new Error(`${label} has no string version`);
 }
 
 function changedReleasePaths(cwd: string): string[] {
@@ -79,19 +66,19 @@ export async function runReleaseTransaction(options: {
   const version = assertReleaseVersion(options.version);
   const tag = `v${version}`;
   await assertExactReleaseBase(options.cwd, options.expectedBase);
-  const workingPackageVersion = manifestVersion(resolve(options.cwd, 'package.json'));
-  const workingPluginVersion = manifestVersion(
-    resolve(options.cwd, '.claude-plugin', 'plugin.json'),
-  );
-  const workingCodexPluginVersion = manifestVersion(
-    resolve(options.cwd, '.codex-plugin', 'plugin.json'),
-  );
+  const workingVersion = (relativePath: string) => {
+    const path = resolve(options.cwd, relativePath);
+    return manifestVersion(readFileSync(path, 'utf8'), path);
+  };
+  const workingPackageVersion = workingVersion(releaseManifests.package);
+  const workingPluginVersion = workingVersion(releaseManifests.claude);
+  const workingCodexPluginVersion = workingVersion(releaseManifests.codex);
   if (
     workingPackageVersion !== version ||
     workingPluginVersion !== version ||
     workingCodexPluginVersion !== version ||
-    manifestVersion(resolve(options.cwd, '.cursor-plugin/plugin.json')) !== version ||
-    manifestVersion(resolve(options.cwd, 'kimi.plugin.json')) !== version
+    workingVersion(releaseManifests.cursor) !== version ||
+    workingVersion(releaseManifests.kimi) !== version
   ) {
     throw new Error(`Prepared manifests must all contain ${version}`);
   }
@@ -108,7 +95,7 @@ export async function runReleaseTransaction(options: {
   );
   const tagCommit = tagResult.exitCode === 0 ? tagResult.stdout.toString().trim() : null;
   const packageName = (
-    JSON.parse(readFileSync(resolve(options.cwd, 'package.json'), 'utf8')) as {
+    JSON.parse(readFileSync(resolve(options.cwd, releaseManifests.package), 'utf8')) as {
       name?: unknown;
     }
   ).name;
@@ -116,13 +103,17 @@ export async function runReleaseTransaction(options: {
     throw new Error('package.json has no package name');
   }
   const npmCommit = await lookupNpmCommit(packageName, version, options.registryUrl);
+  const committedVersion = (path: string) => {
+    const result = runGit(options.cwd, ['show', `HEAD:${path}`]);
+    return manifestVersion(result.stdout.toString(), `Committed ${path}`);
+  };
   const state = classifyReleaseState({
     requestedVersion: version,
-    packageVersion: committedManifestVersion(options.cwd, 'package.json'),
-    pluginVersion: committedManifestVersion(options.cwd, '.claude-plugin/plugin.json'),
-    codexVersion: committedManifestVersion(options.cwd, '.codex-plugin/plugin.json'),
-    cursorVersion: committedManifestVersion(options.cwd, '.cursor-plugin/plugin.json'),
-    kimiVersion: committedManifestVersion(options.cwd, 'kimi.plugin.json'),
+    packageVersion: committedVersion(releaseManifests.package),
+    pluginVersion: committedVersion(releaseManifests.claude),
+    codexVersion: committedVersion(releaseManifests.codex),
+    cursorVersion: committedVersion(releaseManifests.cursor),
+    kimiVersion: committedVersion(releaseManifests.kimi),
     headCommit,
     tagCommit,
     npmCommit,
@@ -146,10 +137,10 @@ export async function runReleaseTransaction(options: {
 if (import.meta.main) {
   const result = await runReleaseTransaction({
     cwd: process.cwd(),
-    version: argument('--version'),
-    expectedBase: argument('--expected-base'),
+    version: requiredArgument('--version'),
+    expectedBase: requiredArgument('--expected-base'),
     registryUrl: process.argv.includes('--registry-url')
-      ? argument('--registry-url')
+      ? requiredArgument('--registry-url')
       : 'https://registry.npmjs.org/',
     dryRun: process.argv.includes('--dry-run'),
   });

@@ -19,7 +19,7 @@ export function formatTraceHuman(result: ExplainResult, options?: { asciiOnly?: 
   lines.push('');
 
   const errorStep = result.trace.steps.find((s) => s.type === 'error');
-  if (errorStep && errorStep.type === 'error') {
+  if (errorStep) {
     lines.push('ERROR');
     lines.push(`  ${errorStep.message}`);
     lines.push('');
@@ -35,7 +35,7 @@ export function formatTraceHuman(result: ExplainResult, options?: { asciiOnly?: 
   }
 
   const parseStep = result.trace.steps.find((s) => s.type === 'parse');
-  if (parseStep && parseStep.type === 'parse') {
+  if (parseStep) {
     lines.push('INPUT');
     lines.push(`  ${parseStep.input}`);
     lines.push('');
@@ -58,38 +58,13 @@ export function formatTraceHuman(result: ExplainResult, options?: { asciiOnly?: 
     if (hasMultipleSegments) {
       lines.push('');
 
-      let segCommand = '';
-      if (parseStep && parseStep.type === 'parse') {
-        const tokens = parseStep.segments[seg.index];
-        if (tokens) {
-          segCommand = tokens.join(' ');
-        }
-      }
-
-      const maxLabelLen = width - 4;
-
-      let displayCommand = segCommand;
-      const baseLabel = ` Segment ${seg.index + 1}: `;
-      const suffix = ' ';
-
-      if (segCommand) {
-        const totalLen = baseLabel.length + segCommand.length + suffix.length;
-
-        if (totalLen > maxLabelLen) {
-          const availableForCmd = maxLabelLen - baseLabel.length - suffix.length;
-
-          displayCommand = `${segCommand.substring(0, availableForCmd - 1)}…`;
-        }
-      }
-
-      const labelContent = segCommand
-        ? `${baseLabel}${displayCommand}${suffix}`
-        : ` Segment ${seg.index + 1} `;
-
-      const coloredContent = segCommand
-        ? `${baseLabel}${colors.cyan(displayCommand)}${suffix}`
-        : labelContent;
-
+      const command = parseStep?.segments[seg.index]?.join(' ') ?? '';
+      const baseLabel = ` Segment ${seg.index + 1}${command ? ': ' : ''}`;
+      const available = width - 4 - baseLabel.length - 1;
+      const displayCommand =
+        command.length > available ? `${command.substring(0, available - 1)}…` : command;
+      const labelContent = `${baseLabel}${displayCommand} `;
+      const coloredContent = command ? `${baseLabel}${colors.cyan(displayCommand)} ` : labelContent;
       const segLineLen = width - labelContent.length;
       const leftLen = Math.floor(segLineLen / 2);
       const rightLen = segLineLen - leftLen;
@@ -123,11 +98,7 @@ export function formatTraceHuman(result: ExplainResult, options?: { asciiOnly?: 
         }
 
         for (const line of formattedStep.lines) {
-          if (inRecursion) {
-            lines.push(`  ${box.v} ${line}`);
-          } else {
-            lines.push(line);
-          }
+          lines.push(inRecursion ? `  ${box.v} ${line}` : line);
         }
         if (formattedStep.incrementStep) {
           stepNum++;

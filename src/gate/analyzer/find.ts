@@ -382,32 +382,13 @@ export function getFindExecCommand(
 
 export function findHasDelete(tokens: readonly string[], start: number): boolean {
   let i = start;
-
   while (i < tokens.length) {
-    const token = tokens[i];
-    if (!token) {
-      i++;
-      continue;
-    }
-
-    if (isFindExecPrimary(token)) {
-      i = getFindExecCommand(tokens, i).nextIndex;
-      continue;
-    }
-
-    const arity = getFindPrimaryArity(token);
-    if (arity > 0) {
-      i += arity + 1;
-      continue;
-    }
-
-    if (token === '-delete') {
-      return true;
-    }
-
-    i++;
+    const token = tokens[i] ?? '';
+    if (token === '-delete') return true;
+    i = isFindExecPrimary(token)
+      ? getFindExecCommand(tokens, i).nextIndex
+      : i + 1 + getFindPrimaryArity(token);
   }
-
   return false;
 }
 

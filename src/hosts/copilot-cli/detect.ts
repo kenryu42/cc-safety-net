@@ -2,6 +2,7 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Environment } from '@/core/environment';
 import { stripJsonComments } from '@/core/io/jsonc';
+import { isRecord } from '@/core/is-record';
 import { COPILOT_PLUGIN_DIR, COPILOT_PLUGIN_ID } from '@/hosts/copilot-cli/plugin-id';
 import {
   type DetectContext,
@@ -100,31 +101,26 @@ function _isStringArrayOrAbsent(value: unknown): value is string[] | undefined {
   );
 }
 
-function _isCopilotHookConfig(value: unknown): value is CopilotHookConfig {
-  if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
-  const config = value as Record<string, unknown>;
+function _isCopilotHookConfig(config: unknown): config is CopilotHookConfig {
+  if (!isRecord(config)) return false;
   if (config.disableAllHooks !== undefined && typeof config.disableAllHooks !== 'boolean') {
     return false;
   }
   if (config.hooks === undefined) return true;
-  if (!config.hooks || typeof config.hooks !== 'object' || Array.isArray(config.hooks)) {
-    return false;
-  }
-  const preToolUse = (config.hooks as Record<string, unknown>).preToolUse;
+  if (!isRecord(config.hooks)) return false;
+  const preToolUse = config.hooks.preToolUse;
   if (preToolUse === undefined) return true;
   return (
     Array.isArray(preToolUse) &&
     preToolUse.every(
       (entry) =>
-        entry !== null &&
-        typeof entry === 'object' &&
-        !Array.isArray(entry) &&
-        _isStringOrAbsent((entry as Record<string, unknown>).type) &&
-        _isStringOrAbsent((entry as Record<string, unknown>).command) &&
-        _isStringOrAbsent((entry as Record<string, unknown>).bash) &&
-        _isStringOrAbsent((entry as Record<string, unknown>).powershell) &&
-        _isStringOrAbsent((entry as Record<string, unknown>).exec) &&
-        _isStringArrayOrAbsent((entry as Record<string, unknown>).args),
+        isRecord(entry) &&
+        _isStringOrAbsent(entry.type) &&
+        _isStringOrAbsent(entry.command) &&
+        _isStringOrAbsent(entry.bash) &&
+        _isStringOrAbsent(entry.powershell) &&
+        _isStringOrAbsent(entry.exec) &&
+        _isStringArrayOrAbsent(entry.args),
     )
   );
 }

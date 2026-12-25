@@ -1,6 +1,4 @@
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
+import { isRecord } from '@/core/is-record';
 
 function isManagedHandler(hook: unknown, command: string): hook is Record<string, unknown> {
   return isRecord(hook) && hook.command === command;

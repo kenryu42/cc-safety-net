@@ -21,6 +21,8 @@ const aliasPlugin: BunPlugin = {
   },
 };
 
+const bundleOptions = { minify: true, define: { __PKG_VERSION__: JSON.stringify(pkg.version) } };
+
 export const DEEPSEEK_HARNESS_BUNDLE_PATCH = 'deepseek-harness/cordis.patch.yml';
 const DEEPSEEK_HARNESS_BUNDLE_PATCH_ROWS = [
   '- insert:',
@@ -45,10 +47,7 @@ export async function buildRuntimeBundles(outdir: string) {
       entry: '[dir]/[name].[ext]',
       chunk: 'chunks/[name]-[hash].[ext]',
     },
-    minify: true,
-    define: {
-      __PKG_VERSION__: JSON.stringify(pkg.version),
-    },
+    ...bundleOptions,
     plugins: [aliasPlugin, await freezeGuiAssetsPlugin(), await freezeSkillTemplatePlugin()],
   });
   if (!result.success) return result;
@@ -84,10 +83,7 @@ async function buildBinBundle(outdir: string) {
     target: 'node',
     format: 'cjs',
     splitting: false,
-    minify: true,
-    define: {
-      __PKG_VERSION__: JSON.stringify(pkg.version),
-    },
+    ...bundleOptions,
     plugins: [
       {
         name: 'cli-entry',
@@ -114,17 +110,18 @@ async function buildBinBundle(outdir: string) {
   return result;
 }
 
-export async function buildAmpBundle(outdir: string) {
-  const result = await Bun.build({
-    entrypoints: ['src/entries/amp.ts'],
-    target: 'bun',
+function buildPluginBundle(entry: 'amp' | 'openclaw', target: 'bun' | 'node') {
+  return Bun.build({
+    entrypoints: [`src/entries/${entry}.ts`],
+    target,
     splitting: false,
-    minify: true,
-    define: {
-      __PKG_VERSION__: JSON.stringify(pkg.version),
-    },
+    ...bundleOptions,
     plugins: [aliasPlugin],
   });
+}
+
+export async function buildAmpBundle(outdir: string) {
+  const result = await buildPluginBundle('amp', 'bun');
   if (!result.success) return result;
   const artifact = result.outputs[0];
   if (!artifact) throw new Error('Amp bundle produced no output');
@@ -135,16 +132,7 @@ export async function buildAmpBundle(outdir: string) {
 }
 
 export async function buildOpenClawBundle(outdir: string) {
-  const result = await Bun.build({
-    entrypoints: ['src/entries/openclaw.ts'],
-    target: 'node',
-    splitting: false,
-    minify: true,
-    define: {
-      __PKG_VERSION__: JSON.stringify(pkg.version),
-    },
-    plugins: [aliasPlugin],
-  });
+  const result = await buildPluginBundle('openclaw', 'node');
   if (!result.success) return result;
   const artifact = result.outputs[0];
   if (!artifact) throw new Error('OpenClaw bundle produced no output');

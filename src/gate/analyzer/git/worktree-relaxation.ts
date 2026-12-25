@@ -1,4 +1,4 @@
-import type { WorktreeFacts } from '@/core/git/worktree';
+import { gitConfigValueEnablesRecursiveSubmodules, type WorktreeFacts } from '@/core/git/worktree';
 import type { DestructiveCommandRulePolicy } from '@/core/policy/effective-rules';
 import { extractShortOpts } from '@/core/shell/tokens';
 import type { EnvironmentContext } from '@/gate/analysis';
@@ -201,16 +201,6 @@ function hasRecursiveSubmoduleConfig(
     return true;
   }
   return facts.recursiveSubmodules;
-}
-
-function gitConfigValueEnablesRecursiveSubmodules(value: string): boolean {
-  const normalizedValue = value.toLowerCase();
-  return (
-    normalizedValue !== 'false' &&
-    normalizedValue !== 'no' &&
-    normalizedValue !== 'off' &&
-    normalizedValue !== '0'
-  );
 }
 
 function isIncludeConfigKey(key: string): boolean {

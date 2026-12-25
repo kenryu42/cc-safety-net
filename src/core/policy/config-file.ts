@@ -2,11 +2,11 @@ import { dirname, join, resolve } from 'node:path';
 import type { Environment } from '@/core/environment';
 import {
   bindDelegatedPolicyFilesystemTarget,
-  PolicyFilesystemError,
   type PolicyFilesystemTarget,
   readPolicyFile,
   writePolicyFileAtomic,
 } from '@/core/io/safe-read';
+import { isRecord } from '@/core/is-record';
 import { COMMAND_PATTERN, MAX_REASON_LENGTH } from '@/core/rules/constants';
 import { getUserRulesDir, type UserScopeOptions } from './paths';
 import { collectCustomRuleNames } from './rulebook';
@@ -131,10 +131,6 @@ function legacyReasonIssues(reason: unknown, path: readonly PropertyKey[]): Issu
     : [];
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return !!value && typeof value === 'object' && !Array.isArray(value);
-}
-
 export function validateConfigFile(path: string | PolicyFilesystemTarget): ValidationResult {
   const loaded = readConfigFileInput(path);
   if (!loaded.ok) return loaded.result;
@@ -144,31 +140,20 @@ export function validateConfigFile(path: string | PolicyFilesystemTarget): Valid
 type ConfigFileInput = { ok: true; parsed: unknown } | { ok: false; result: ValidationResult };
 
 function readConfigFileInput(path: string | PolicyFilesystemTarget): ConfigFileInput {
-  const errors: string[] = [];
-  const ruleNames = new Set<string>();
+  const invalid = (message: string): ConfigFileInput => ({
+    ok: false,
+    result: { errors: [message], ruleNames: new Set() },
+  });
 
   try {
     const target = typeof path === 'string' ? bindDelegatedPolicyFilesystemTarget(path) : path;
     const content = readPolicyFile(target);
-    if (content === null) {
-      errors.push(`File not found: ${target.path}`);
-      return { ok: false, result: { errors, ruleNames } };
-    }
-    if (!content.trim()) {
-      errors.push('Config file is empty');
-      return { ok: false, result: { errors, ruleNames } };
-    }
-
+    if (content === null) return invalid(`File not found: ${target.path}`);
+    if (!content.trim()) return invalid('Config file is empty');
     return { ok: true, parsed: JSON.parse(content) as unknown };
   } catch (error) {
-    if (error instanceof PolicyFilesystemError) {
-      errors.push(error.message);
-      return { ok: false, result: { errors, ruleNames } };
-    }
-
-    const message = error instanceof Error ? error.message : String(error);
-    errors.push(error instanceof SyntaxError ? 'Invalid JSON' : message);
-    return { ok: false, result: { errors, ruleNames } };
+    if (error instanceof SyntaxError) return invalid('Invalid JSON');
+    return invalid(error instanceof Error ? error.message : String(error));
   }
 }
 

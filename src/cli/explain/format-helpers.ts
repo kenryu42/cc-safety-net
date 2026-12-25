@@ -2,56 +2,23 @@ import { colorizeToken } from '@/cli/utils/colors';
 import { ENV_FLAGS } from '@/core/policy/env';
 import type { TraceStep } from '@/gate/trace';
 
-export interface BoxChars {
-  dh: string;
-  dv: string;
-  dtl: string;
-  dtr: string;
-  dbl: string;
-  dbr: string;
+type BoxChars = ReturnType<typeof getBoxChars>;
 
-  h: string;
-  v: string;
-  tl: string;
-  tr: string;
-  bl: string;
-  br: string;
-
-  sh: string;
-}
-
-export function getBoxChars(asciiOnly: boolean): BoxChars {
-  if (asciiOnly) {
-    return {
-      dh: '=',
-      dv: '|',
-      dtl: '+',
-      dtr: '+',
-      dbl: '+',
-      dbr: '+',
-      h: '-',
-      v: '|',
-      tl: '+',
-      tr: '+',
-      bl: '+',
-      br: '+',
-      sh: '=',
-    };
-  }
+export function getBoxChars(asciiOnly: boolean) {
   return {
-    dh: '═',
-    dv: '║',
-    dtl: '╔',
-    dtr: '╗',
-    dbl: '╚',
-    dbr: '╝',
-    h: '─',
-    v: '│',
-    tl: '┌',
-    tr: '┐',
-    bl: '└',
-    br: '┘',
-    sh: '━',
+    dh: asciiOnly ? '=' : '═',
+    dv: asciiOnly ? '|' : '║',
+    dtl: asciiOnly ? '+' : '╔',
+    dtr: asciiOnly ? '+' : '╗',
+    dbl: asciiOnly ? '+' : '╚',
+    dbr: asciiOnly ? '+' : '╝',
+    h: asciiOnly ? '-' : '─',
+    v: asciiOnly ? '|' : '│',
+    tl: asciiOnly ? '+' : '┌',
+    tr: asciiOnly ? '+' : '┐',
+    bl: asciiOnly ? '+' : '└',
+    br: asciiOnly ? '+' : '┘',
+    sh: asciiOnly ? '=' : '━',
   };
 }
 
@@ -63,10 +30,6 @@ export function formatHeader(box: BoxChars, width: number): string[] {
     `${box.dv}${title}${' '.repeat(padding)}${box.dv}`,
     `${box.dbl}${box.dh.repeat(width)}${box.dbr}`,
   ];
-}
-
-function formatTokenArray(tokens: readonly string[]): string {
-  return JSON.stringify(tokens);
 }
 
 export function formatColoredTokenArray(tokens: readonly string[], seed = 0): string {
@@ -102,163 +65,94 @@ export function formatStepStyleD(
   stepNum: number,
   box: BoxChars,
 ): FormattedStep | null {
-  const lines: string[] = [];
+  const numbered = (title: string, ...details: string[]) => ({
+    lines: ['', `STEP ${stepNum} ${box.h} ${title}`, ...details],
+    incrementStep: true,
+  });
 
   switch (step.type) {
     case 'parse':
-      return null;
-
-    case 'env-strip': {
-      lines.push('');
-      lines.push(`STEP ${stepNum} ${box.h} Strip environment variables`);
-      lines.push(`  Removed: ${step.envVars.map((key) => `${key}=<redacted>`).join(', ')}`);
-      lines.push(`  Tokens:  ${formatTokenArray(step.output)}`);
-      return { lines, incrementStep: true };
-    }
-
-    case 'leading-tokens-stripped': {
-      lines.push('');
-      lines.push(`STEP ${stepNum} ${box.h} Strip wrappers`);
-      lines.push(`  Removed: ${step.removed.join(', ')}`);
-      lines.push(`  Tokens:  ${formatTokenArray(step.output)}`);
-      return { lines, incrementStep: true };
-    }
-
-    case 'shell-wrapper': {
-      lines.push('');
-      lines.push(`STEP ${stepNum} ${box.h} Detect shell wrapper`);
-      lines.push(`  Wrapper: ${step.wrapper} -c`);
-      lines.push(`  Inner:   ${step.innerCommand}`);
-      return { lines, incrementStep: true };
-    }
-
-    case 'interpreter': {
-      lines.push('');
-      lines.push(`STEP ${stepNum} ${box.h} Detect interpreter`);
-      lines.push(`  Interpreter: ${step.interpreter}`);
-      lines.push(`  Code:        ${step.codeArg}`);
-      if (step.paranoidBlocked) {
-        lines.push(`  Result:      ✗ BLOCKED (paranoid mode)`);
-      }
-      return { lines, incrementStep: true };
-    }
-
-    case 'busybox': {
-      lines.push('');
-      lines.push(`STEP ${stepNum} ${box.h} Busybox wrapper`);
-      lines.push(`  Subcommand: ${step.subcommand}`);
-      return { lines, incrementStep: true };
-    }
-
-    case 'transparent-wrapper': {
-      lines.push('');
-      lines.push(`STEP ${stepNum} ${box.h} Transparent wrapper`);
-      lines.push(`  Wrapper: ${step.wrapper}`);
-      lines.push(`  Tokens:  ${formatTokenArray(step.output)}`);
-      return { lines, incrementStep: true };
-    }
-
-    case 'recurse':
-      return { lines: [], incrementStep: false };
-
-    case 'script-file': {
-      lines.push('');
-      lines.push(`STEP ${stepNum} ${box.h} Read script file`);
-      lines.push(`  Path: ${step.path}`);
-      lines.push(`  Size: ${step.bytes} bytes`);
-      return { lines, incrementStep: true };
-    }
-
-    case 'rule-check': {
-      lines.push('');
-      lines.push(`STEP ${stepNum} ${box.h} Match rules`);
-      lines.push(`  Rule:   ${step.rule}()`);
-      if (step.matched) {
-        lines.push(`  Result: MATCHED`);
-      } else {
-        lines.push(`  Result: No match`);
-      }
-      return { lines, incrementStep: true };
-    }
-
-    case 'worktree-relaxation': {
-      lines.push('');
-      lines.push(`STEP ${stepNum} ${box.h} Worktree relaxation`);
-      lines.push(`  Mode:   ${ENV_FLAGS.worktree.name}`);
-      lines.push(`  Git cwd: ${step.gitCwd}`);
-      lines.push(`  Result: Allowed local discard in linked worktree`);
-      return { lines, incrementStep: true };
-    }
-
-    case 'temp-root-relaxation': {
-      lines.push('');
-      lines.push(`STEP ${stepNum} ${box.h} Temp-root relaxation`);
-      lines.push(`  Git cwd: ${step.gitCwd}`);
-      lines.push(`  Result: Allowed git discard in a temp-root repository`);
-      return { lines, incrementStep: true };
-    }
-
     case 'tmpdir-check':
-      return null;
-
-    case 'fallback-scan': {
-      if (step.embeddedCommandFound) {
-        lines.push('');
-        lines.push(`STEP ${stepNum} ${box.h} Fallback scan`);
-        lines.push(`  Found: ${step.embeddedCommandFound}`);
-        return { lines, incrementStep: true };
-      }
-      return null;
-    }
-
-    case 'custom-rules-check': {
-      if (step.rulesChecked) {
-        lines.push('');
-        lines.push(`STEP ${stepNum} ${box.h} Custom rules`);
-        if (step.matched) {
-          lines.push(`  Result: MATCHED`);
-        } else {
-          lines.push(`  Result: No match`);
-        }
-        return { lines, incrementStep: true };
-      }
-      return null;
-    }
-
     case 'cwd-change':
-      return null;
-
-    case 'dangerous-text': {
-      if (step.matched) {
-        lines.push('');
-        lines.push(`STEP ${stepNum} ${box.h} Dangerous text check`);
-        lines.push(`  Token:  ${step.token}`);
-        lines.push(`  Result: MATCHED`);
-        return { lines, incrementStep: true };
-      }
-      return null;
-    }
-
-    case 'strict-unparseable': {
-      lines.push('');
-      lines.push(`STEP ${stepNum} ${box.h} Strict mode check`);
-      lines.push(`  Command: ${step.rawCommand}`);
-      lines.push(`  Result:  ✗ UNPARSEABLE`);
-      return { lines, incrementStep: true };
-    }
-
     case 'segment-skipped':
       return null;
-
-    case 'error': {
-      lines.push('');
-      lines.push(`ERROR: ${step.message}`);
-      return { lines, incrementStep: false };
-    }
-
-    default: {
-      const _exhaustive: never = step;
-      return _exhaustive;
-    }
+    case 'env-strip':
+      return numbered(
+        'Strip environment variables',
+        `  Removed: ${step.envVars.map((key) => `${key}=<redacted>`).join(', ')}`,
+        `  Tokens:  ${JSON.stringify(step.output)}`,
+      );
+    case 'leading-tokens-stripped':
+      return numbered(
+        'Strip wrappers',
+        `  Removed: ${step.removed.join(', ')}`,
+        `  Tokens:  ${JSON.stringify(step.output)}`,
+      );
+    case 'shell-wrapper':
+      return numbered(
+        'Detect shell wrapper',
+        `  Wrapper: ${step.wrapper} -c`,
+        `  Inner:   ${step.innerCommand}`,
+      );
+    case 'interpreter':
+      return numbered(
+        'Detect interpreter',
+        `  Interpreter: ${step.interpreter}`,
+        `  Code:        ${step.codeArg}`,
+        ...(step.paranoidBlocked ? ['  Result:      ✗ BLOCKED (paranoid mode)'] : []),
+      );
+    case 'busybox':
+      return numbered('Busybox wrapper', `  Subcommand: ${step.subcommand}`);
+    case 'transparent-wrapper':
+      return numbered(
+        'Transparent wrapper',
+        `  Wrapper: ${step.wrapper}`,
+        `  Tokens:  ${JSON.stringify(step.output)}`,
+      );
+    case 'recurse':
+      return { lines: [], incrementStep: false };
+    case 'script-file':
+      return numbered('Read script file', `  Path: ${step.path}`, `  Size: ${step.bytes} bytes`);
+    case 'rule-check':
+      return numbered(
+        'Match rules',
+        `  Rule:   ${step.rule}()`,
+        `  Result: ${step.matched ? 'MATCHED' : 'No match'}`,
+      );
+    case 'worktree-relaxation':
+      return numbered(
+        'Worktree relaxation',
+        `  Mode:   ${ENV_FLAGS.worktree.name}`,
+        `  Git cwd: ${step.gitCwd}`,
+        '  Result: Allowed local discard in linked worktree',
+      );
+    case 'temp-root-relaxation':
+      return numbered(
+        'Temp-root relaxation',
+        `  Git cwd: ${step.gitCwd}`,
+        '  Result: Allowed git discard in a temp-root repository',
+      );
+    case 'fallback-scan':
+      return step.embeddedCommandFound
+        ? numbered('Fallback scan', `  Found: ${step.embeddedCommandFound}`)
+        : null;
+    case 'custom-rules-check':
+      return step.rulesChecked
+        ? numbered('Custom rules', `  Result: ${step.matched ? 'MATCHED' : 'No match'}`)
+        : null;
+    case 'dangerous-text':
+      return step.matched
+        ? numbered('Dangerous text check', `  Token:  ${step.token}`, '  Result: MATCHED')
+        : null;
+    case 'strict-unparseable':
+      return numbered(
+        'Strict mode check',
+        `  Command: ${step.rawCommand}`,
+        '  Result:  ✗ UNPARSEABLE',
+      );
+    case 'error':
+      return { lines: ['', `ERROR: ${step.message}`], incrementStep: false };
+    default:
+      return step satisfies never;
   }
 }

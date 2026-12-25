@@ -12,6 +12,10 @@ import {
   type CommandWord,
   type CommandWordPart,
   getCalledCommandName,
+  getCalledFunctionBody,
+  hasOutputProcessSubstitution,
+  isBareLiteral,
+  isBareWord,
   readPowerShellHereStringHeader,
 } from '@/core/shell/model';
 import { DEFAULT_COMMAND_PARSER_LIMITS, parseCommand } from '@/core/shell/parse';
@@ -1073,24 +1077,6 @@ function heredocSubstitutions(view: CommandView, body: CommandSpan): readonly Co
   );
 }
 
-function getCalledFunctionBody(
-  view: CommandView,
-  functions: ReadonlyMap<string, CommandProgram>,
-): CommandProgram | undefined {
-  const name = getCalledCommandName(view);
-  return name === undefined ? undefined : functions.get(name);
-}
-
-function isBareLiteral(word: CommandWord | undefined): word is CommandWord {
-  return (
-    word !== undefined && word.provenance === 'literal' && !word.quoted && word.raw === word.text
-  );
-}
-
-function isBareWord(word: CommandWord | undefined, text: string): boolean {
-  return isBareLiteral(word) && word.text === text;
-}
-
 function isMessageSinkConsumer(words: readonly CommandWord[]): boolean {
   if (isBareWord(words[0], 'git')) return isBareWord(words[1], 'commit');
   if (!isBareWord(words[0], 'gh') || !isBareWord(words[2], 'create')) return false;
@@ -1121,13 +1107,5 @@ function isDataSinkHeredocConsumer(
     isDataSink &&
     !view.words.some(hasOutputProcessSubstitution) &&
     !view.redirections.some((redirection) => hasOutputProcessSubstitution(redirection.target))
-  );
-}
-
-function hasOutputProcessSubstitution(word: CommandWord | undefined): boolean {
-  return (
-    word?.parts.some(
-      (part) => part.provenance === 'command-substitution' && part.raw.startsWith('>('),
-    ) ?? false
   );
 }

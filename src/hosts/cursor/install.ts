@@ -2,6 +2,7 @@ import { existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import type { Environment } from '@/core/environment';
 import { atomicWriteFile } from '@/core/io/atomic-write';
+import { isRecord } from '@/core/is-record';
 import { runNativeCommand } from '@/hosts/install/native';
 import type { InstallResult } from '@/hosts/install/types';
 import { managedHookCommands } from '@/hosts/managed-command';
@@ -45,10 +46,6 @@ export async function uninstallCursorPlugin(environment: Environment): Promise<s
     `Removed the ${CURSOR_MARKETPLACE_NAME} marketplace from your Cursor account.`,
     'If /plugins in cursor-agent still lists CC Safety Net as installed, uninstall it there.',
   ].join('\n');
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
 function canonicalCursorEntry(): CursorEntry {

@@ -3,7 +3,11 @@ import type { DestructiveCommandRulePolicy } from '@/core/policy/effective-rules
 import type { EffectivePolicy } from '@/core/policy/types';
 import type { DestructiveCommandRuleMatch } from '@/core/rules/types';
 import { getBasename } from '@/core/shell/tokens';
-import type { EnvironmentContext, ProtectedGitMetadata } from '@/gate/analysis';
+import type {
+  AnalyzeNestedOverrides,
+  EnvironmentContext,
+  ProtectedGitMetadata,
+} from '@/gate/analysis';
 import { isStandardCommandWrapper, unwrapTransparentWrapper } from './transparent-wrappers';
 import { reconstructEnvSplitWords, stripWrappersWithInfo } from './wrapper-prelude';
 
@@ -23,6 +27,14 @@ export interface NestedCommandAnalyzeContext extends ChildCommandContext {
   allowTmpdirVar: boolean;
   worktreeMode?: boolean;
   protectedGitMetadata: ProtectedGitMetadata | null;
+  analyzeChild: (
+    tokens: readonly string[],
+    child: ChildProvenance,
+  ) => DestructiveCommandRuleMatch | null;
+  analyzeNested: (
+    command: string,
+    overrides?: AnalyzeNestedOverrides,
+  ) => DestructiveCommandRuleMatch | null;
 }
 
 export interface NormalizedChildCommand {

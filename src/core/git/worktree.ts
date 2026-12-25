@@ -358,12 +358,6 @@ function isIncludeConfigSection(section: string): boolean {
   return section === 'include' || section.startsWith('includeif ');
 }
 
-function gitConfigValueEnablesRecursiveSubmodules(value: string): boolean {
-  const normalizedValue = value.toLowerCase();
-  return (
-    normalizedValue !== 'false' &&
-    normalizedValue !== 'no' &&
-    normalizedValue !== 'off' &&
-    normalizedValue !== '0'
-  );
+export function gitConfigValueEnablesRecursiveSubmodules(value: string): boolean {
+  return !['false', 'no', 'off', '0'].includes(value.toLowerCase());
 }

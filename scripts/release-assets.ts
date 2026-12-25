@@ -1,6 +1,7 @@
 #!/usr/bin/env bun
 
 import { readFileSync } from 'node:fs';
+import { requiredArgument } from './release-state';
 
 interface ReleaseAssetState {
   draft: boolean;
@@ -24,15 +25,8 @@ export function planReleaseAssets(state: ReleaseAssetState, expectedAssets: read
   };
 }
 
-function argument(name: string): string {
-  const index = process.argv.indexOf(name);
-  const value = index === -1 ? undefined : process.argv[index + 1];
-  if (value) return value;
-  throw new Error(`${name} is required`);
-}
-
 if (import.meta.main) {
-  const release = JSON.parse(readFileSync(argument('--state'), 'utf8')) as {
+  const release = JSON.parse(readFileSync(requiredArgument('--state'), 'utf8')) as {
     draft?: unknown;
     prerelease?: unknown;
     assets?: Array<{ name?: unknown }>;
