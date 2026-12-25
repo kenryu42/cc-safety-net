@@ -29,6 +29,8 @@ CC Safety Net (Coding CLI Safety Net) blocks destructive commands and access to 
 
 ## Sponsors
 
+Sponsors fund development. A listing isn't an endorsement.
+
 <p><sub><a href="https://ccsafetynet.com/sponsor">Want to appear here? →</a></sub></p>
 
 <br>
