@@ -81,6 +81,21 @@ const adapters = [
     denyReason: getClaudeStyleDenyReason,
   },
   {
+    agent: 'qwen-code',
+    flag: '-qc',
+    commandInput: (command: string, cwd: string, home: string, sessionId: string) => ({
+      session_id: sessionId,
+      transcript_path: join(home, '.qwen', 'projects', 'workspace', 'chats', `${sessionId}.jsonl`),
+      cwd,
+      hook_event_name: 'PreToolUse',
+      permission_mode: 'default',
+      tool_name: 'run_shell_command',
+      tool_input: { command, description: 'Run the command', is_background: false },
+      tool_use_id: `${sessionId}-tool-use`,
+    }),
+    denyReason: getClaudeStyleDenyReason,
+  },
+  {
     agent: 'droid',
     flag: '-fd',
     commandInput: (command: string, cwd: string, home: string, sessionId: string) => ({

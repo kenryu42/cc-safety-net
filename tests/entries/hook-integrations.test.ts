@@ -15,6 +15,8 @@ const HOOK_ARGS: readonly (readonly [readonly string[], string | undefined])[] =
   [[], undefined],
   [['--kimi-code'], 'kimi-code'],
   [['-kc'], 'kimi-code'],
+  [['--qwen-code'], 'qwen-code'],
+  [['-qc'], 'qwen-code'],
   [['--coding-cli'], 'claude-code'],
   [['--claude-code'], 'claude-code'],
   [['-cc'], 'claude-code'],
@@ -138,6 +140,14 @@ const HOOK_TABLE = [
     legacyFlags: [],
     legacyTopLevelFlags: [],
   },
+  {
+    id: 'qwen-code',
+    displayName: 'Qwen Code',
+    description: 'Run as Qwen Code PreToolUse hook',
+    flags: ['-qc', '--qwen-code'],
+    legacyFlags: [],
+    legacyTopLevelFlags: [],
+  },
 ] as const;
 
 const idOf = (integration: { id: string } | undefined): string | undefined => integration?.id;
@@ -250,6 +260,12 @@ describe('the host catalog', () => {
       },
       { id: 'pi', flag: '--pi', artifactKind: 'package', probeCommand: ['pi', '--version'] },
       {
+        id: 'qwen-code',
+        flag: '--qwen-code',
+        artifactKind: 'hook config',
+        probeCommand: ['qwen', '--version'],
+      },
+      {
         id: 'vscode',
         flag: '--vscode',
         artifactKind: 'plugin',
@@ -276,6 +292,7 @@ describe('the host catalog', () => {
       openclaw: 'OpenClaw',
       opencode: 'OpenCode',
       pi: 'Pi',
+      'qwen-code': 'Qwen Code',
       vscode: 'VS Code',
     });
     for (const id of Object.keys(portedDisplayNames) as IntegrationId[]) {

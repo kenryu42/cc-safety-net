@@ -11,6 +11,7 @@ import { runGeminiCLIHook } from '@/hosts/gemini-cli/hook';
 import { runGrokBuildHook } from '@/hosts/grok-build/hook';
 import { runHermesAgentHook } from '@/hosts/hermes-agent/hook';
 import { runKimiCodeHook } from '@/hosts/kimi-code/hook';
+import { runQwenCodeHook } from '@/hosts/qwen-code/hook';
 
 type HookIntegration = {
   id: RuntimeHookIntegrationId;
@@ -34,6 +35,7 @@ const hookRunners = {
   'grok-build': runGrokBuildHook,
   'hermes-agent': runHermesAgentHook,
   'kimi-code': runKimiCodeHook,
+  'qwen-code': runQwenCodeHook,
 } satisfies Record<RuntimeHookIntegrationId, () => Promise<void>>;
 
 const hookIntegrations: readonly HookIntegration[] = runtimeHookIntegrationMetadata.map(

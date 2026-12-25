@@ -12,8 +12,12 @@ function isManagedEntry(entry: unknown, command: string): entry is Record<string
   );
 }
 
-export function canonicalPreToolUseEntry(command: string, timeout: number) {
-  return { hooks: [{ type: 'command', command, timeout }] };
+export function canonicalPreToolUseEntry(
+  command: string,
+  timeout: number,
+  handlerFields?: Record<string, string>,
+) {
+  return { hooks: [{ type: 'command', command, timeout, ...handlerFields }] };
 }
 
 export function withoutManagedHandlers(entries: readonly unknown[], command: string): unknown[] {
@@ -29,11 +33,13 @@ export function isInstalledOnceCanonically(
   entries: readonly unknown[],
   command: string,
   timeout: number,
+  handlerFields?: Record<string, string>,
 ): boolean {
   const managed = entries.filter((entry) => isManagedEntry(entry, command));
   return (
     managed.length === 1 &&
-    JSON.stringify(managed[0]) === JSON.stringify(canonicalPreToolUseEntry(command, timeout))
+    JSON.stringify(managed[0]) ===
+      JSON.stringify(canonicalPreToolUseEntry(command, timeout, handlerFields))
   );
 }
 
@@ -45,6 +51,7 @@ export function managedEntryDriftErrors(
   entry: Record<string, unknown>,
   command: string,
   timeout: number,
+  handlerFields: Record<string, string> = {},
 ): string[] {
   const managed = Array.isArray(entry.hooks)
     ? entry.hooks.find((hook) => isManagedHandler(hook, command))
@@ -59,5 +66,8 @@ export function managedEntryDriftErrors(
     ...(managed?.timeout === timeout
       ? []
       : [`Managed hook "timeout" is not ${timeout}; reinstall to repair`]),
+    ...Object.entries(handlerFields)
+      .filter(([field, value]) => managed?.[field] !== value)
+      .map(([field, value]) => `Managed hook "${field}" is not "${value}"; reinstall to repair`),
   ];
 }

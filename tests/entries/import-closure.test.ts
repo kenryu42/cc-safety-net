@@ -87,6 +87,7 @@ describe('the hook entry closure', () => {
         'hosts/grok-build/hook.ts',
         'hosts/hermes-agent/hook.ts',
         'hosts/kimi-code/hook.ts',
+        'hosts/qwen-code/hook.ts',
       ].filter((file) => !closure.files.has(file)),
     ).toEqual([]);
     expect([...closure.files].filter(offTheHookPath)).toEqual([]);

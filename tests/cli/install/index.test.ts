@@ -21,7 +21,7 @@ import {
 } from '../../helpers/temp-home';
 
 const TARGET_FLAGS =
-  '--amp, --agy-cli, --claude-code, --codex, --cursor, --deepseek-harness, --devin, --droid, --gemini-cli, --copilot-cli, --grok-build, --hermes-agent, --kimi-code, --openclaw, --opencode, --pi, --vscode';
+  '--amp, --agy-cli, --claude-code, --codex, --cursor, --deepseek-harness, --devin, --droid, --gemini-cli, --copilot-cli, --grok-build, --hermes-agent, --kimi-code, --openclaw, --opencode, --pi, --qwen-code, --vscode';
 
 afterEach(removeTempRoots);
 
@@ -61,6 +61,7 @@ const CONFIG_HOSTS = [
   { flag: '--droid', name: 'Factory Droid', file: '.factory/hooks.json' },
   { flag: '--grok-build', name: 'Grok Build', file: '.grok/hooks/cc-safety-net.json' },
   { flag: '--kimi-code', name: 'Kimi Code', file: '.kimi-code/config.toml' },
+  { flag: '--qwen-code', name: 'Qwen Code', file: '.qwen/settings.json' },
 ] as const;
 
 for (const host of CONFIG_HOSTS) {
