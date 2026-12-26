@@ -145,7 +145,11 @@ process.exit(await child.exited);`,
         sessionId,
         join(
           getHermesAgentPluginDir(
-            createTestEnvironment({ home, tmpdir: tmpdir(), env: new Map() }),
+            createTestEnvironment({
+              home,
+              tmpdir: tmpdir(),
+              env: new Map([['HERMES_HOME', join(home, '.hermes')]]),
+            }),
           ),
           '__init__.py',
         ),

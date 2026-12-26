@@ -112,7 +112,11 @@ describe.skipIf(skipHermes)('packaged Hermes Agent plugin under the real hermes 
       expect(
         existsSync(
           getHermesAgentPluginDir(
-            createTestEnvironment({ home, tmpdir: tmpdir(), env: new Map() }),
+            createTestEnvironment({
+              home,
+              tmpdir: tmpdir(),
+              env: new Map([['HERMES_HOME', join(home, '.hermes')]]),
+            }),
           ),
         ),
       ).toBe(false);
