@@ -1,10 +1,20 @@
 import { afterEach, describe, expect, test } from 'bun:test';
+import { join } from 'node:path';
 import { buildHermesAgentPluginFiles } from '@/hosts/hermes-agent/artifact';
 import { detect as detectHermes } from '@/hosts/hermes-agent/detect';
-import { installHermesAgent, uninstallHermesAgent } from '@/hosts/hermes-agent/install';
+import {
+  getHermesAgentPluginDir,
+  installHermesAgent,
+  uninstallHermesAgent,
+} from '@/hosts/hermes-agent/install';
 import { describeOutcome, type TreeEntry, type TreeSpec } from '../../helpers/fixture-tree';
 import { differential, hostRunner } from '../../helpers/host-differential';
-import { removeTempRoots } from '../../helpers/temp-home';
+import {
+  createTempRoot,
+  environmentFor,
+  isolationEnv,
+  removeTempRoots,
+} from '../../helpers/temp-home';
 
 const DIR = '.hermes/plugins/cc-safety-net';
 const DIR_PATH = `<home>/${DIR}`;
@@ -268,4 +278,23 @@ describe('removing the Hermes Agent plugin', () => {
       [`${DIR}/notes.txt`]: 'mine',
     });
   });
+});
+
+describe('the default Hermes home on Windows', () => {
+  test.skipIf(process.platform !== 'win32')(
+    'is the hermes folder in LOCALAPPDATA when HERMES_HOME is unset',
+    () => {
+      const home = join(createTempRoot('cc-safety-net-hermes-windows-'), 'home');
+      const localAppData = join(home, 'AppData', 'Local');
+
+      expect(
+        getHermesAgentPluginDir(
+          environmentFor(home, isolationEnv(home, { LOCALAPPDATA: localAppData })),
+        ),
+      ).toBe(join(localAppData, 'hermes', 'plugins', 'cc-safety-net'));
+      expect(getHermesAgentPluginDir(environmentFor(home, isolationEnv(home)))).toBe(
+        join(localAppData, 'hermes', 'plugins', 'cc-safety-net'),
+      );
+    },
+  );
 });
