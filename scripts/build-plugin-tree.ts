@@ -19,6 +19,7 @@ const COPIED_PATHS = [
   'hooks/cursor.json',
   'skills/cc-safety-net',
 ];
+const AGENT_PLUGIN_DIR = 'agent-plugin';
 const LOGO_SVG_SOURCE = 'src/gui/frontend/favicon.svg';
 const TREE_LOGO_SVG = 'assets/logo.svg';
 const TREE_LOGO_PNG = './assets/logo.png';
@@ -176,32 +177,6 @@ export async function buildPluginTree(outdir: string) {
       description: cursorPlugin.description,
       logo: TREE_LOGO_SVG,
     }),
-    writeJson(join(outdir, 'plugin.json'), {
-      $schema: 'https://agent-plugins.org/schemas/1.0.0/plugin.schema.json',
-      name: cursorPlugin.name,
-      version: pkg.version,
-      description: cursorPlugin.description,
-      author: cursorPlugin.author,
-      homepage: cursorPlugin.homepage,
-      repository: cursorPlugin.repository,
-      license: cursorPlugin.license,
-      keywords: ['security', 'safety', 'guardrails', 'hooks', 'destructive-commands', 'secrets'],
-    }),
-    writeJson(join(outdir, 'com.github.copilot', 'hooks', 'hooks.json'), {
-      version: 1,
-      hooks: {
-        preToolUse: [
-          {
-            type: 'command',
-            bash: 'node "$CC_SAFETY_NET_PLUGIN_ROOT/dist/bin/cc-safety-net.js" hook --copilot-cli',
-            powershell:
-              "node (Join-Path $env:CC_SAFETY_NET_PLUGIN_ROOT 'dist/bin/cc-safety-net.js') hook --copilot-cli",
-            env: { CC_SAFETY_NET_PLUGIN_ROOT: '${PLUGIN_ROOT}' },
-            timeoutSec: 30,
-          },
-        ],
-      },
-    }),
     writeJson(join(outdir, 'hooks.json'), {
       [cursorPlugin.name]: {
         PreToolUse: [
@@ -214,6 +189,38 @@ export async function buildPluginTree(outdir: string) {
                 timeout: 30,
               },
             ],
+          },
+        ],
+      },
+    }),
+  ]);
+  const agentPlugin = join(outdir, AGENT_PLUGIN_DIR);
+  ['dist', 'skills', 'LICENSE', 'README.md'].forEach((path) =>
+    cpSync(join(outdir, path), join(agentPlugin, path), { recursive: true }),
+  );
+  await Promise.all([
+    writeJson(join(agentPlugin, 'plugin.json'), {
+      $schema: 'https://agent-plugins.org/schemas/1.0.0/plugin.schema.json',
+      name: cursorPlugin.name,
+      version: pkg.version,
+      description: cursorPlugin.description,
+      author: cursorPlugin.author,
+      homepage: cursorPlugin.homepage,
+      repository: cursorPlugin.repository,
+      license: cursorPlugin.license,
+      keywords: ['security', 'safety', 'guardrails', 'hooks', 'destructive-commands', 'secrets'],
+    }),
+    writeJson(join(agentPlugin, 'com.github.copilot', 'hooks', 'hooks.json'), {
+      version: 1,
+      hooks: {
+        preToolUse: [
+          {
+            type: 'command',
+            bash: 'node "$CC_SAFETY_NET_PLUGIN_ROOT/dist/bin/cc-safety-net.js" hook --copilot-cli',
+            powershell:
+              "node (Join-Path $env:CC_SAFETY_NET_PLUGIN_ROOT 'dist/bin/cc-safety-net.js') hook --copilot-cli",
+            env: { CC_SAFETY_NET_PLUGIN_ROOT: '${PLUGIN_ROOT}' },
+            timeoutSec: 30,
           },
         ],
       },
