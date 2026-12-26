@@ -59,13 +59,14 @@ __export(exports_hook, {
   getIntegrationDisplayName: () => getIntegrationDisplayName,
   getStandardHookContext: () => getStandardHookContext,
   getToolCwdHookContext: () => getToolCwdHookContext,
+  helpOption: () => helpOption,
   installIntegrationMetadata: () => installIntegrationMetadata,
   integrationDisplayNames: () => integrationDisplayNames,
   isAnalysisCrash: () => isAnalysisCrash,
   parseCommandArgs: () => parseCommandArgs,
   projectGuardAudit: () => projectGuardAudit,
   pruneExpiredAuditLogs: () => pruneExpiredAuditLogs,
-  reportCommandArgErrors: () => reportCommandArgErrors,
+  reportCommandErrors: () => reportCommandErrors,
   runAntigravityCliHook: () => runAntigravityCliHook,
   runClaudeCodeHook: () => runClaudeCodeHook,
   runCodexHook: () => runCodexHook,
@@ -79,6 +80,7 @@ __export(exports_hook, {
   runHermesAgentHook: () => runHermesAgentHook,
   runKimiCodeHook: () => runKimiCodeHook,
   runPreToolUseHook: () => runPreToolUseHook,
+  runQwenCodeHook: () => runQwenCodeHook,
   runtimeHookIntegrationMetadata: () => runtimeHookIntegrationMetadata,
   sanitizeSessionIdForFilename: () => sanitizeSessionIdForFilename,
   writeAuditLog: () => writeAuditLog,
@@ -89,6 +91,9 @@ module.exports = __toCommonJS(exports_hook);
 
 // src/cli/args.ts
 var HELP_FLAGS = ["-h", "--help"];
+function helpOption() {
+  return { flags: HELP_FLAGS.join(", "), description: "Show this help" };
+}
 function parseCommandArgs(spec, argv) {
   const booleanEntries = Object.entries(spec.booleans ?? {});
   const valueEntries = Object.entries(spec.values ?? {});
@@ -155,7 +160,7 @@ function parseCommandArgs(spec, argv) {
   }
   return { flags, values, lists, positionals, help, errors };
 }
-function reportCommandArgErrors(errors) {
+function reportCommandErrors(errors) {
   for (const error of errors)
     console.error(error);
   return errors.length > 0;
@@ -175,6 +180,7 @@ var import_intake2 = require("./gate.js");
 // src/hosts/hook/common.ts
 var import_denial = require("./core.js");
 var import_environment = require("./core.js");
+var import_is_record = require("./core.js");
 var import_env = require("./core.js");
 var import_tool_input2 = require("./core.js");
 var import_intake = require("./gate.js");
@@ -285,7 +291,7 @@ function rmdirQuietly(dir) {
 }
 
 // src/audit/writer.ts
-var AUDIT_LOG_VERSION = "2.11.1";
+var AUDIT_LOG_VERSION = "2.12.0";
 var COMMAND_MAX_LENGTH = 1e4;
 var SEGMENT_MAX_LENGTH = 2000;
 var TOOL_NAME_MAX_LENGTH = 256;
@@ -403,16 +409,19 @@ function projectGuardAudit(invocation, evaluation, auditAllowed, includeInvocati
 function getInvocationCommand(invocation) {
   return "command" in invocation ? invocation.command ?? "" : "";
 }
-function writeGuardAudit(environment, audit, getSessionId, options) {
-  if (!audit)
-    return;
-  let sessionId;
+function readSessionId(getSessionId) {
   try {
-    sessionId = getSessionId();
+    const id = getSessionId();
+    return typeof id === "string" && id.trim() ? id : undefined;
   } catch {
     return;
   }
-  if (typeof sessionId !== "string" || !sessionId.trim())
+}
+function writeGuardAudit(environment, audit, getSessionId, options) {
+  if (!audit)
+    return;
+  const sessionId = readSessionId(getSessionId);
+  if (!sessionId)
     return;
   writeAuditLog(environment, sessionId, audit.command, audit.segment, audit.reason, audit.cwd, {
     decision: audit.decision,
@@ -428,13 +437,8 @@ function writeGuardAudit(environment, audit, getSessionId, options) {
   });
 }
 function writeIntegrationDenialAudit(environment, denial, getSessionId, options) {
-  let sessionId;
-  try {
-    sessionId = getSessionId();
-  } catch {
-    return;
-  }
-  if (typeof sessionId !== "string" || !sessionId.trim())
+  const sessionId = readSessionId(getSessionId);
+  if (!sessionId)
     return;
   writeAuditLog(environment, sessionId, denial.command ?? "", denial.segment ?? denial.command ?? "", denial.reason, options.cwd ?? null, {
     decision: options.decision ?? "deny",
@@ -547,7 +551,7 @@ async function runHookAdapter(adapter, environment, parsedInput) {
   if (input === undefined) {
     return;
   }
-  if (!input || typeof input !== "object" || Array.isArray(input)) {
+  if (!import_is_record.isRecord(input)) {
     adapter.outputDeny(import_denial.createFailedClosedDenial({ hookFailure: "unreadable hook input" }));
     return;
   }
@@ -660,28 +664,19 @@ function getHookGuardErrorLabel(stage) {
     return "hook secret protection failed";
   return "hook analysis failed";
 }
-function getRawHookToolInput(input) {
-  if (!input || typeof input !== "object" || Array.isArray(input))
-    return;
-  if (Object.hasOwn(input, "tool_input"))
-    return input.tool_input;
+function toolCallArgs(input) {
   const toolCall = input.toolCall;
-  if (toolCall && typeof toolCall === "object" && !Array.isArray(toolCall)) {
-    return toolCall.args;
-  }
-  return;
+  return import_is_record.isRecord(toolCall) ? toolCall.args : undefined;
+}
+function getRawHookToolInput(input) {
+  return Object.hasOwn(input, "tool_input") ? input.tool_input : toolCallArgs(input);
 }
 function getHookAuditCwd(input) {
-  if (!input || typeof input !== "object" || Array.isArray(input))
-    return null;
   const cwd = input.cwd;
   if (typeof cwd === "string")
     return cwd;
-  const toolCall = input.toolCall;
-  if (!toolCall || typeof toolCall !== "object" || Array.isArray(toolCall))
-    return null;
-  const args = toolCall.args;
-  if (!args || typeof args !== "object" || Array.isArray(args))
+  const args = toolCallArgs(input);
+  if (!import_is_record.isRecord(args))
     return null;
   const commandCwd = args.Cwd;
   return typeof commandCwd === "string" ? commandCwd : null;
@@ -876,6 +871,9 @@ var DEEPSEEK_HARNESS_INSTALLER_NPX_PROBE = [
   "--version"
 ];
 var CURSOR_AGENT_PROBE = ["cursor-agent", "--version"];
+function installWithVersionProbe(flag, artifactKind, executable) {
+  return { flag, artifactKind, probeCommand: [executable, "--version"] };
+}
 var catalog = [
   {
     id: "antigravity-cli",
@@ -885,11 +883,7 @@ var catalog = [
       description: "Run as Antigravity CLI PreToolUse hook",
       legacyTopLevelFlags: []
     },
-    install: {
-      flag: "--agy-cli",
-      artifactKind: "plugin",
-      probeCommand: ["agy", "--version"]
-    }
+    install: installWithVersionProbe("--agy-cli", "plugin", "agy")
   },
   {
     id: "claude-code",
@@ -901,11 +895,7 @@ var catalog = [
       description: "Run as Coding CLI PreToolUse hook",
       legacyTopLevelFlags: ["-cc", "--claude-code"]
     },
-    install: {
-      flag: "--claude-code",
-      artifactKind: "plugin",
-      probeCommand: ["claude", "--version"]
-    }
+    install: installWithVersionProbe("--claude-code", "plugin", "claude")
   },
   {
     id: "codex",
@@ -915,11 +905,7 @@ var catalog = [
       description: "Run as a Codex PreToolUse hook",
       legacyTopLevelFlags: []
     },
-    install: {
-      flag: "--codex",
-      artifactKind: "plugin",
-      probeCommand: ["codex", "--version"]
-    }
+    install: installWithVersionProbe("--codex", "plugin", "codex")
   },
   {
     id: "copilot-cli",
@@ -929,11 +915,7 @@ var catalog = [
       description: "Run as GitHub Copilot CLI PreToolUse hook",
       legacyTopLevelFlags: ["-cp", "--copilot-cli"]
     },
-    install: {
-      flag: "--copilot-cli",
-      artifactKind: "plugin",
-      probeCommand: ["copilot", "--version"]
-    }
+    install: installWithVersionProbe("--copilot-cli", "plugin", "copilot")
   },
   {
     id: "gemini-cli",
@@ -943,11 +925,7 @@ var catalog = [
       description: "Run as Gemini CLI BeforeTool hook",
       legacyTopLevelFlags: ["-gc", "--gemini-cli"]
     },
-    install: {
-      flag: "--gemini-cli",
-      artifactKind: "extension",
-      probeCommand: ["gemini", "--version"]
-    }
+    install: installWithVersionProbe("--gemini-cli", "extension", "gemini")
   },
   {
     id: "grok-build",
@@ -957,11 +935,7 @@ var catalog = [
       description: "Run as Grok Build PreToolUse hook",
       legacyTopLevelFlags: []
     },
-    install: {
-      flag: "--grok-build",
-      artifactKind: "hook config",
-      probeCommand: ["grok", "--version"]
-    }
+    install: installWithVersionProbe("--grok-build", "hook config", "grok")
   },
   {
     id: "hermes-agent",
@@ -971,11 +945,7 @@ var catalog = [
       description: "Run as Hermes Agent pre_tool_call hook",
       legacyTopLevelFlags: []
     },
-    install: {
-      flag: "--hermes-agent",
-      artifactKind: "plugin",
-      probeCommand: ["hermes", "--version"]
-    }
+    install: installWithVersionProbe("--hermes-agent", "plugin", "hermes")
   },
   {
     id: "kimi-code",
@@ -985,38 +955,22 @@ var catalog = [
       description: "Run as Kimi Code PreToolUse hook",
       legacyTopLevelFlags: []
     },
-    install: {
-      flag: "--kimi-code",
-      artifactKind: "hook config",
-      probeCommand: ["kimi", "--version"]
-    }
+    install: installWithVersionProbe("--kimi-code", "hook config", "kimi")
   },
   {
     id: "openclaw",
     displayName: "OpenClaw",
-    install: {
-      flag: "--openclaw",
-      artifactKind: "plugin",
-      probeCommand: ["openclaw", "--version"]
-    }
+    install: installWithVersionProbe("--openclaw", "plugin", "openclaw")
   },
   {
     id: "opencode",
     displayName: "OpenCode",
-    install: {
-      flag: "--opencode",
-      artifactKind: "plugin",
-      probeCommand: ["opencode", "--version"]
-    }
+    install: installWithVersionProbe("--opencode", "plugin", "opencode")
   },
   {
     id: "pi",
     displayName: "Pi",
-    install: {
-      flag: "--pi",
-      artifactKind: "package",
-      probeCommand: ["pi", "--version"]
-    }
+    install: installWithVersionProbe("--pi", "package", "pi")
   },
   {
     id: "cursor",
@@ -1026,11 +980,7 @@ var catalog = [
       description: "Run as Cursor preToolUse hook",
       legacyTopLevelFlags: []
     },
-    install: {
-      flag: "--cursor",
-      artifactKind: "hook config",
-      probeCommand: ["cursor", "--version"]
-    }
+    install: installWithVersionProbe("--cursor", "hook config", "cursor")
   },
   {
     id: "deepseek-harness",
@@ -1049,11 +999,7 @@ var catalog = [
       description: "Run as Devin CLI PreToolUse hook",
       legacyTopLevelFlags: []
     },
-    install: {
-      flag: "--devin",
-      artifactKind: "hook config",
-      probeCommand: ["devin", "--version"]
-    }
+    install: installWithVersionProbe("--devin", "hook config", "devin")
   },
   {
     id: "droid",
@@ -1063,29 +1009,27 @@ var catalog = [
       description: "Run as Factory Droid PreToolUse hook",
       legacyTopLevelFlags: []
     },
-    install: {
-      flag: "--droid",
-      artifactKind: "hook config",
-      probeCommand: ["droid", "--version"]
-    }
+    install: installWithVersionProbe("--droid", "hook config", "droid")
+  },
+  {
+    id: "qwen-code",
+    displayName: "Qwen Code",
+    runtime: {
+      flags: ["-qc", "--qwen-code"],
+      description: "Run as Qwen Code PreToolUse hook",
+      legacyTopLevelFlags: []
+    },
+    install: installWithVersionProbe("--qwen-code", "hook config", "qwen")
   },
   {
     id: "vscode",
     displayName: "VS Code",
-    install: {
-      flag: "--vscode",
-      artifactKind: "plugin",
-      probeCommand: ["code", "--version"]
-    }
+    install: installWithVersionProbe("--vscode", "plugin", "code")
   },
   {
     id: "amp",
     displayName: "Amp Code",
-    install: {
-      flag: "--amp",
-      artifactKind: "plugin",
-      probeCommand: ["amp", "--version"]
-    }
+    install: installWithVersionProbe("--amp", "plugin", "amp")
   }
 ];
 var catalogByDisplayName = catalog.slice().sort((a, b) => a.displayName.localeCompare(b.displayName, "en"));
@@ -1610,6 +1554,24 @@ async function runKimiCodeHook() {
   });
 }
 
+// src/hosts/qwen-code/hook.ts
+var import_intake14 = require("./gate.js");
+var QWEN_CODE_COMMAND_TOOLS = new Map([
+  ["run_shell_command", "auto"],
+  ["monitor", "auto"]
+]);
+async function runQwenCodeHook() {
+  await runPreToolUseHook({
+    agent: "qwen-code",
+    getToolRoute: (toolName) => import_intake14.getToolRoute(toolName, QWEN_CODE_COMMAND_TOOLS),
+    getContext: getToolCwdHookContext("directory", QWEN_CODE_COMMAND_TOOLS, {
+      emptyMeansSessionCwd: false,
+      nullMeansSessionCwd: false,
+      allowOutsideSessionCwd: true
+    })
+  });
+}
+
 // src/entries/hook-integrations.ts
 var hookRunners = {
   "antigravity-cli": runAntigravityCliHook,
@@ -1622,7 +1584,8 @@ var hookRunners = {
   "gemini-cli": runGeminiCLIHook,
   "grok-build": runGrokBuildHook,
   "hermes-agent": runHermesAgentHook,
-  "kimi-code": runKimiCodeHook
+  "kimi-code": runKimiCodeHook,
+  "qwen-code": runQwenCodeHook
 };
 var hookIntegrations = runtimeHookIntegrationMetadata.map((integration) => ({
   ...integration,

@@ -101,7 +101,6 @@ var import_analyzer = require("./analyzer.js");
 var import_dangerous_text = require("./analyzer.js");
 var import_transparent_wrappers2 = require("./analyzer.js");
 var import_reasons2 = require("./analyzer.js");
-var import_reasons3 = require("./analyzer.js");
 
 // src/gate/guards/git-metadata-protection.ts
 var import_node_fs = require("node:fs");
@@ -367,7 +366,7 @@ function readNode(node, program, index, context) {
       }
     ];
   }
-  const functionBody = getCalledFunctionBody(node, context.functions);
+  const functionBody = import_model.getCalledFunctionBody(node, context.functions);
   if (functionBody) {
     if (context.depth >= import_parse.DEFAULT_COMMAND_PARSER_LIMITS.maxDepth || ++context.flags.expansions > MAX_FUNCTION_EXPANSIONS) {
       context.flags.limited = true;
@@ -840,34 +839,21 @@ function collectHeredocBodies(program) {
 function heredocSubstitutions(view, body) {
   return view.nested.filter((nested) => nested.span.start >= body.start && nested.span.end <= body.end);
 }
-function getCalledFunctionBody(view, functions) {
-  const name = import_model.getCalledCommandName(view);
-  return name === undefined ? undefined : functions.get(name);
-}
-function isBareLiteral(word) {
-  return word !== undefined && word.provenance === "literal" && !word.quoted && word.raw === word.text;
-}
-function isBareWord(word, text) {
-  return isBareLiteral(word) && word.text === text;
-}
 function isMessageSinkConsumer(words) {
-  if (isBareWord(words[0], "git"))
-    return isBareWord(words[1], "commit");
-  if (!isBareWord(words[0], "gh") || !isBareWord(words[2], "create"))
+  if (import_model.isBareWord(words[0], "git"))
+    return import_model.isBareWord(words[1], "commit");
+  if (!import_model.isBareWord(words[0], "gh") || !import_model.isBareWord(words[2], "create"))
     return false;
-  return isBareWord(words[1], "pr") || isBareWord(words[1], "issue");
+  return import_model.isBareWord(words[1], "pr") || import_model.isBareWord(words[1], "issue");
 }
 function isOptionlessWrapperPrefix(word, transparentWrappers) {
-  return isBareLiteral(word) && (/^[A-Za-z_][A-Za-z0-9_]*=/.test(word.text) || HEREDOC_CONSUMER_WRAPPERS.has(word.text) || import_transparent_wrappers.isExecWrapper(word.text) || transparentWrappers.includes(word.text));
+  return import_model.isBareLiteral(word) && (/^[A-Za-z_][A-Za-z0-9_]*=/.test(word.text) || HEREDOC_CONSUMER_WRAPPERS.has(word.text) || import_transparent_wrappers.isExecWrapper(word.text) || transparentWrappers.includes(word.text));
 }
 function isDataSinkHeredocConsumer(view, transparentWrappers) {
   const sink = view.words.findIndex((word) => !isOptionlessWrapperPrefix(word, transparentWrappers));
   const words = sink < 0 ? [] : view.words.slice(sink);
-  const isDataSink = isBareWord(words[0], "cat") || isBareWord(words[0], "tee") || isMessageSinkConsumer(words);
-  return isDataSink && !view.words.some(hasOutputProcessSubstitution) && !view.redirections.some((redirection) => hasOutputProcessSubstitution(redirection.target));
-}
-function hasOutputProcessSubstitution(word) {
-  return word?.parts.some((part) => part.provenance === "command-substitution" && part.raw.startsWith(">(")) ?? false;
+  const isDataSink = import_model.isBareWord(words[0], "cat") || import_model.isBareWord(words[0], "tee") || isMessageSinkConsumer(words);
+  return isDataSink && !view.words.some(import_model.hasOutputProcessSubstitution) && !view.redirections.some((redirection) => import_model.hasOutputProcessSubstitution(redirection.target));
 }
 
 // src/gate/guards/semantic-facts.ts
@@ -3101,20 +3087,10 @@ function extractCommandSubstitutionBodies(command) {
       break;
     if (import_tokens5.advanceQuoteScanState(char, quoteState))
       continue;
-    if (startsCommandSubstitution(command, i, quoteState)) {
-      const substitution = readCommandSubstitutionBody(command, i + 1);
-      if (substitution !== null) {
-        bodies.push(substitution.body);
-        i = substitution.endIndex;
-      }
-      continue;
-    }
-    if (!quoteState.inSingle && char === "`") {
-      const substitution = readBacktickCommandSubstitutionBody(command, i);
-      if (substitution !== null) {
-        bodies.push(substitution.body);
-        i = substitution.endIndex;
-      }
+    const substitution = startsCommandSubstitution(command, i, quoteState) ? readCommandSubstitutionBody(command, i + 1) : !quoteState.inSingle && char === "`" ? readBacktickCommandSubstitutionBody(command, i) : null;
+    if (substitution !== null) {
+      bodies.push(substitution.body);
+      i = substitution.endIndex;
     }
   }
   return bodies;
@@ -3470,132 +3446,153 @@ function isSensitivePath(target, cwd, config, environment, budget) {
   return null;
 }
 function matchesCodingCliPath(normalized, cwd, config, environment, budget) {
+  const target = comparable(normalized);
+  const segments = target.split("/");
+  const name = segments.at(-1) ?? "";
+  const candidatePath = (path) => normalizeCandidatePath(path, cwd, environment, budget);
+  const cliRoot = (key, defaultPath) => codingCliRoot(environment.env.get(key), defaultPath, cwd, environment, budget);
+  const programDataRoots = (directory) => environment.env.get("ProgramData") ? [appendPath(cliRoot("ProgramData", ""), directory)] : [];
+  const matchesPath = (path) => target === comparable(candidatePath(path));
+  const matchesFileInRoot = (root, files) => files.some((file) => target === comparable(appendPath(root, file)));
+  const matchesDirInRoot = (root, dirs) => dirs.some((dir) => isSameOrChildPath(target, comparable(appendPath(root, dir))));
   return import_secret.SECRET_CODING_CLI_RULES.find((rule) => {
     if (!isSecretRuleEnabled(rule.id, config))
       return false;
     switch (rule.id) {
       case "secret.cli.claude-code":
-        return matchesFileInRoot(normalized, codingCliRoot(environment.env.get("CLAUDE_CONFIG_DIR"), "~/.claude", cwd, environment, budget), [".credentials.json"]);
+        return matchesFileInRoot(cliRoot("CLAUDE_CONFIG_DIR", "~/.claude"), [
+          ".credentials.json"
+        ]);
       case "secret.cli.claude-code.config": {
-        const segments = comparable(normalized).split("/");
-        return matchesFileInRoot(normalized, codingCliRoot(environment.env.get("CLAUDE_CONFIG_DIR"), "~/.claude", cwd, environment, budget), ["settings.json", "settings.local.json"]) || matchesExactPath(normalized, "~/.claude.json", cwd, environment, budget) || segments.at(-2) === ".claude" && ["settings.json", "settings.local.json"].includes(segments.at(-1) ?? "") || segments.at(-1) === ".mcp.json";
+        return matchesFileInRoot(cliRoot("CLAUDE_CONFIG_DIR", "~/.claude"), [
+          "settings.json",
+          "settings.local.json"
+        ]) || matchesPath("~/.claude.json") || segments.at(-2) === ".claude" && ["settings.json", "settings.local.json"].includes(name) || name === ".mcp.json";
       }
       case "secret.cli.antigravity":
-        return matchesFileInRoot(normalized, normalizeCandidatePath("~/.gemini/config", cwd, environment, budget), ["hooks.json", "mcp_config.json", "config.json", "plugins/cc-safety-net/hooks.json"]);
+        return matchesFileInRoot(candidatePath("~/.gemini/config"), [
+          "hooks.json",
+          "mcp_config.json",
+          "config.json",
+          "plugins/cc-safety-net/hooks.json"
+        ]);
       case "secret.cli.codex": {
-        const root = codingCliRoot(environment.env.get("CODEX_HOME"), "~/.codex", cwd, environment, budget);
-        return matchesFileInRoot(normalized, root, ["auth.json", ".credentials.json"]) || matchesDirInRoot(normalized, root, ["secrets", ".sandbox-secrets"]);
+        const root = cliRoot("CODEX_HOME", "~/.codex");
+        return matchesFileInRoot(root, ["auth.json", ".credentials.json"]) || matchesDirInRoot(root, ["secrets", ".sandbox-secrets"]);
       }
       case "secret.cli.codex.config": {
-        const root = codingCliRoot(environment.env.get("CODEX_HOME"), "~/.codex", cwd, environment, budget);
-        const segments = comparable(normalized).split("/");
-        const name = segments.at(-1) ?? "";
-        return matchesFileInRoot(normalized, root, ["config.toml"]) || name.endsWith(".config.toml") && matchesFileInRoot(normalized, root, [name]) || segments.at(-2) === ".codex" && name === "config.toml";
+        const root = cliRoot("CODEX_HOME", "~/.codex");
+        return matchesFileInRoot(root, ["config.toml"]) || name.endsWith(".config.toml") && matchesFileInRoot(root, [name]) || segments.at(-2) === ".codex" && name === "config.toml";
       }
       case "secret.cli.gemini":
-        return matchesFileInRoot(normalized, appendPath(codingCliRoot(environment.env.get("GEMINI_CLI_HOME"), "~", cwd, environment, budget), ".gemini"), [
+        return matchesFileInRoot(appendPath(cliRoot("GEMINI_CLI_HOME", "~"), ".gemini"), [
           "oauth_creds.json",
           "mcp-oauth-tokens.json",
           "a2a-oauth-tokens.json",
           "gemini-credentials.json"
         ]);
       case "secret.cli.gemini.config": {
-        const segments = comparable(normalized).split("/");
         const systemSettingsPath = environment.env.get("GEMINI_CLI_SYSTEM_SETTINGS_PATH");
-        const programDataConfig = environment.env.get("ProgramData") ? [
-          appendPath(codingCliRoot(environment.env.get("ProgramData"), "", cwd, environment, budget), "gemini-cli")
-        ] : [];
-        return matchesFileInRoot(normalized, appendPath(codingCliRoot(environment.env.get("GEMINI_CLI_HOME"), "~", cwd, environment, budget), ".gemini"), ["settings.json", "google_accounts.json"]) || segments.at(-1) === "settings.json" && segments.at(-2) === ".gemini" || (systemSettingsPath?.trim() ? matchesExactPath(normalized, systemSettingsPath, cwd, environment, budget) : false) || [
+        const programDataConfig = programDataRoots("gemini-cli");
+        return matchesFileInRoot(appendPath(cliRoot("GEMINI_CLI_HOME", "~"), ".gemini"), [
+          "settings.json",
+          "google_accounts.json"
+        ]) || name === "settings.json" && segments.at(-2) === ".gemini" || (systemSettingsPath?.trim() ? matchesPath(systemSettingsPath) : false) || [
           "/Library/Application Support/GeminiCli",
           "/etc/gemini-cli",
           ...programDataConfig
-        ].some((root) => matchesFileInRoot(normalized, normalizeCandidatePath(root, cwd, environment, budget), ["settings.json"]));
+        ].some((root) => matchesFileInRoot(candidatePath(root), ["settings.json"]));
       }
       case "secret.cli.copilot-cli": {
-        const root = codingCliRoot(environment.env.get("COPILOT_HOME"), "~/.copilot", cwd, environment, budget);
-        return matchesFileInRoot(normalized, root, ["config.json"]) || matchesDirInRoot(normalized, root, ["mcp-oauth-config", "mcp-secrets"]);
+        const root = cliRoot("COPILOT_HOME", "~/.copilot");
+        return matchesFileInRoot(root, ["config.json"]) || matchesDirInRoot(root, ["mcp-oauth-config", "mcp-secrets"]);
       }
       case "secret.cli.copilot-cli.config":
-        return matchesFileInRoot(normalized, codingCliRoot(environment.env.get("COPILOT_HOME"), "~/.copilot", cwd, environment, budget), ["mcp-config.json"]);
+        return matchesFileInRoot(cliRoot("COPILOT_HOME", "~/.copilot"), ["mcp-config.json"]);
       case "secret.cli.kimi-code": {
-        const currentRoot = codingCliRoot(environment.env.get("KIMI_CODE_HOME"), "~/.kimi-code", cwd, environment, budget);
-        const legacyRoot = codingCliRoot(environment.env.get("KIMI_SHARE_DIR"), "~/.kimi", cwd, environment, budget);
-        return matchesFileInRoot(normalized, currentRoot, ["server.token"]) || matchesDirInRoot(normalized, currentRoot, ["credentials"]) || matchesDirInRoot(normalized, legacyRoot, ["credentials", "mcp-oauth"]);
+        const currentRoot = cliRoot("KIMI_CODE_HOME", "~/.kimi-code");
+        const legacyRoot = cliRoot("KIMI_SHARE_DIR", "~/.kimi");
+        return matchesFileInRoot(currentRoot, ["server.token"]) || matchesDirInRoot(currentRoot, ["credentials"]) || matchesDirInRoot(legacyRoot, ["credentials", "mcp-oauth"]);
       }
       case "secret.cli.kimi-code.config": {
         const configFiles = ["config.toml", "mcp.json"];
-        const segments = comparable(normalized).split("/");
-        return segments.at(-1) === "mcp.json" && segments.at(-2) === ".kimi-code" || matchesFileInRoot(normalized, codingCliRoot(environment.env.get("KIMI_CODE_HOME"), "~/.kimi-code", cwd, environment, budget), configFiles) || matchesFileInRoot(normalized, codingCliRoot(environment.env.get("KIMI_SHARE_DIR"), "~/.kimi", cwd, environment, budget), [...configFiles, "config.json", "config.json.bak"]);
+        return name === "mcp.json" && segments.at(-2) === ".kimi-code" || matchesFileInRoot(cliRoot("KIMI_CODE_HOME", "~/.kimi-code"), configFiles) || matchesFileInRoot(cliRoot("KIMI_SHARE_DIR", "~/.kimi"), [
+          ...configFiles,
+          "config.json",
+          "config.json.bak"
+        ]);
       }
       case "secret.cli.opencode": {
-        const dataRoot = appendPath(codingCliRoot(environment.env.get("XDG_DATA_HOME"), "~/.local/share", cwd, environment, budget), "opencode");
-        const databaseName = comparable(normalized).split("/").at(-1) ?? "";
+        const dataRoot = appendPath(cliRoot("XDG_DATA_HOME", "~/.local/share"), "opencode");
         const databaseEnv = environment.env.get("OPENCODE_DB")?.trim();
         const databaseEnvPaths = databaseEnv && databaseEnv !== ":memory:" ? [databaseEnv, `${databaseEnv}-wal`, `${databaseEnv}-shm`] : [];
-        return matchesFileInRoot(normalized, dataRoot, ["auth.json", "mcp-auth.json"]) || /^opencode(-.+)?\.db(-wal|-shm)?$/.test(databaseName) && matchesFileInRoot(normalized, dataRoot, [databaseName]) || databaseEnvPaths.some((path) => matchesExactPath(normalized, path, cwd, environment, budget));
+        return matchesFileInRoot(dataRoot, ["auth.json", "mcp-auth.json"]) || /^opencode(-.+)?\.db(-wal|-shm)?$/.test(name) && matchesFileInRoot(dataRoot, [name]) || databaseEnvPaths.some(matchesPath);
       }
       case "secret.cli.opencode.config": {
-        const xdgConfigRoot = appendPath(codingCliRoot(environment.env.get("XDG_CONFIG_HOME"), "~/.config", cwd, environment, budget), "opencode");
-        const programDataConfig = environment.env.get("ProgramData") ? [
-          appendPath(codingCliRoot(environment.env.get("ProgramData"), "", cwd, environment, budget), "opencode")
-        ] : [];
+        const xdgConfigRoot = appendPath(cliRoot("XDG_CONFIG_HOME", "~/.config"), "opencode");
+        const programDataConfig = programDataRoots("opencode");
         const configNames = ["opencode.json", "opencode.jsonc"];
         const opencodeConfig = environment.env.get("OPENCODE_CONFIG");
-        return configNames.includes(comparable(normalized).split("/").at(-1) ?? "") || matchesFileInRoot(normalized, xdgConfigRoot, ["config.json"]) || (opencodeConfig?.trim() ? matchesExactPath(normalized, opencodeConfig, cwd, environment, budget) : false) || ["/Library/Application Support/opencode", "/etc/opencode", ...programDataConfig].some((root) => matchesFileInRoot(normalized, normalizeCandidatePath(root, cwd, environment, budget), configNames));
+        return configNames.includes(name) || matchesFileInRoot(xdgConfigRoot, ["config.json"]) || (opencodeConfig?.trim() ? matchesPath(opencodeConfig) : false) || ["/Library/Application Support/opencode", "/etc/opencode", ...programDataConfig].some((root) => matchesFileInRoot(candidatePath(root), configNames));
       }
       case "secret.cli.pi":
-        return matchesFileInRoot(normalized, codingCliRoot(environment.env.get("PI_CODING_AGENT_DIR"), "~/.pi/agent", cwd, environment, budget), ["auth.json"]);
+        return matchesFileInRoot(cliRoot("PI_CODING_AGENT_DIR", "~/.pi/agent"), ["auth.json"]);
       case "secret.cli.pi.config":
-        return matchesFileInRoot(normalized, codingCliRoot(environment.env.get("PI_CODING_AGENT_DIR"), "~/.pi/agent", cwd, environment, budget), ["models.json"]);
+        return matchesFileInRoot(cliRoot("PI_CODING_AGENT_DIR", "~/.pi/agent"), ["models.json"]);
       case "secret.cli.amp": {
-        const home = normalizeCandidatePath("~", cwd, environment, budget);
+        const home = candidatePath("~");
         const dataRoots = [
-          appendPath(codingCliRoot(environment.env.get("XDG_DATA_HOME"), "~/.local/share", cwd, environment, budget), "amp"),
+          appendPath(cliRoot("XDG_DATA_HOME", "~/.local/share"), "amp"),
           appendPath(home, ".local", "share", "amp")
         ];
-        return dataRoots.some((root) => matchesFileInRoot(normalized, root, ["secrets.json"])) || matchesDirInRoot(normalized, appendPath(home, ".amp"), ["oauth"]);
+        return dataRoots.some((root) => matchesFileInRoot(root, ["secrets.json"])) || matchesDirInRoot(appendPath(home, ".amp"), ["oauth"]);
       }
       case "secret.cli.amp.config": {
         const settingsNames = ["settings.json", "settings.jsonc"];
         const configRoots = [
-          appendPath(codingCliRoot(environment.env.get("XDG_CONFIG_HOME"), "~/.config", cwd, environment, budget), "amp"),
-          appendPath(normalizeCandidatePath("~", cwd, environment, budget), ".config", "amp")
+          appendPath(cliRoot("XDG_CONFIG_HOME", "~/.config"), "amp"),
+          appendPath(candidatePath("~"), ".config", "amp")
         ];
-        const segments = comparable(normalized).split("/");
         const ampSettingsFile = environment.env.get("AMP_SETTINGS_FILE");
-        return configRoots.some((root) => matchesFileInRoot(normalized, root, settingsNames)) || segments.at(-2) === ".amp" && settingsNames.includes(segments.at(-1) ?? "") || (ampSettingsFile?.trim() ? matchesExactPath(normalized, ampSettingsFile, cwd, environment, budget) : false);
+        return configRoots.some((root) => matchesFileInRoot(root, settingsNames)) || segments.at(-2) === ".amp" && settingsNames.includes(name) || (ampSettingsFile?.trim() ? matchesPath(ampSettingsFile) : false);
       }
       case "secret.cli.cursor": {
-        const configRoot = appendPath(codingCliRoot(environment.env.get("XDG_CONFIG_HOME"), "~/.config", cwd, environment, budget), "cursor");
-        const projectsRoot = appendPath(codingCliRoot(environment.env.get("CURSOR_DATA_DIR"), "~/.cursor", cwd, environment, budget), "projects");
-        return matchesFileInRoot(normalized, normalizeCandidatePath("~/.cursor", cwd, environment, budget), ["auth.json"]) || matchesFileInRoot(normalized, configRoot, ["auth.json"]) || comparable(normalized).split("/").at(-1) === "mcp-auth.json" && isSameOrChildPath(comparable(normalized), comparable(projectsRoot));
+        const configRoot = appendPath(cliRoot("XDG_CONFIG_HOME", "~/.config"), "cursor");
+        const projectsRoot = appendPath(cliRoot("CURSOR_DATA_DIR", "~/.cursor"), "projects");
+        return matchesFileInRoot(candidatePath("~/.cursor"), ["auth.json"]) || matchesFileInRoot(configRoot, ["auth.json"]) || name === "mcp-auth.json" && isSameOrChildPath(target, comparable(projectsRoot));
       }
       case "secret.cli.cursor.config": {
-        const segments = comparable(normalized).split("/");
-        return segments.at(-1) === "mcp.json" && segments.at(-2) === ".cursor";
+        return name === "mcp.json" && segments.at(-2) === ".cursor";
       }
       case "secret.cli.grok-build":
-        return matchesFileInRoot(normalized, codingCliRoot(environment.env.get("GROK_HOME"), "~/.grok", cwd, environment, budget), ["auth.json", "mcp_credentials.json"]);
+        return matchesFileInRoot(cliRoot("GROK_HOME", "~/.grok"), [
+          "auth.json",
+          "mcp_credentials.json"
+        ]);
       case "secret.cli.grok-build.config": {
-        const segments = comparable(normalized).split("/");
-        return segments.at(-1) === "config.toml" && segments.at(-2) === ".grok" || matchesFileInRoot(normalized, codingCliRoot(environment.env.get("GROK_HOME"), "~/.grok", cwd, environment, budget), ["config.toml", "managed_config.toml", "requirements.toml"]) || matchesFileInRoot(normalized, normalizeCandidatePath("/etc/grok", cwd, environment, budget), ["managed_config.toml", "requirements.toml"]);
+        return name === "config.toml" && segments.at(-2) === ".grok" || matchesFileInRoot(cliRoot("GROK_HOME", "~/.grok"), [
+          "config.toml",
+          "managed_config.toml",
+          "requirements.toml"
+        ]) || matchesFileInRoot(candidatePath("/etc/grok"), [
+          "managed_config.toml",
+          "requirements.toml"
+        ]);
       }
       case "secret.cli.droid":
-        return matchesFileInRoot(normalized, normalizeCandidatePath("~/.factory", cwd, environment, budget), ["auth.encrypted", "auth.v2.file", "auth.v2.key", "auth.v2.loginkeychain"]);
+        return matchesFileInRoot(candidatePath("~/.factory"), [
+          "auth.encrypted",
+          "auth.v2.file",
+          "auth.v2.key",
+          "auth.v2.loginkeychain"
+        ]);
       case "secret.cli.droid.config": {
-        const segments = comparable(normalized).split("/");
-        return segments.at(-1) === "mcp.json" && segments.at(-2) === ".factory" || matchesFileInRoot(normalized, normalizeCandidatePath("~/.factory", cwd, environment, budget), ["settings.json", "hooks.json"]);
+        return name === "mcp.json" && segments.at(-2) === ".factory" || matchesFileInRoot(candidatePath("~/.factory"), ["settings.json", "hooks.json"]);
       }
       case "secret.cli.devin":
-        return [
-          codingCliRoot(environment.env.get("XDG_DATA_HOME"), "~/.local/share", cwd, environment, budget),
-          normalizeCandidatePath("~/.local/share", cwd, environment, budget)
-        ].some((dataHome) => matchesFileInRoot(normalized, appendPath(dataHome, "devin"), ["credentials.toml"]) || matchesDirInRoot(normalized, appendPath(dataHome, "devin", "mcp"), ["oauth"]));
+        return [cliRoot("XDG_DATA_HOME", "~/.local/share"), candidatePath("~/.local/share")].some((dataHome) => matchesFileInRoot(appendPath(dataHome, "devin"), ["credentials.toml"]) || matchesDirInRoot(appendPath(dataHome, "devin", "mcp"), ["oauth"]));
       case "secret.cli.devin.config":
-        return [
-          codingCliRoot(environment.env.get("XDG_CONFIG_HOME"), "~/.config", cwd, environment, budget),
-          normalizeCandidatePath("~/.config", cwd, environment, budget)
-        ].some((configHome) => matchesFileInRoot(normalized, appendPath(configHome, "devin"), ["config.json"]));
+        return [cliRoot("XDG_CONFIG_HOME", "~/.config"), candidatePath("~/.config")].some((configHome) => matchesFileInRoot(appendPath(configHome, "devin"), ["config.json"]));
       default:
         return false;
     }
@@ -3612,18 +3609,6 @@ function codingCliRoot(envValue, fallback, cwd, environment, budget) {
   const root = normalizeCandidatePath(envValue?.trim() ? envValue : fallback, cwd, environment, budget);
   roots.set(key, root);
   return root;
-}
-function matchesFileInRoot(normalized, root, files) {
-  return files.some((file) => sameComparablePath(normalized, appendPath(root, file)));
-}
-function matchesDirInRoot(normalized, root, dirs) {
-  return dirs.some((dir) => isSameOrChildPath(comparable(normalized), comparable(appendPath(root, dir))));
-}
-function matchesExactPath(normalized, path, cwd, environment, budget) {
-  return sameComparablePath(normalized, normalizeCandidatePath(path, cwd, environment, budget));
-}
-function sameComparablePath(a, b) {
-  return comparable(a) === comparable(b);
 }
 function appendPath(root, ...parts) {
   return normalizePathText([root, ...parts].filter(Boolean).join("/"));
@@ -3820,7 +3805,7 @@ function evaluateGuard(hostInvocation, guardOptions, readingAutoRoute = false) {
       ...promoted,
       decision: {
         kind: "deny",
-        reason: import_reasons3.REASON_RECURSION_LIMIT,
+        reason: import_reasons2.REASON_RECURSION_LIMIT,
         ruleId: "analysis.recursion-limit",
         intent: "stop_and_explain",
         evidence: { command: invocation.command, segment: invocation.command }
@@ -3833,7 +3818,7 @@ function evaluateGuard(hostInvocation, guardOptions, readingAutoRoute = false) {
       ...promoted,
       decision: {
         kind: "deny",
-        reason: import_reasons3.REASON_STRUCTURAL_COMMAND_VALIDATION_LIMIT,
+        reason: import_reasons2.REASON_STRUCTURAL_COMMAND_VALIDATION_LIMIT,
         ruleId: "analysis.structural-limit",
         intent: "stop_and_explain"
       }
@@ -3841,50 +3826,28 @@ function evaluateGuard(hostInvocation, guardOptions, readingAutoRoute = false) {
   }
   const budget = import_budget2.createBudget();
   const protectedGitMetadata = callDependency("policy-protection", command, () => dependencies.resolveGitMetadata([invocation.context.executionCwd, invocation.context.configCwd], options.environment));
+  const denyMutation = (target, ruleId, reason) => ({
+    stage: "policy-protection",
+    ...promoted,
+    decision: {
+      kind: "deny",
+      reason,
+      ruleId,
+      intent: "hard_stop",
+      evidence: { command: command ?? target, segment: target }
+    }
+  });
   const policyTarget = callDependency("policy-protection", command, () => dependencies.findPolicyMutation(facts, options.environment, budget));
   if (policyTarget) {
-    const displayCommand = command ?? policyTarget.target;
-    return {
-      stage: "policy-protection",
-      ...promoted,
-      decision: {
-        kind: "deny",
-        reason: REASON_POLICY_CONFIG_PROTECTION,
-        ruleId: "guard.policy-config",
-        intent: "hard_stop",
-        evidence: { command: displayCommand, segment: policyTarget.target }
-      }
-    };
+    return denyMutation(policyTarget.target, "guard.policy-config", REASON_POLICY_CONFIG_PROTECTION);
   }
   const policyApplyTarget = callDependency("policy-protection", command, () => findPolicyApplyInvocationInSemanticFacts(facts, options.environment, budget));
   if (policyApplyTarget) {
-    const displayCommand = command ?? policyApplyTarget.target;
-    return {
-      stage: "policy-protection",
-      ...promoted,
-      decision: {
-        kind: "deny",
-        reason: REASON_POLICY_APPLY_PROTECTION,
-        ruleId: "guard.policy-apply",
-        intent: "hard_stop",
-        evidence: { command: displayCommand, segment: policyApplyTarget.target }
-      }
-    };
+    return denyMutation(policyApplyTarget.target, "guard.policy-apply", REASON_POLICY_APPLY_PROTECTION);
   }
   const gitMetadataTarget = callDependency("policy-protection", command, () => dependencies.findGitMetadataMutation(facts, protectedGitMetadata, options.environment, budget));
   if (gitMetadataTarget) {
-    const displayCommand = command ?? gitMetadataTarget.target;
-    return {
-      stage: "policy-protection",
-      ...promoted,
-      decision: {
-        kind: "deny",
-        reason: import_reasons3.REASON_GIT_METADATA_PROTECTION,
-        ruleId: "guard.git-metadata",
-        intent: "hard_stop",
-        evidence: { command: displayCommand, segment: gitMetadataTarget.target }
-      }
-    };
+    return denyMutation(gitMetadataTarget.target, "guard.git-metadata", import_reasons2.REASON_GIT_METADATA_PROTECTION);
   }
   const snapshot = declarationSnapshot ?? loadSnapshot();
   const policy = snapshot.policy;
@@ -4044,7 +4007,7 @@ function callDependency(stage, command, call) {
   }
 }
 function failedClosedEvaluation(stage, command, cause) {
-  const denial = cause instanceof UnparseableCommandError ? { reason: import_reasons3.REASON_STRICT_UNPARSEABLE, ruleId: "analysis.strict-unparseable" } : cause instanceof import_budget2.AnalysisLimit || cause instanceof StructuralShellSyntaxLimitError ? { reason: import_reasons3.REASON_COMMAND_ANALYSIS_LIMIT, ruleId: "analysis.limit" } : { reason: import_reasons3.REASON_SAFETY_NET_FAILED_CLOSED, ruleId: "analysis.failed-closed" };
+  const denial = cause instanceof UnparseableCommandError ? { reason: import_reasons2.REASON_STRICT_UNPARSEABLE, ruleId: "analysis.strict-unparseable" } : cause instanceof import_budget2.AnalysisLimit || cause instanceof StructuralShellSyntaxLimitError ? { reason: import_reasons2.REASON_COMMAND_ANALYSIS_LIMIT, ruleId: "analysis.limit" } : { reason: import_reasons2.REASON_SAFETY_NET_FAILED_CLOSED, ruleId: "analysis.failed-closed" };
   return {
     stage,
     decision: {

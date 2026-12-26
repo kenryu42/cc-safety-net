@@ -232,23 +232,23 @@ function stripWrapperWords(words, environment, cwd, inheritedEnvAssignments) {
   let result = words;
   const allEnvAssignments = new Map;
   const effectiveEnvAssignments = new Map(inheritedEnvAssignments ?? []);
+  const recordAssignment = (value, name) => {
+    allEnvAssignments.set(name, value);
+    effectiveEnvAssignments.set(name, value);
+  };
   const envSplitValues = [];
   let currentCwd = cwd;
   for (let iteration = 0;iteration < import_budget.LIMITS.wrapperPeelIterations.cap; iteration++) {
     const before = wordsText(result);
     const stripped = stripEnvAssignmentWords(result);
-    for (const [k, v] of stripped.envAssignments) {
-      allEnvAssignments.set(k, v);
-      effectiveEnvAssignments.set(k, v);
-    }
+    stripped.envAssignments.forEach(recordAssignment);
     result = stripped.words;
     if (result.length === 0)
       break;
     while (result.length > 0 && headText(result).includes("=") && !isEnvAssignment(result)) {
       const appendAssignment = parseTmpdirAppendEnvAssignment(headText(result), effectiveEnvAssignments, environment.env) ?? import_env.parseGitContextAppendEnvAssignment(headText(result), environment.env, effectiveEnvAssignments);
       if (appendAssignment) {
-        allEnvAssignments.set(appendAssignment.name, appendAssignment.value);
-        effectiveEnvAssignments.set(appendAssignment.name, appendAssignment.value);
+        recordAssignment(appendAssignment.value, appendAssignment.name);
       }
       result = result.slice(1);
     }
@@ -272,10 +272,7 @@ function stripWrapperWords(words, environment, cwd, inheritedEnvAssignments) {
       if (envResult.cwd !== undefined) {
         currentCwd = envResult.cwd;
       }
-      for (const [k, v] of envResult.envAssignments) {
-        allEnvAssignments.set(k, v);
-        effectiveEnvAssignments.set(k, v);
-      }
+      envResult.envAssignments.forEach(recordAssignment);
     }
     if (head === "command") {
       result = stripCommandWords(result);
@@ -287,10 +284,7 @@ function stripWrapperWords(words, environment, cwd, inheritedEnvAssignments) {
       break;
   }
   const final = stripEnvAssignmentWords(result);
-  for (const [k, v] of final.envAssignments) {
-    allEnvAssignments.set(k, v);
-    effectiveEnvAssignments.set(k, v);
-  }
+  final.envAssignments.forEach(recordAssignment);
   return {
     words: final.words,
     envAssignments: allEnvAssignments,
@@ -1003,20 +997,13 @@ function extractAwkSystemCommands(code, scanWork) {
     if (code[i] !== "(")
       continue;
     i = skipAwkWhitespace(code, i + 1);
-    const quote = code[i];
-    if (quote !== '"' && quote !== "'") {
-      sawSystem = true;
-      dynamic = true;
-      continue;
-    }
-    const parsed = readAwkStringLiteral(code, i, quote);
+    sawSystem = true;
+    const parsed = readAwkStringAt(code, i);
     if (!parsed) {
-      sawSystem = true;
       dynamic = true;
       continue;
     }
     i = skipAwkWhitespace(code, parsed.endIndex);
-    sawSystem = true;
     if (code[i] !== ")") {
       dynamic = true;
       searchIndex = parsed.endIndex;
@@ -1048,12 +1035,13 @@ function extractAwkPipeCommands(code, scanWork) {
       if (parsed && lastSignificantEnd === statementStart) {
         leadingString = { ...parsed, startIndex: i };
       }
-      lastSignificantEnd = parsed?.endIndex ?? i + 1;
       i = parsed?.endIndex ?? i + 1;
+      lastSignificantEnd = i;
       continue;
     }
-    if (char === "#") {
-      i = findAwkLineEnd(code, i + 1);
+    if (char === "#" || `;
+{}`.includes(char)) {
+      i = char === "#" ? findAwkLineEnd(code, i + 1) : i + 1;
       statementStart = i;
       printKeywordIndex = null;
       leadingString = null;
@@ -1061,17 +1049,7 @@ function extractAwkPipeCommands(code, scanWork) {
       continue;
     }
     if (char === "/" && isLikelyAwkRegexStart(code, i)) {
-      const regexEnd = findAwkRegexEnd(code, i + 1);
-      lastSignificantEnd = regexEnd ?? i + 1;
-      i = regexEnd ?? i + 1;
-      continue;
-    }
-    if (`;
-{}`.includes(char)) {
-      i++;
-      statementStart = i;
-      printKeywordIndex = null;
-      leadingString = null;
+      i = findAwkRegexEnd(code, i + 1) ?? i + 1;
       lastSignificantEnd = i;
       continue;
     }
@@ -1410,50 +1388,30 @@ function hasInterpreterRm(text) {
       continue;
     }
     const escapedLineFeedEnd = getInterpreterEscapedLineFeedEnd(text, i);
-    if (char === `
-` || escapedLineFeedEnd !== -1) {
-      active = false;
-      recursive = false;
-      force = false;
-      tokenStart = -1;
-      if (escapedLineFeedEnd !== -1)
-        i = escapedLineFeedEnd - 1;
-      continue;
-    }
-    if (char === ";" || char === "&" || char === "|" || i === scanLength(text)) {
-      if (tokenStart >= 0) {
-        const flags = interpreterRmFlags(text, tokenStart, i);
-        recursive ||= flags.recursive;
-        force ||= flags.force;
-      }
-      if (recursive && force)
-        return true;
-      active = false;
-      recursive = false;
-      force = false;
-      tokenStart = -1;
-      continue;
-    }
-    if (isEcmaWhitespace(char)) {
+    const lineEnd = char === `
+` || escapedLineFeedEnd !== -1;
+    const commandEnd = char === ";" || char === "&" || char === "|" || i === scanLength(text);
+    if (!lineEnd && !commandEnd && !isEcmaWhitespace(char)) {
       if (tokenStart < 0)
-        continue;
-      if (fixedAt(text, tokenStart, "--") && i - tokenStart === 2) {
-        active = false;
-        recursive = false;
-        force = false;
-        tokenStart = -1;
-        continue;
-      }
+        tokenStart = i;
+      continue;
+    }
+    const optionsEnd = !lineEnd && !commandEnd && tokenStart >= 0 && fixedAt(text, tokenStart, "--") && i - tokenStart === 2;
+    if (tokenStart >= 0 && !lineEnd && !optionsEnd) {
       const flags = interpreterRmFlags(text, tokenStart, i);
       recursive ||= flags.recursive;
       force ||= flags.force;
       if (recursive && force)
         return true;
-      tokenStart = -1;
-      continue;
     }
-    if (tokenStart < 0)
-      tokenStart = i;
+    tokenStart = -1;
+    if (lineEnd || commandEnd || optionsEnd) {
+      active = false;
+      recursive = false;
+      force = false;
+      if (escapedLineFeedEnd !== -1)
+        i = escapedLineFeedEnd - 1;
+    }
   }
   return false;
 }
@@ -2246,6 +2204,7 @@ function isTrustedTempDescendantTarget(target, ctx, options = {}) {
     return false;
   return ![ctx.anchoredCwd, ctx.resolvedCwd].some((workspace) => isWorkspaceWithinTarget(containmentTarget ?? normalized, workspace, ctx.environment.paths, ctx.budget));
 }
+var HOME_TARGETS = new Set(["~", "$HOME", "${HOME}"].flatMap((home) => [home, `${home}/`, `${home}/*`]));
 function isDangerousRootOrHomeTarget(path, targetIsLiteral = false) {
   const trimmed = path.trim();
   const normalized = import_node_path2.posix.normalize(trimmed);
@@ -2257,16 +2216,7 @@ function isDangerousRootOrHomeTarget(path, targetIsLiteral = false) {
   if (/^[A-Za-z]:\/+\*?$/.test(windowsNormalized) || /^\/\/[^/]+\/+[^/]+(?:\/+\*?)?$/.test(windowsNormalized)) {
     return true;
   }
-  if (!targetIsLiteral && (normalized === "~" || normalized === "~/" || normalized === "~/*")) {
-    return true;
-  }
-  if (!targetIsLiteral && (normalized === "$HOME" || normalized === "$HOME/" || normalized === "$HOME/*")) {
-    return true;
-  }
-  if (!targetIsLiteral && (normalized === "${HOME}" || normalized === "${HOME}/" || normalized === "${HOME}/*")) {
-    return true;
-  }
-  return false;
+  return !targetIsLiteral && HOME_TARGETS.has(normalized);
 }
 function isCanonicalHomeTarget(target, ctx, targetIsLiteral) {
   const trimmed = target.trim();
@@ -2437,39 +2387,15 @@ function isCwdSelfTarget(target, cwd, paths, budget, self = cwd) {
   }
 }
 function isTargetWithinCwd(target, originalCwd, effectiveCwd, dynamic, targetIsLiteral, paths, budget) {
-  const resolveCwd = effectiveCwd ?? originalCwd;
+  if (dynamic || target.startsWith("../"))
+    return false;
   if (!targetIsLiteral && (target.startsWith("~") || target.startsWith("$HOME") || target.startsWith("${HOME}"))) {
     return false;
   }
-  if (dynamic) {
-    return false;
-  }
-  if (target.startsWith("/") || /^[A-Za-z]:[\\/]/.test(target)) {
-    try {
-      return isResolvedPathWithinCwd(target, originalCwd, paths, budget);
-    } catch {
-      return false;
-    }
-  }
-  if (target.startsWith("./") || target.startsWith(".\\") || !target.includes("/") && !target.includes("\\")) {
-    try {
-      return isResolvedPathWithinCwd(import_node_path2.resolve(resolveCwd, target), originalCwd, paths, budget);
-    } catch {
-      return false;
-    }
-  }
-  if (target.startsWith("../")) {
-    return false;
-  }
+  const absolute = target.startsWith("/") || /^[A-Za-z]:[\\/]/.test(target);
   try {
-    return isResolvedPathWithinCwd(import_node_path2.resolve(resolveCwd, target), originalCwd, paths, budget);
-  } catch {
-    return false;
-  }
-}
-function isResolvedPathWithinCwd(resolvedTarget, cwd, paths, budget) {
-  try {
-    return isNormalizedPathWithin(import_canonicalization.resolveExistingPath(resolvedTarget, paths, budget), import_canonicalization.resolveExistingPath(cwd, paths, budget));
+    const resolved = absolute ? target : import_node_path2.resolve(effectiveCwd, target);
+    return isNormalizedPathWithin(import_canonicalization.resolveExistingPath(resolved, paths, budget), import_canonicalization.resolveExistingPath(originalCwd, paths, budget));
   } catch {
     return false;
   }
@@ -2939,24 +2865,10 @@ function getFindExecCommand(tokens, execIndex) {
 function findHasDelete(tokens, start) {
   let i = start;
   while (i < tokens.length) {
-    const token = tokens[i];
-    if (!token) {
-      i++;
-      continue;
-    }
-    if (isFindExecPrimary(token)) {
-      i = getFindExecCommand(tokens, i).nextIndex;
-      continue;
-    }
-    const arity = getFindPrimaryArity(token);
-    if (arity > 0) {
-      i += arity + 1;
-      continue;
-    }
-    if (token === "-delete") {
+    const token = tokens[i] ?? "";
+    if (token === "-delete")
       return true;
-    }
-    i++;
+    i = isFindExecPrimary(token) ? getFindExecCommand(tokens, i).nextIndex : i + 1 + getFindPrimaryArity(token);
   }
   return false;
 }
@@ -3003,7 +2915,6 @@ var ATTACHED_VALUE_FLAGS = new Map([
   ["ruby", new Set(["0", "K", "W", "x"])],
   ["perl", new Set(["0", "C", "D", "V", "d", "i", "l", "x"])]
 ]);
-var PROGRAM_FLAGS = new Map([["python", new Set(["m"])]]);
 var LONG_VALUE_FLAGS = new Map([
   [
     "node",
@@ -3157,48 +3068,51 @@ function parseInterpreterArgv(tokens) {
   const interpreter = normalizeInterpreter(tokens[0] ?? "");
   if (!CODE_FLAGS.has(interpreter))
     return { code: null, sources: [], optionsOpen: false };
-  const codeArgs = [];
   const sources = [];
   let executableSourcesValid = true;
+  const finish = (mainScriptIndex, optionsOpen = false) => {
+    const inline = sources.filter((source) => source.kind === "inline-code");
+    const last = inline.at(-1);
+    const code = (interpreter === "node" ? last?.value : inline.map((source) => source.value).join(`
+`)) || null;
+    if (!executableSourcesValid)
+      return { code, sources: [], optionsOpen: false };
+    if (inline.length === 0 && mainScriptIndex !== undefined) {
+      const value = tokens[mainScriptIndex];
+      if (value !== undefined) {
+        sources.push({ tokenIndex: mainScriptIndex, kind: "main-script", value });
+      }
+    }
+    return {
+      code,
+      sources: interpreter === "node" && inline.length > 1 ? sources.filter((source) => source.kind !== "inline-code" || source === last) : sources,
+      optionsOpen
+    };
+  };
   for (let i = 1;i < tokens.length; i++) {
     const token = tokens[i];
     if (token === undefined)
       break;
-    if (token === "--") {
-      return finishInterpreterArgv(interpreter, codeArgs, sources, executableSourcesValid, tokens[i + 1] === undefined ? undefined : i + 1, tokens[i + 1]);
-    }
-    if (token === "" || token === "-" || !token.startsWith("-")) {
-      return finishInterpreterArgv(interpreter, codeArgs, sources, executableSourcesValid, i, token);
-    }
-    if (interpreter === "node" && NODE_PRINT_FLAGS.has(token)) {
+    if (token === "--")
+      return finish(i + 1);
+    if (token === "-" || !token.startsWith("-"))
+      return finish(i);
+    const nodePrint = interpreter === "node" && NODE_PRINT_FLAGS.has(token);
+    if (nodePrint || isInterpreterCodeFlag(interpreter, token)) {
       const code = tokens[i + 1];
-      if (code === undefined) {
-        return finishInterpreterArgv(interpreter, codeArgs, sources, executableSourcesValid);
-      }
-      if (code.startsWith("-"))
+      if (code === undefined)
+        return finish();
+      if (nodePrint && code.startsWith("-"))
         continue;
-      codeArgs.push({ tokenIndex: i + 1, value: code });
       sources.push({ tokenIndex: i + 1, kind: "inline-code", value: code });
-      i++;
-      continue;
-    }
-    if (isInterpreterCodeFlag(interpreter, token)) {
-      const code = tokens[i + 1];
-      if (code === undefined) {
-        return finishInterpreterArgv(interpreter, codeArgs, sources, executableSourcesValid);
-      }
-      codeArgs.push({ tokenIndex: i + 1, value: code });
-      sources.push({ tokenIndex: i + 1, kind: "inline-code", value: code });
-      if (interpreter === "python") {
-        return finishInterpreterArgv(interpreter, codeArgs, sources, executableSourcesValid);
-      }
+      if (interpreter === "python")
+        return finish();
       i++;
       continue;
     }
     const inlineEval = /^--eval=(.*)$/s.exec(token);
     if (supportsInlineEval(interpreter) && inlineEval) {
       const code = inlineEval[1] ?? "";
-      codeArgs.push({ tokenIndex: i, value: code });
       sources.push({ tokenIndex: i, kind: "inline-code", value: code });
       continue;
     }
@@ -3215,7 +3129,7 @@ function parseInterpreterArgv(tokens) {
         const value = tokens[i + 1];
         if (value === undefined || value.startsWith("-")) {
           executableSourcesValid = false;
-          return finishInterpreterArgv(interpreter, codeArgs, sources, executableSourcesValid);
+          return finish();
         }
         sources.push({ tokenIndex: i + 1, kind: "module-file", value });
         i++;
@@ -3223,12 +3137,12 @@ function parseInterpreterArgv(tokens) {
       }
     }
     if (interpreter === "python" && token.startsWith("--check-hash-based-pycs=") || interpreter === "node" && (token === "--conditions=" || token === "--diagnostic-dir=" || token === "--title=") || interpreter === "ruby" && (token === "--disable=" || token === "--enable=")) {
-      return finishInterpreterArgv(interpreter, codeArgs, sources, executableSourcesValid);
+      return finish();
     }
     if (LONG_VALUE_FLAGS.get(interpreter)?.has(token)) {
       const value = tokens[i + 1];
       if (value === undefined || value.startsWith("-") && !(interpreter === "ruby" && RUBY_DASH_VALUE_FLAGS.has(token)) || interpreter === "python" && !PYTHON_HASH_PYC_MODES.has(value)) {
-        return finishInterpreterArgv(interpreter, codeArgs, sources, executableSourcesValid);
+        return finish();
       }
       i++;
       continue;
@@ -3241,17 +3155,19 @@ function parseInterpreterArgv(tokens) {
       const option = token[optionIndex];
       if (option === undefined)
         break;
-      if (PROGRAM_FLAGS.get(interpreter)?.has(option)) {
+      const runsModule = interpreter === "python" && option === "m";
+      if (runsModule || interpreter === "ruby" && option === "r") {
         const attached = token.slice(optionIndex + 1);
         const value = attached || tokens[i + 1];
         if (value !== undefined) {
-          sources.push({
-            tokenIndex: attached ? i : i + 1,
-            kind: "module-file",
-            value
-          });
+          sources.push({ tokenIndex: attached ? i : i + 1, kind: "module-file", value });
         }
-        return finishInterpreterArgv(interpreter, codeArgs, sources, executableSourcesValid);
+        if (runsModule)
+          return finish();
+        executableSourcesValid &&= value !== undefined;
+        if (!attached)
+          i++;
+        break;
       }
       if (CLUSTERED_CODE_FLAGS.get(interpreter)?.has(option)) {
         codeArg = token.slice(optionIndex + 1) || tokens[i + 1];
@@ -3268,21 +3184,6 @@ function parseInterpreterArgv(tokens) {
           }
           i++;
         }
-        break;
-      }
-      if (interpreter === "ruby" && option === "r") {
-        const attached = token.slice(optionIndex + 1);
-        const value = attached || tokens[i + 1];
-        executableSourcesValid &&= value !== undefined;
-        if (value !== undefined) {
-          sources.push({
-            tokenIndex: attached ? i : i + 1,
-            kind: "module-file",
-            value
-          });
-        }
-        if (!attached)
-          i++;
         break;
       }
       if (interpreter === "perl" && (option === "M" || option === "m")) {
@@ -3308,33 +3209,13 @@ function parseInterpreterArgv(tokens) {
     if (codeArg === undefined)
       continue;
     const tokenIndex = consumesNext ? i + 1 : i;
-    codeArgs.push({ tokenIndex, value: codeArg });
     sources.push({ tokenIndex, kind: "inline-code", value: codeArg });
-    if (interpreter === "python") {
-      return finishInterpreterArgv(interpreter, codeArgs, sources, executableSourcesValid);
-    }
+    if (interpreter === "python")
+      return finish();
     if (consumesNext)
       i++;
   }
-  return finishInterpreterArgv(interpreter, codeArgs, sources, executableSourcesValid, undefined, undefined, true);
-}
-function finishInterpreterArgv(interpreter, codeArgs, sources, executableSourcesValid, mainScriptIndex, mainScript, optionsOpen = false) {
-  const effectiveCodeArgs = interpreter === "node" ? codeArgs.slice(-1) : codeArgs;
-  const effectiveCodeIndexes = new Set(effectiveCodeArgs.map((codeArg) => codeArg.tokenIndex));
-  const executableSources = sources.filter((source) => source.kind !== "inline-code" || effectiveCodeIndexes.has(source.tokenIndex));
-  if (executableSourcesValid && codeArgs.length === 0 && mainScriptIndex !== undefined && mainScript !== undefined) {
-    executableSources.push({
-      tokenIndex: mainScriptIndex,
-      kind: "main-script",
-      value: mainScript
-    });
-  }
-  return {
-    code: (interpreter === "node" ? effectiveCodeArgs[0]?.value : effectiveCodeArgs.map((codeArg) => codeArg.value).join(`
-`)) || null,
-    sources: executableSourcesValid ? executableSources : [],
-    optionsOpen: executableSourcesValid && optionsOpen
-  };
+  return finish(undefined, true);
 }
 function extractNodeLongLoader(token) {
   for (const option of ["--import", "--loader", "--experimental-loader", "--require"]) {
@@ -3733,7 +3614,6 @@ function findInputCanChangeExecutedSource(childTokens, replacementToken, environ
   if (replacementToken === null)
     return true;
   let inExpression = false;
-  let expressionDataArgs = 0;
   for (let index = 1;index < childTokens.length; index++) {
     const token = childTokens[index] ?? "";
     if (!inExpression && !token.startsWith("-") && token !== "!" && token !== "(") {
@@ -3743,10 +3623,6 @@ function findInputCanChangeExecutedSource(childTokens, replacementToken, environ
       continue;
     }
     inExpression = true;
-    if (expressionDataArgs > 0) {
-      expressionDataArgs--;
-      continue;
-    }
     if (isFindExecPrimary(token)) {
       const execCommand = getFindExecCommand(childTokens, index);
       index = execCommand.nextIndex - 1;
@@ -3761,15 +3637,9 @@ function findInputCanChangeExecutedSource(childTokens, replacementToken, environ
       }
       continue;
     }
-    const arity = getFindPrimaryArity(token);
-    if (arity > 0) {
-      expressionDataArgs = arity;
-      if (token.includes(replacementToken))
-        return true;
-      continue;
-    }
     if (token.includes(replacementToken))
       return true;
+    index += getFindPrimaryArity(token);
   }
   return false;
 }
@@ -3807,30 +3677,19 @@ function extractXargsChildCommandWithInfo(tokens) {
     if (!token.startsWith("-")) {
       return { childStart: i, replacementToken };
     }
-    if (token === "-I") {
+    if (token === "-I" || token === "-J") {
       replacementToken = tokens[i + 1] ?? "{}";
       i += 2;
       continue;
     }
-    if (token.startsWith("-I") && token.length > 2) {
+    if (token.startsWith("-I")) {
       replacementToken = token.slice(2);
       i++;
       continue;
     }
-    if (token === "--replace") {
-      replacementToken = "{}";
+    if (token === "--replace" || token.startsWith("--replace=")) {
+      replacementToken = token.slice("--replace=".length) || "{}";
       i++;
-      continue;
-    }
-    if (token.startsWith("--replace=")) {
-      const value = token.slice("--replace=".length);
-      replacementToken = value === "" ? "{}" : value;
-      i++;
-      continue;
-    }
-    if (token === "-J") {
-      replacementToken = tokens[i + 1] ?? "{}";
-      i += 2;
       continue;
     }
     i += xargsOptsWithValue.has(token) ? 2 : 1;
@@ -3839,6 +3698,7 @@ function extractXargsChildCommandWithInfo(tokens) {
 }
 // src/gate/analyzer/shell-git-env.ts
 var import_worktree = require("./core.js");
+var import_model = require("./core-shell.js");
 var import_env2 = require("./analyzer-core.js");
 var TMPDIR_ENV_NAME = "TMPDIR";
 var IFS_ENV_NAME = "IFS";
@@ -3859,7 +3719,7 @@ function withImplicitShellVariables(assignments, location) {
   ]);
 }
 function expandHomeTildeWord(word, home) {
-  return word.provenance === "literal" && !word.quoted && word.raw === word.text && word.raw.startsWith("~/") ? `${home}${word.raw.slice(1)}` : null;
+  return import_model.isBareLiteral(word) && word.raw.startsWith("~/") ? `${home}${word.raw.slice(1)}` : null;
 }
 function segmentTokensWithExpandedAssignments(words, state, location) {
   const knownVariables = withImplicitShellVariables(state.shellAssignments, location);
@@ -4744,19 +4604,11 @@ var ANALYZER_RULES = [
   },
   {
     heads: new Set(["xargs"]),
-    analyze: (context) => analyzeXargs(context.words, {
-      ...nestedCommandAnalyzeContext(context),
-      analyzeChild: context.analyzeChild,
-      analyzeNested: (command, overrides) => matchFromBlockResult(context.options.analyzeNested(command, overrides))
-    })
+    analyze: (context) => analyzeXargs(context.words, nestedCommandAnalyzeContext(context))
   },
   {
     heads: new Set(["parallel"]),
-    analyze: (context) => import_parallel.analyzeParallel(context.words, {
-      ...nestedCommandAnalyzeContext(context),
-      analyzeChild: context.analyzeChild,
-      analyzeNested: (command, overrides) => matchFromBlockResult(context.options.analyzeNested(command, overrides))
-    })
+    analyze: (context) => import_parallel.analyzeParallel(context.words, nestedCommandAnalyzeContext(context))
   }
 ];
 function nestedCommandAnalyzeContext(context) {
@@ -4772,7 +4624,9 @@ function nestedCommandAnalyzeContext(context) {
     budget: context.options.budget,
     envAssignments: context.envAssignments,
     worktreeMode: context.options.worktreeMode,
-    policy: context.options.policy
+    policy: context.options.policy,
+    analyzeChild: context.analyzeChild,
+    analyzeNested: (command, overrides) => matchFromBlockResult(context.options.analyzeNested(command, overrides))
   };
 }
 function matchFromBlockResult(result) {
@@ -5055,7 +4909,7 @@ function analyzeNamespaceCommandMatch(head, tokens) {
 var import_effective_rules7 = require("./core.js");
 var import_constants7 = require("./core-shell.js");
 var import_destructive14 = require("./core-shell.js");
-var import_model = require("./core-shell.js");
+var import_model2 = require("./core-shell.js");
 var import_tokens9 = require("./core-shell.js");
 var import_git2 = require("./analyzer-core.js");
 var import_rules2 = require("./analyzer-core.js");
@@ -5069,7 +4923,7 @@ function hasOptionLiteralPart(word) {
   return word?.parts.some((part) => part.provenance === "literal" && part.raw.replace(/^["']/, "").startsWith("-")) ?? false;
 }
 function analyzeDynamicCommandStructure(dialect, words, environment, topLevel, strict = false, policy) {
-  const dynamicHead = import_model.isDynamicExecutable(dialect, words) || topLevel && dialect !== "powershell" && words[0]?.provenance === "variable";
+  const dynamicHead = import_model2.isDynamicExecutable(dialect, words) || topLevel && dialect !== "powershell" && words[0]?.provenance === "variable";
   const dynamicExecutableMatch = dynamicHead && import_effective_rules7.destructiveCommandRuleIsEnabled(policy, "shell.dynamic-executable", strict) ? import_destructive14.destructiveCommandMatch("shell.dynamic-executable", REASON_DYNAMIC_EXECUTABLE) : null;
   return import_effective_rules7.filterDestructiveCommandMatch(dynamicExecutableMatch, policy) ?? analyzeDynamicStructure(dialect, words, environment, strict, policy);
 }
@@ -5080,34 +4934,35 @@ function analyzeDynamicStructure(dialect, words, environment, strict, policy) {
   if (dynamicIndexes.length === 0)
     return null;
   const head = import_tokens9.normalizeCommandToken(words[0]?.text ?? "");
+  if (head === "xargs" || head === "parallel") {
+    const tokens = words.map(analysisWordText);
+    const childStart = head === "xargs" ? extractXargsChildCommandWithInfo(tokens).childStart : import_parallel2.extractParallelChildStart(tokens);
+    return analyzeDynamicChildStructure(dialect, words.slice(childStart), head, environment, strict, policy);
+  }
+  const structureEnabled = () => import_effective_rules7.destructiveCommandRuleIsEnabled(policy, "shell.dynamic-structure", strict);
+  const structureMatch = () => import_effective_rules7.filterDestructiveCommandMatch(import_destructive14.destructiveCommandMatch("shell.dynamic-structure", REASON_DYNAMIC_STRUCTURE), policy);
   if (head === "git") {
     const gitWords = analyzedViewWords(dialect, words);
     const subcommandIndex = findGitSubcommandIndex(gitWords);
-    if (import_effective_rules7.destructiveCommandRuleIsEnabled(policy, "shell.dynamic-structure", strict) && dynamicIndexes.some((index) => index <= subcommandIndex)) {
-      return import_effective_rules7.filterDestructiveCommandMatch(import_destructive14.destructiveCommandMatch("shell.dynamic-structure", REASON_DYNAMIC_STRUCTURE), policy);
+    if (structureEnabled() && dynamicIndexes.some((index) => index <= subcommandIndex)) {
+      return structureMatch();
     }
     if (import_effective_rules7.filterDestructiveCommandMatch(import_git2.analyzeGitMatch(gitWords, { environment }), policy))
       return null;
     const subcommand = words[subcommandIndex]?.text.toLowerCase();
     const dataBoundary = gitWords.findIndex((word, index) => index > subcommandIndex && analysisWordText(word) === "--");
-    if (import_effective_rules7.destructiveCommandRuleIsEnabled(policy, "shell.dynamic-structure", strict) && subcommand && import_rules2.GIT_RULE_SUBCOMMANDS.has(subcommand) && dynamicIndexes.some((index) => index > subcommandIndex && (dataBoundary === -1 || index < dataBoundary))) {
-      return import_effective_rules7.filterDestructiveCommandMatch(import_destructive14.destructiveCommandMatch("shell.dynamic-structure", REASON_DYNAMIC_STRUCTURE), policy);
+    if (structureEnabled() && subcommand && import_rules2.GIT_RULE_SUBCOMMANDS.has(subcommand) && dynamicIndexes.some((index) => index > subcommandIndex && (dataBoundary === -1 || index < dataBoundary))) {
+      return structureMatch();
     }
     return null;
   }
   if (head === "find") {
-    return import_effective_rules7.destructiveCommandRuleIsEnabled(policy, "shell.dynamic-structure", strict) && hasDynamicFindStructure(words) ? import_effective_rules7.filterDestructiveCommandMatch(import_destructive14.destructiveCommandMatch("shell.dynamic-structure", REASON_DYNAMIC_STRUCTURE), policy) : null;
+    return structureEnabled() && hasDynamicFindStructure(words) ? structureMatch() : null;
   }
   if (head === "rm") {
     const dataBoundary = words.findIndex((word, index) => index > 0 && analysisWordText(word) === "--");
     const trailingJudgedByRmRules = hasRecursiveForceFlags(words.map(analysisWordText));
-    return import_effective_rules7.destructiveCommandRuleIsEnabled(policy, "shell.dynamic-structure", strict) && dynamicIndexes.some((index) => (dataBoundary === -1 || index < dataBoundary) && (index < words.length - 1 || !trailingJudgedByRmRules)) ? import_effective_rules7.filterDestructiveCommandMatch(import_destructive14.destructiveCommandMatch("shell.dynamic-structure", REASON_DYNAMIC_STRUCTURE), policy) : null;
-  }
-  if (head === "xargs") {
-    return analyzeDynamicChildStructure(dialect, words.slice(extractXargsChildCommandWithInfo(words.map(analysisWordText)).childStart), "xargs", environment, strict, policy);
-  }
-  if (head === "parallel") {
-    return analyzeDynamicChildStructure(dialect, words.slice(import_parallel2.extractParallelChildStart(words.map(analysisWordText))), "parallel", environment, strict, policy);
+    return structureEnabled() && dynamicIndexes.some((index) => (dataBoundary === -1 || index < dataBoundary) && (index < words.length - 1 || !trailingJudgedByRmRules)) ? structureMatch() : null;
   }
   return null;
 }
@@ -5115,7 +4970,7 @@ function analyzeDynamicChildStructure(dialect, childWords, kind, environment, st
   if (childWords.length === 0)
     return null;
   const child = normalizeChildCommandWords(childWords, environment);
-  if (import_model.isDynamicExecutable(dialect, child)) {
+  if (import_model2.isDynamicExecutable(dialect, child)) {
     const match = import_effective_rules7.filterDestructiveCommandMatch(import_destructive14.destructiveCommandMatch(`${kind}.shell-dynamic`, kind === "xargs" ? REASON_XARGS_SHELL : import_parallel2.REASON_PARALLEL_SHELL), policy);
     if (match)
       return match;

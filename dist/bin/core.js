@@ -136,6 +136,7 @@ __export(exports_core, {
   getUserPolicyPath: () => getUserPolicyPath,
   getUserRulesConfigPath: () => getUserRulesConfigPath,
   getUserRulesDir: () => getUserRulesDir,
+  gitConfigValueEnablesRecursiveSubmodules: () => gitConfigValueEnablesRecursiveSubmodules,
   gitDirectoryRedirects: () => gitDirectoryRedirects,
   hasUnsafeTmpdirWordSplitting: () => hasUnsafeTmpdirWordSplitting,
   isBlockIntent: () => isBlockIntent,
@@ -148,6 +149,7 @@ __export(exports_core, {
   isInterpreterCommand: () => isInterpreterCommand,
   isPathOrSubpath: () => isPathOrSubpath,
   isReadOnlyTool: () => isReadOnlyTool,
+  isRecord: () => isRecord,
   isReservedTransparentWrapper: () => isReservedTransparentWrapper,
   isRulebookWithinAcceptanceLimits: () => isRulebookWithinAcceptanceLimits,
   isTmpdirOverriddenToNonTemp: () => isTmpdirOverriddenToNonTemp,
@@ -610,6 +612,13 @@ function getLocalRulebookPath(configDir, name) {
 
 // src/core/policy/store.ts
 var import_node_fs = require("node:fs");
+
+// src/core/is-record.ts
+function isRecord(value) {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+// src/core/policy/store.ts
 var import_destructive2 = require("./core-shell.js");
 var import_secret2 = require("./core-shell.js");
 
@@ -742,30 +751,25 @@ function resolveEffectiveDestructiveCommandRules(policy, capabilities) {
     const capability = rule.activationCapability ? capabilities[rule.activationCapability] : undefined;
     const inheritedEnabled = capability?.enabled ?? true;
     const override = policy.destructiveCommandRuleOverrides[rule.id];
-    const state = rule.catastrophic ? {
-      enabled: true,
-      inheritedEnabled: true,
-      changesInherited: false,
-      source: "catastrophic",
-      ...override ? { override } : {}
-    } : policy.destructiveCommandProtectionEnabled ? override ? {
-      enabled: override === "on",
+    if (rule.catastrophic) {
+      return [
+        rule.id,
+        Object.freeze({
+          enabled: true,
+          inheritedEnabled: true,
+          changesInherited: false,
+          source: "catastrophic",
+          ...override ? { override } : {}
+        })
+      ];
+    }
+    const masterDisabled = !policy.destructiveCommandProtectionEnabled;
+    const enabled = !masterDisabled && (override ? override === "on" : inheritedEnabled);
+    const state = {
+      enabled,
       inheritedEnabled,
-      changesInherited: override === "on" !== inheritedEnabled,
-      source: "rule_override",
-      ...rule.activationCapability ? { activationCapability: rule.activationCapability } : {},
-      override
-    } : {
-      enabled: inheritedEnabled,
-      inheritedEnabled,
-      changesInherited: false,
-      source: capability?.source ?? "built_in_default",
-      ...rule.activationCapability ? { activationCapability: rule.activationCapability } : {}
-    } : {
-      enabled: false,
-      inheritedEnabled,
-      changesInherited: false,
-      source: "master_disabled",
+      changesInherited: !masterDisabled && enabled !== inheritedEnabled,
+      source: masterDisabled ? "master_disabled" : override ? "rule_override" : capability?.source ?? "built_in_default",
       ...rule.activationCapability ? { activationCapability: rule.activationCapability } : {},
       ...override ? { override } : {}
     };
@@ -964,12 +968,20 @@ function envFlagIsSet(flag, env) {
 // src/core/policy/merge.ts
 var import_secret = require("./core-shell.js");
 var LEVEL_RANK = { standard: 0, strict: 1, paranoid: 2 };
+var PROTECTIONS = ["destructive_command_protection", "secret_protection"];
 function mergeProjectPolicy(user, project, tightenOnly = false, sessionLevel = user.safety.level) {
   const weakenings = collectWeakenings(user, project, sessionLevel);
   const ignored = new Set(tightenOnly ? weakenings.map((weakening) => weakening.field) : []);
   const kept = (field, value) => ignored.has(field) ? undefined : value;
   const keptEntries = (field, entries) => Object.fromEntries(Object.entries(entries ?? {}).filter(([key]) => !ignored.has(`${field}.${key}`)));
-  const keptPaths = (field, paths) => paths?.filter((path) => !ignored.has(`${field}.${path}`));
+  const protection = (section) => ({
+    enabled: kept(`${section}.enabled`, project[section]?.enabled) ?? user[section].enabled,
+    overrides: {
+      ...user[section].overrides,
+      ...keptEntries(`${section}.overrides`, project[section]?.overrides)
+    }
+  });
+  const allowPaths = (section) => unionPaths(user[section].allow_paths, project[section]?.allow_paths?.filter((path) => !ignored.has(`${section}.allow_paths.${path}`)));
   const policy = {
     version: 1,
     safety: {
@@ -983,21 +995,13 @@ function mergeProjectPolicy(user, project, tightenOnly = false, sessionLevel = u
       worktree_mode: kept("workflow.worktree_mode", project.workflow?.worktree_mode) ?? user.workflow.worktree_mode
     },
     destructive_command_protection: {
-      enabled: kept("destructive_command_protection.enabled", project.destructive_command_protection?.enabled) ?? user.destructive_command_protection.enabled,
-      overrides: {
-        ...user.destructive_command_protection.overrides,
-        ...keptEntries("destructive_command_protection.overrides", project.destructive_command_protection?.overrides)
-      },
-      allow_paths: unionPaths(user.destructive_command_protection.allow_paths, keptPaths("destructive_command_protection.allow_paths", project.destructive_command_protection?.allow_paths))
+      ...protection("destructive_command_protection"),
+      allow_paths: allowPaths("destructive_command_protection")
     },
     secret_protection: {
-      enabled: kept("secret_protection.enabled", project.secret_protection?.enabled) ?? user.secret_protection.enabled,
-      overrides: {
-        ...user.secret_protection.overrides,
-        ...keptEntries("secret_protection.overrides", project.secret_protection?.overrides)
-      },
+      ...protection("secret_protection"),
       deny_paths: unionPaths(user.secret_protection.deny_paths, project.secret_protection?.deny_paths),
-      allow_paths: unionPaths(user.secret_protection.allow_paths, keptPaths("secret_protection.allow_paths", project.secret_protection?.allow_paths))
+      allow_paths: allowPaths("secret_protection")
     },
     audit: user.audit
   };
@@ -1009,49 +1013,52 @@ function unionPaths(user, project) {
 function collectWeakenings(user, project, sessionLevel) {
   const level = project.safety?.level;
   const capabilities = SAFETY_LEVEL_CAPABILITIES[sessionLevel];
-  return [
-    ...level && LEVEL_RANK[level] < LEVEL_RANK[user.safety.level] ? [
-      {
-        field: "safety.level",
-        message: `project policy lowers level: ${user.safety.level} -> ${level}`
+  const weakenings = [];
+  const report = (field, message) => {
+    weakenings.push({ field, message: `project policy ${message}` });
+  };
+  if (level && LEVEL_RANK[level] < LEVEL_RANK[user.safety.level]) {
+    report("safety.level", `lowers level: ${user.safety.level} -> ${level}`);
+  }
+  for (const key of SAFETY_OVERRIDE_KEYS) {
+    if (project.safety?.overrides?.[key] === false && (user.safety.overrides[key] ?? capabilities[key])) {
+      report(`safety.overrides.${key}`, `disables ${key}`);
+    }
+  }
+  if (project.workflow?.worktree_mode === true && !user.workflow.worktree_mode) {
+    report("workflow.worktree_mode", "enables worktree mode relaxations");
+  }
+  if (project.destructive_command_protection?.enabled === false && user.destructive_command_protection.enabled) {
+    report("destructive_command_protection.enabled", "disables destructive command protection");
+  }
+  if (project.secret_protection?.enabled === false && user.secret_protection.enabled) {
+    report("secret_protection.enabled", "disables secret protection");
+  }
+  for (const section of PROTECTIONS) {
+    if (!user[section].enabled)
+      continue;
+    for (const [id, override] of Object.entries(project[section]?.overrides ?? {})) {
+      if (override !== "off")
+        continue;
+      const setting = user[section].overrides[id];
+      if (setting === "off")
+        continue;
+      if (section === "secret_protection" && setting !== "on" && import_secret.SECRET_DEFAULT_OFF_RULE_ID_SET.has(id))
+        continue;
+      report(`${section}.overrides.${id}`, `disables rule ${id}`);
+    }
+  }
+  for (const section of PROTECTIONS) {
+    if (!user[section].enabled)
+      continue;
+    const kind = section === "secret_protection" ? "secret" : "destructive";
+    project[section]?.allow_paths?.forEach((path) => {
+      if (!user[section].allow_paths.includes(path)) {
+        report(`${section}.allow_paths.${path}`, `adds ${kind} allow path: ${path}`);
       }
-    ] : [],
-    ...SAFETY_OVERRIDE_KEYS.flatMap((key) => project.safety?.overrides?.[key] === false && (user.safety.overrides[key] ?? capabilities[key]) ? [{ field: `safety.overrides.${key}`, message: `project policy disables ${key}` }] : []),
-    ...project.workflow?.worktree_mode === true && !user.workflow.worktree_mode ? [
-      {
-        field: "workflow.worktree_mode",
-        message: "project policy enables worktree mode relaxations"
-      }
-    ] : [],
-    ...project.destructive_command_protection?.enabled === false && user.destructive_command_protection.enabled ? [
-      {
-        field: "destructive_command_protection.enabled",
-        message: "project policy disables destructive command protection"
-      }
-    ] : [],
-    ...project.secret_protection?.enabled === false && user.secret_protection.enabled ? [
-      {
-        field: "secret_protection.enabled",
-        message: "project policy disables secret protection"
-      }
-    ] : [],
-    ...disabledRules("destructive_command_protection.overrides", project.destructive_command_protection?.overrides, (id) => user.destructive_command_protection.enabled && user.destructive_command_protection.overrides[id] !== "off"),
-    ...disabledRules("secret_protection.overrides", project.secret_protection?.overrides, (id) => user.secret_protection.enabled && (user.secret_protection.overrides[id] === "on" ? true : user.secret_protection.overrides[id] !== "off" && !import_secret.SECRET_DEFAULT_OFF_RULE_ID_SET.has(id))),
-    ...user.destructive_command_protection.enabled ? addedPaths(user.destructive_command_protection.allow_paths, project.destructive_command_protection?.allow_paths).map((path) => ({
-      field: `destructive_command_protection.allow_paths.${path}`,
-      message: `project policy adds destructive allow path: ${path}`
-    })) : [],
-    ...user.secret_protection.enabled ? addedPaths(user.secret_protection.allow_paths, project.secret_protection?.allow_paths).map((path) => ({
-      field: `secret_protection.allow_paths.${path}`,
-      message: `project policy adds secret allow path: ${path}`
-    })) : []
-  ];
-}
-function disabledRules(field, overrides, wasEnabled) {
-  return Object.entries(overrides ?? {}).flatMap(([id, override]) => override === "off" && wasEnabled(id) ? [{ field: `${field}.${id}`, message: `project policy disables rule ${id}` }] : []);
-}
-function addedPaths(user, project) {
-  return (project ?? []).filter((path) => !user.includes(path));
+    });
+  }
+  return weakenings;
 }
 
 // src/core/decision.ts
@@ -1392,9 +1399,6 @@ function renderIssuePath(path) {
 function isBlockIntent(value) {
   return BLOCK_INTENTS.includes(value);
 }
-function isRecord(value) {
-  return !!value && typeof value === "object" && !Array.isArray(value);
-}
 
 // src/core/policy/store.ts
 var SAFETY_LEVELS2 = new Set(["standard", "strict", "paranoid"]);
@@ -1452,46 +1456,46 @@ function ruleMessagesOf(policy) {
 function projectRuleMessageFields(value) {
   return ["destructive_command_protection", "secret_protection"].flatMap((section) => {
     const fields = value[section];
-    return isRecord2(fields) && fields.messages !== undefined ? [`${section}.messages`] : [];
+    return isRecord(fields) && fields.messages !== undefined ? [`${section}.messages`] : [];
   });
 }
 function projectRuleMessageRejections(proposal) {
-  return (isRecord2(proposal) ? projectRuleMessageFields(proposal) : []).map((field) => `${field} is user scope only; remove it from a project proposal`);
+  return (isRecord(proposal) ? projectRuleMessageFields(proposal) : []).map((field) => `${field} is user scope only; remove it from a project proposal`);
 }
 function projectPolicyProjection(value, home) {
-  if (!isRecord2(value))
+  if (!isRecord(value))
     return { policy: {}, diagnostics: [] };
-  const safety = isRecord2(value.safety) ? value.safety : {};
-  const workflow = isRecord2(value.workflow) ? value.workflow : {};
-  const destructive = isRecord2(value.destructive_command_protection) ? value.destructive_command_protection : {};
-  const secret = isRecord2(value.secret_protection) ? value.secret_protection : {};
+  const safety = isRecord(value.safety) ? value.safety : {};
+  const workflow = isRecord(value.workflow) ? value.workflow : {};
+  const destructive = isRecord(value.destructive_command_protection) ? value.destructive_command_protection : {};
+  const secret = isRecord(value.secret_protection) ? value.secret_protection : {};
   const safetySection = {
     ...SAFETY_LEVELS2.has(safety.level) ? { level: safety.level } : {},
-    ...isRecord2(safety.overrides) ? withPresentFields({
+    ...isRecord(safety.overrides) ? withPresentFields({
       overrides: pickBooleans(safety.overrides, SAFETY_OVERRIDE_KEYS, ["safety", "overrides"], IGNORE_ISSUES)
     }) : {}
   };
-  const destructiveSection = {
-    ...typeof destructive.enabled === "boolean" ? { enabled: destructive.enabled } : {},
-    ...destructive.overrides !== undefined ? {
-      overrides: repairRuleOverrides(destructive.overrides, import_destructive2.DESTRUCTIVE_COMMAND_RULE_ID_SET, DESTRUCTIVE_OVERRIDES, IGNORE_ISSUES)
-    } : {},
-    ...destructive.allow_paths !== undefined ? {
-      allow_paths: repairPaths(destructive.allow_paths, getDestructiveAllowPathError, home, ["destructive_command_protection", "allow_paths"], IGNORE_ISSUES)
-    } : {}
-  };
-  const secretSection = {
-    ...typeof secret.enabled === "boolean" ? { enabled: secret.enabled } : {},
-    ...secret.overrides !== undefined ? {
-      overrides: repairRuleOverrides(secret.overrides, import_secret2.SECRET_PROTECTION_RULE_ID_SET, SECRET_OVERRIDES, IGNORE_ISSUES)
-    } : {},
-    ...secret.deny_paths !== undefined ? {
-      deny_paths: repairPaths(secret.deny_paths, getSecretDenyPathError, home, ["secret_protection", "deny_paths"], IGNORE_ISSUES)
-    } : {},
-    ...secret.allow_paths !== undefined ? {
-      allow_paths: repairPaths(secret.allow_paths, getSecretAllowPathError, home, ["secret_protection", "allow_paths"], IGNORE_ISSUES)
-    } : {}
-  };
+  const destructiveSection = {};
+  if (typeof destructive.enabled === "boolean")
+    destructiveSection.enabled = destructive.enabled;
+  if (destructive.overrides !== undefined) {
+    destructiveSection.overrides = repairRuleOverrides(destructive.overrides, DESTRUCTIVE_RULES, IGNORE_ISSUES);
+  }
+  if (destructive.allow_paths !== undefined) {
+    destructiveSection.allow_paths = repairPaths(destructive.allow_paths, getDestructiveAllowPathError, home, ["destructive_command_protection", "allow_paths"], IGNORE_ISSUES);
+  }
+  const secretSection = {};
+  if (typeof secret.enabled === "boolean")
+    secretSection.enabled = secret.enabled;
+  if (secret.overrides !== undefined) {
+    secretSection.overrides = repairRuleOverrides(secret.overrides, SECRET_RULES, IGNORE_ISSUES);
+  }
+  if (secret.deny_paths !== undefined) {
+    secretSection.deny_paths = repairPaths(secret.deny_paths, getSecretDenyPathError, home, ["secret_protection", "deny_paths"], IGNORE_ISSUES);
+  }
+  if (secret.allow_paths !== undefined) {
+    secretSection.allow_paths = repairPaths(secret.allow_paths, getSecretAllowPathError, home, ["secret_protection", "allow_paths"], IGNORE_ISSUES);
+  }
   return {
     policy: withPresentFields({
       safety: safetySection,
@@ -1524,21 +1528,15 @@ var IGNORE_ISSUES = () => {
 var NOT_A_BOOLEAN = "must be a boolean";
 var NOT_AN_OBJECT = "must be an object if provided";
 var AUDIT_RETENTION_ERROR = `must be an integer between ${MIN_AUDIT_RETENTION_DAYS} and ${MAX_AUDIT_RETENTION_DAYS}`;
-var DESTRUCTIVE_OVERRIDES = {
-  path: ["destructive_command_protection", "overrides"],
-  label: "destructive command"
+var DESTRUCTIVE_RULES = {
+  section: "destructive_command_protection",
+  label: "destructive command",
+  ids: import_destructive2.DESTRUCTIVE_COMMAND_RULE_ID_SET
 };
-var SECRET_OVERRIDES = {
-  path: ["secret_protection", "overrides"],
-  label: "secret protection"
-};
-var DESTRUCTIVE_MESSAGES = {
-  path: ["destructive_command_protection", "messages"],
-  label: "destructive command"
-};
-var SECRET_MESSAGES = {
-  path: ["secret_protection", "messages"],
-  label: "secret protection"
+var SECRET_RULES = {
+  section: "secret_protection",
+  label: "secret protection",
+  ids: import_secret2.SECRET_PROTECTION_RULE_ID_SET
 };
 var RULE_MESSAGE_FIELDS = ["reason", "intent"];
 var USER_POLICY_FIELDS = [
@@ -1560,7 +1558,7 @@ function normalizeGuiPolicy(value, home) {
   return salvagePolicy(value, home, IGNORE_ISSUES);
 }
 function salvagePolicy(value, home, report) {
-  if (!isRecord2(value)) {
+  if (!isRecord(value)) {
     report(typed([], "Config must be an object"));
     return createDefaultGuiPolicy();
   }
@@ -1584,14 +1582,14 @@ function salvagePolicy(value, home, report) {
     },
     destructive_command_protection: {
       enabled: readBoolean(destructiveCommand.enabled, ["destructive_command_protection", "enabled"], true, report),
-      overrides: repairRuleOverrides(destructiveCommand.overrides, import_destructive2.DESTRUCTIVE_COMMAND_RULE_ID_SET, DESTRUCTIVE_OVERRIDES, report),
-      ...repairRuleMessages(destructiveCommand.messages, import_destructive2.DESTRUCTIVE_COMMAND_RULE_ID_SET, DESTRUCTIVE_MESSAGES, report),
+      overrides: repairRuleOverrides(destructiveCommand.overrides, DESTRUCTIVE_RULES, report),
+      ...repairRuleMessages(destructiveCommand.messages, DESTRUCTIVE_RULES, report),
       allow_paths: repairPaths(destructiveCommand.allow_paths, getDestructiveAllowPathError, home, ["destructive_command_protection", "allow_paths"], report)
     },
     secret_protection: {
       enabled: readBoolean(secret.enabled, ["secret_protection", "enabled"], true, report),
-      overrides: repairRuleOverrides(secret.overrides, import_secret2.SECRET_PROTECTION_RULE_ID_SET, SECRET_OVERRIDES, report),
-      ...repairRuleMessages(secret.messages, import_secret2.SECRET_PROTECTION_RULE_ID_SET, SECRET_MESSAGES, report),
+      overrides: repairRuleOverrides(secret.overrides, SECRET_RULES, report),
+      ...repairRuleMessages(secret.messages, SECRET_RULES, report),
       deny_paths: repairPaths(secret.deny_paths, getSecretDenyPathError, home, ["secret_protection", "deny_paths"], report),
       allow_paths: repairPaths(secret.allow_paths, getSecretAllowPathError, home, ["secret_protection", "allow_paths"], report)
     },
@@ -1601,7 +1599,7 @@ function salvagePolicy(value, home, report) {
 function readSection(value, path, known, report) {
   if (value === undefined)
     return {};
-  if (!isRecord2(value)) {
+  if (!isRecord(value)) {
     report(typed(path, NOT_AN_OBJECT));
     return {};
   }
@@ -1634,34 +1632,34 @@ function readAuditRetentionDays(value, report) {
     report(typed(["audit", "retention_days"], AUDIT_RETENTION_ERROR));
   return clampAuditRetentionDays(value);
 }
-function repairRuleEntries(value, knownRuleIds, entries, report, repairEntry) {
+function repairRuleEntries(value, group, field, report, repairEntry) {
   if (value === undefined)
     return {};
-  if (!isRecord2(value)) {
-    report(typed(entries.path, NOT_AN_OBJECT));
+  if (!isRecord(value)) {
+    report(typed([group.section, field], NOT_AN_OBJECT));
     return {};
   }
   return Object.fromEntries(Object.entries(value).flatMap(([id, entry]) => {
-    const path = [...entries.path, id];
-    if (!knownRuleIds.has(id)) {
-      report({ path, message: `unknown ${entries.label} rule id "${id}"`, kind: "key" });
+    const path = [group.section, field, id];
+    if (!group.ids.has(id)) {
+      report({ path, message: `unknown ${group.label} rule id "${id}"`, kind: "key" });
       return [];
     }
     const repaired = repairEntry(entry, path);
     return repaired === undefined ? [] : [[id, repaired]];
   }));
 }
-function repairRuleOverrides(value, knownRuleIds, overrides, report) {
-  return repairRuleEntries(value, knownRuleIds, overrides, report, (override, path) => {
+function repairRuleOverrides(value, group, report) {
+  return repairRuleEntries(value, group, "overrides", report, (override, path) => {
     if (override === "on" || override === "off")
       return override;
-    report(typed(path, isRecord2(override) ? `must be "on" or "off"; a custom reason belongs in ${String(overrides.path[0])}.messages` : 'must be "on" or "off"'));
+    report(typed(path, isRecord(override) ? `must be "on" or "off"; a custom reason belongs in ${group.section}.messages` : 'must be "on" or "off"'));
     return;
   });
 }
-function repairRuleMessages(value, knownRuleIds, messages, report) {
-  const repaired = repairRuleEntries(value, knownRuleIds, messages, report, (message, path) => {
-    if (!isRecord2(message)) {
+function repairRuleMessages(value, group, report) {
+  const repaired = repairRuleEntries(value, group, "messages", report, (message, path) => {
+    if (!isRecord(message)) {
       report(typed(path, "must be an object with a reason"));
       return;
     }
@@ -1692,9 +1690,6 @@ function repairPaths(value, getPathError, home, path, report) {
     report(typeof entry === "string" ? custom([...path, index], error) : typed([...path, index], error));
     return [];
   });
-}
-function isRecord2(value) {
-  return !!value && typeof value === "object" && !Array.isArray(value);
 }
 function createDefaultGuiPolicy() {
   return structuredClone(DEFAULT_GUI_POLICY);
@@ -1742,7 +1737,7 @@ function readPolicyFile2(path, home) {
       parsed,
       policy: salvaged.policy,
       errors: salvaged.issues.map((issue) => `${path}: ${renderSalvageIssue(issue)}`),
-      fallback: isRecord2(parsed) ? "salvaged" : "defaults"
+      fallback: isRecord(parsed) ? "salvaged" : "defaults"
     };
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
@@ -1781,7 +1776,7 @@ function readPolicyConfig(path, home) {
   const file = readPolicyFile2(path, home);
   if (!file.exists) {
     const embedded = globalThis.__CC_SAFETY_NET_EMBEDDED_POLICY__;
-    if (!isRecord2(embedded))
+    if (!isRecord(embedded))
       return { policy: normalizePolicyConfig(createDefaultGuiPolicy()), errors: [] };
     const gui = normalizeGuiPolicy(embedded, home);
     return {
@@ -1807,7 +1802,7 @@ function readPolicyConfig(path, home) {
   };
 }
 function hasOwnSafetyLevel(value) {
-  const safety = isRecord2(value) && isRecord2(value.safety) ? value.safety : {};
+  const safety = isRecord(value) && isRecord(value.safety) ? value.safety : {};
   return SAFETY_LEVELS2.has(safety.level);
 }
 function resolveSecretDisabledRules(overrides) {
@@ -2217,8 +2212,7 @@ function isIncludeConfigSection(section) {
   return section === "include" || section.startsWith("includeif ");
 }
 function gitConfigValueEnablesRecursiveSubmodules(value) {
-  const normalizedValue = value.toLowerCase();
-  return normalizedValue !== "false" && normalizedValue !== "no" && normalizedValue !== "off" && normalizedValue !== "0";
+  return !["false", "no", "off", "0"].includes(value.toLowerCase());
 }
 // src/core/paths/chdir.ts
 var import_node_path5 = require("node:path");
@@ -2346,59 +2340,43 @@ function getCommandFromToolInput(input) {
   return typeof command === "string" && command !== "" ? command : undefined;
 }
 function extractPathLikeToolValues(input, pathLikeKeys) {
-  return extractPathLikeToolValuesAt(input, pathLikeKeys, false, { nodes: 0, keys: 0, ancestors: new Set }, 1);
-}
-function extractPathLikeToolValuesAt(input, pathLikeKeys, underPathLikeKey, state, depth) {
-  const snapshot = snapshotToolInputObject(input, state, depth);
-  if (typeof input === "string")
-    return underPathLikeKey ? [input] : [];
-  if (!snapshot)
-    return [];
-  const values = snapshot.entries.flatMap(([key, value]) => extractPathLikeToolValuesAt(value, pathLikeKeys, snapshot.array ? underPathLikeKey : pathLikeKeys.has(normalizeToolInputKey(key)), state, depth + 1));
-  state.ancestors.delete(snapshot.object);
-  return values;
-}
-function normalizeToolInputKey(key) {
-  return key.replace(/-/g, "_").toLowerCase();
+  return collectToolInputStrings(input, pathLikeKeys, false);
 }
 function extractPatchTargetsFromToolInput(input) {
-  return extractPatchTexts(input, true, { nodes: 0, keys: 0, ancestors: new Set }, 1).flatMap(extractPatchTargetsFromText);
+  return collectToolInputStrings(input, PATCH_TEXT_KEYS, true).flatMap(extractPatchTargetsFromText);
 }
-function extractPatchTexts(input, allowString, state, depth) {
-  const snapshot = snapshotToolInputObject(input, state, depth);
-  if (typeof input === "string")
-    return allowString ? [input] : [];
-  if (!snapshot)
-    return [];
-  const texts = snapshot.entries.flatMap(([key, value]) => extractPatchTexts(value, snapshot.array ? allowString : PATCH_TEXT_KEYS.has(normalizeToolInputKey(key)), state, depth + 1));
-  state.ancestors.delete(snapshot.object);
-  return texts;
-}
-function enterToolInputValue(input, state, depth) {
-  state.nodes++;
-  if (input !== null && typeof input === "object" && depth > TOOL_INPUT_LIMITS.maxDepth || state.nodes > TOOL_INPUT_LIMITS.maxNodes) {
-    throwToolInputLimit();
-  }
-}
-function snapshotToolInputObject(input, state, depth) {
-  enterToolInputValue(input, state, depth);
-  if (!input || typeof input !== "object")
-    return null;
-  const array = assertSafeToolInputObject(input);
-  if (state.ancestors.has(input))
-    throwToolInputLimit();
-  const keys = Reflect.ownKeys(input);
-  state.keys += keys.length;
-  if (state.keys > TOOL_INPUT_LIMITS.maxKeys)
-    throwToolInputLimit();
-  const entries = keys.flatMap((key) => {
-    const descriptor = Object.getOwnPropertyDescriptor(input, key);
-    if (!descriptor || descriptor.get || descriptor.set)
+function collectToolInputStrings(input, matchingKeys, includeRootString) {
+  const ancestors = new Set;
+  let nodes = 0;
+  let keyCount = 0;
+  const visit = (value, includeString, depth) => {
+    if (++nodes > TOOL_INPUT_LIMITS.maxNodes)
       throwToolInputLimit();
-    return typeof key === "string" && descriptor.enumerable ? [[key, descriptor.value]] : [];
-  });
-  state.ancestors.add(input);
-  return { object: input, array, entries };
+    if (typeof value === "string")
+      return includeString ? [value] : [];
+    if (!value || typeof value !== "object")
+      return [];
+    if (depth > TOOL_INPUT_LIMITS.maxDepth)
+      throwToolInputLimit();
+    const array = assertSafeToolInputObject(value);
+    if (ancestors.has(value))
+      throwToolInputLimit();
+    const keys = Reflect.ownKeys(value);
+    keyCount += keys.length;
+    if (keyCount > TOOL_INPUT_LIMITS.maxKeys)
+      throwToolInputLimit();
+    const entries = keys.flatMap((key) => {
+      const descriptor = Object.getOwnPropertyDescriptor(value, key);
+      if (!descriptor || descriptor.get || descriptor.set)
+        throwToolInputLimit();
+      return typeof key === "string" && descriptor.enumerable ? [[key, descriptor.value]] : [];
+    });
+    ancestors.add(value);
+    const strings = entries.flatMap(([key, child]) => visit(child, array ? includeString : matchingKeys.has(key.replace(/-/g, "_").toLowerCase()), depth + 1));
+    ancestors.delete(value);
+    return strings;
+  };
+  return visit(input, includeRootString, 1);
 }
 function assertSafeToolInputObject(input) {
   if (import_node_util.types.isProxy(input))
@@ -3043,7 +3021,7 @@ var RULEBOOK_REASON_ERROR = `required non-empty string up to ${import_constants3
 var TOKEN_LIST_ERROR = "must be a non-empty array of unique non-empty strings";
 var COMMAND_PATH_ERROR = "required non-empty array of non-empty strings";
 function validateRulebook(rulebook) {
-  if (!isRecord3(rulebook)) {
+  if (!isRecord(rulebook)) {
     return { errors: ["Rulebook must be an object"], ruleNames: new Set };
   }
   if (!isRulebookWithinAcceptanceLimits(rulebook)) {
@@ -3059,9 +3037,9 @@ function validateRulebook(rulebook) {
   };
 }
 function collectCustomRuleNames(config) {
-  const rules = isRecord3(config) ? config.rules : undefined;
+  const rules = isRecord(config) ? config.rules : undefined;
   return (Array.isArray(rules) ? rules : []).flatMap((rule) => {
-    const name = isRecord3(rule) ? rule.name : undefined;
+    const name = isRecord(rule) ? rule.name : undefined;
     return typeof name === "string" ? [name] : [];
   });
 }
@@ -3099,7 +3077,7 @@ function rulebookRuleIssues(rules, v2) {
     return [typed(["rules"], "required array")];
   return [
     ...rules.flatMap((rule, index) => {
-      if (!isRecord3(rule))
+      if (!isRecord(rule))
         return [typed(["rules", index], "must be an object")];
       return v2 ? v2RuleIssues(rule, ["rules", index]) : v1RuleIssues(rule, ["rules", index]);
     }),
@@ -3142,7 +3120,7 @@ function ruleIntentIssues(intent, path) {
   return intent === undefined || isBlockIntent(intent) ? [] : [typed([...path, "intent"], INTENT_ERROR)];
 }
 function v2MatchIssues(match, path) {
-  if (!isRecord3(match))
+  if (!isRecord(match))
     return [typed(path, "required object")];
   return [
     ...tokenArrayIssues(match.command_path, [...path, "command_path"], COMMAND_PATH_ERROR, false),
@@ -3176,10 +3154,10 @@ function optionsWithValuesIssues(rulebook, v2) {
     return [];
   if (!v2)
     return [typed(["options_with_values"], "not supported in rulebook_version 1")];
-  if (!isRecord3(declared)) {
+  if (!isRecord(declared)) {
     return [typed(["options_with_values"], "must be an object of command names to option lists")];
   }
-  const ruleCommands = new Set((Array.isArray(rulebook.rules) ? rulebook.rules : []).flatMap((rule) => isRecord3(rule) && typeof rule.command === "string" ? [rule.command] : []));
+  const ruleCommands = new Set((Array.isArray(rulebook.rules) ? rulebook.rules : []).flatMap((rule) => isRecord(rule) && typeof rule.command === "string" ? [rule.command] : []));
   return Object.entries(declared).flatMap(([command, options]) => [
     ...ruleCommands.has(command) ? [] : [custom(["options_with_values", command], "is not the command of any rule")],
     ...tokenArrayIssues(options, ["options_with_values", command], TOKEN_LIST_ERROR, true),
@@ -3192,7 +3170,7 @@ function rulebookTestIssues(tests) {
   if (!Array.isArray(tests))
     return [typed(["tests"], "must be an array if provided")];
   return tests.flatMap((fixture, index) => {
-    if (!isRecord3(fixture))
+    if (!isRecord(fixture))
       return [typed(["tests", index], "must be an object")];
     return [
       ...typeof fixture.command === "string" && fixture.command.trim() !== "" ? [] : [typed(["tests", index, "command"], "required non-empty string")],
@@ -3207,7 +3185,7 @@ function unknownFixtureRuleIssues(rulebook) {
     return [];
   const declared = new Set(collectCustomRuleNames(rulebook));
   return [
-    ...new Set(rulebook.tests.flatMap((fixture) => isRecord3(fixture) && fixture.expect === "blocked" && typeof fixture.rule === "string" ? [fixture.rule] : []))
+    ...new Set(rulebook.tests.flatMap((fixture) => isRecord(fixture) && fixture.expect === "blocked" && typeof fixture.rule === "string" ? [fixture.rule] : []))
   ].filter((rule) => !declared.has(rule)).map((rule) => custom(["tests"], `blocked fixture references unknown rule "${rule}"`));
 }
 function unlistedRuleCommandIssues(rulebook) {
@@ -3215,14 +3193,11 @@ function unlistedRuleCommandIssues(rulebook) {
     return [];
   const allowed = new Set(rulebook.allowed_commands.filter((command) => typeof command === "string"));
   return rulebook.rules.flatMap((rule, index) => {
-    const command = isRecord3(rule) ? rule.command : undefined;
+    const command = isRecord(rule) ? rule.command : undefined;
     if (typeof command !== "string" || allowed.has(command))
       return [];
     return [custom(["rules", index, "command"], `"${command}" must be listed in allowed_commands`)];
   });
-}
-function isRecord3(value) {
-  return !!value && typeof value === "object" && !Array.isArray(value);
 }
 
 // src/core/policy/scope-policy.ts

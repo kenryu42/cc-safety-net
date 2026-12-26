@@ -72,6 +72,7 @@ __export(exports_core_shell, {
   bindPolicyFilesystemScope: () => bindPolicyFilesystemScope,
   checkPolicyRuleMatch: () => checkPolicyRuleMatch,
   consumeHeredocBodies: () => consumeHeredocBodies,
+  countProgramWords: () => countProgramWords,
   createCommandAccumulator: () => createCommandAccumulator,
   createCommandWord: () => createCommandWord,
   createCommandWordParts: () => createCommandWordParts,
@@ -81,11 +82,17 @@ __export(exports_core_shell, {
   extractShortOpts: () => extractShortOpts,
   getBasename: () => getBasename,
   getCalledCommandName: () => getCalledCommandName,
+  getCalledFunctionBody: () => getCalledFunctionBody,
   getCustomRuleOptionsWithValues: () => getCustomRuleOptionsWithValues,
   getMatchGlobalOptionsWithValues: () => getMatchGlobalOptionsWithValues,
   getPolicyFilesystemTarget: () => getPolicyFilesystemTarget,
   getPolicyFilesystemTargetForPath: () => getPolicyFilesystemTargetForPath,
+  hasOutputProcessSubstitution: () => hasOutputProcessSubstitution,
   hasUnclosedQuotes: () => hasUnclosedQuotes,
+  inputLimitProgram: () => inputLimitProgram,
+  isBareLiteral: () => isBareLiteral,
+  isBarePowerShellCallOperator: () => isBarePowerShellCallOperator,
+  isBareWord: () => isBareWord,
   isDynamicExecutable: () => isDynamicExecutable,
   isPowerShellValueStatement: () => isPowerShellValueStatement,
   isSamePolicyFilesystemTarget: () => isSamePolicyFilesystemTarget,
@@ -712,70 +719,25 @@ function unlinkSafely(path) {
   } catch {}
 }
 // src/core/rules/secret.ts
+function basenameRule(id, basename, description) {
+  return {
+    id,
+    category: "Basename",
+    label: basename,
+    description,
+    basename
+  };
+}
 var SECRET_BASENAME_RULES = [
-  {
-    id: "secret.basename.env",
-    category: "Basename",
-    label: ".env",
-    description: "Blocks exact .env files.",
-    basename: ".env"
-  },
-  {
-    id: "secret.basename.npmrc",
-    category: "Basename",
-    label: ".npmrc",
-    description: "Blocks npm credential config files.",
-    basename: ".npmrc"
-  },
-  {
-    id: "secret.basename.pypirc",
-    category: "Basename",
-    label: ".pypirc",
-    description: "Blocks Python package index credential files.",
-    basename: ".pypirc"
-  },
-  {
-    id: "secret.basename.netrc",
-    category: "Basename",
-    label: ".netrc",
-    description: "Blocks machine login credential files.",
-    basename: ".netrc"
-  },
-  {
-    id: "secret.basename.git-credentials",
-    category: "Basename",
-    label: ".git-credentials",
-    description: "Blocks Git credential storage files.",
-    basename: ".git-credentials"
-  },
-  {
-    id: "secret.basename.id-rsa",
-    category: "Basename",
-    label: "id_rsa",
-    description: "Blocks RSA private key basenames.",
-    basename: "id_rsa"
-  },
-  {
-    id: "secret.basename.id-ed25519",
-    category: "Basename",
-    label: "id_ed25519",
-    description: "Blocks Ed25519 private key basenames.",
-    basename: "id_ed25519"
-  },
-  {
-    id: "secret.basename.id-ecdsa",
-    category: "Basename",
-    label: "id_ecdsa",
-    description: "Blocks ECDSA private key basenames.",
-    basename: "id_ecdsa"
-  },
-  {
-    id: "secret.basename.credentials",
-    category: "Basename",
-    label: "credentials",
-    description: "Blocks generic credentials file basenames.",
-    basename: "credentials"
-  }
+  basenameRule("secret.basename.env", ".env", "Blocks exact .env files."),
+  basenameRule("secret.basename.npmrc", ".npmrc", "Blocks npm credential config files."),
+  basenameRule("secret.basename.pypirc", ".pypirc", "Blocks Python package index credential files."),
+  basenameRule("secret.basename.netrc", ".netrc", "Blocks machine login credential files."),
+  basenameRule("secret.basename.git-credentials", ".git-credentials", "Blocks Git credential storage files."),
+  basenameRule("secret.basename.id-rsa", "id_rsa", "Blocks RSA private key basenames."),
+  basenameRule("secret.basename.id-ed25519", "id_ed25519", "Blocks Ed25519 private key basenames."),
+  basenameRule("secret.basename.id-ecdsa", "id_ecdsa", "Blocks ECDSA private key basenames."),
+  basenameRule("secret.basename.credentials", "credentials", "Blocks generic credentials file basenames.")
 ];
 var SECRET_ENV_VARIANT_RULE = {
   id: "secret.pattern.env-variant",
@@ -793,102 +755,61 @@ var SECRET_HOME_PATH_CONFIG_VARIANT_SUFFIXES = [
   ".save",
   ".tmp"
 ];
-var SECRET_HOME_PATH_CONFIG_VARIANT_BASES = [
-  {
-    idSlug: "kube-config",
-    label: "~/.kube/config",
-    directoryParts: [".kube"],
-    basename: "config"
-  },
-  {
-    idSlug: "docker-config",
-    label: "~/.docker/config.json",
-    directoryParts: [".docker"],
-    basename: "config.json"
-  }
-];
-var SECRET_HOME_PATH_RULES = [
-  {
-    id: "secret.home.ssh",
+function homePathRule(id, path, description) {
+  return {
+    id,
     category: "Home path",
-    label: "~/.ssh",
-    description: "Blocks home SSH configuration and key paths.",
-    suffixParts: [".ssh"]
-  },
-  {
-    id: "secret.home.aws",
-    category: "Home path",
-    label: "~/.aws",
-    description: "Blocks home AWS credential and config paths.",
-    suffixParts: [".aws"]
-  },
-  {
-    id: "secret.home.gcp",
-    category: "Home path",
-    label: "~/.gcp",
-    description: "Blocks home GCP credential paths.",
-    suffixParts: [".gcp"]
-  },
-  {
-    id: "secret.home.gcloud-config",
-    category: "Home path",
-    label: "~/.config/gcloud",
-    description: "Blocks home Google Cloud SDK credential paths.",
-    suffixParts: [".config", "gcloud"]
-  },
+    label: `~/${path}`,
+    description,
+    suffixParts: path.split("/")
+  };
+}
+var homeConfigFiles = [
   {
     id: "secret.home.kube-config",
-    category: "Home path",
-    label: "~/.kube/config",
-    description: "Blocks home Kubernetes config files.",
-    suffixParts: [".kube", "config"]
+    path: ".kube/config",
+    description: "Blocks home Kubernetes config files."
   },
   {
     id: "secret.home.docker-config",
-    category: "Home path",
-    label: "~/.docker/config.json",
-    description: "Blocks home Docker credential config files.",
-    suffixParts: [".docker", "config.json"]
-  },
-  ...SECRET_HOME_PATH_CONFIG_VARIANT_BASES.flatMap((rule) => SECRET_HOME_PATH_CONFIG_VARIANT_SUFFIXES.map((suffix) => ({
-    id: ["secret.home", rule.idSlug, suffix.slice(1)].join("."),
-    category: "Home path",
-    label: [rule.label, suffix].join(""),
-    description: ["Blocks home ", rule.label, suffix, " credential backup files."].join(""),
-    suffixParts: [...rule.directoryParts, [rule.basename, suffix].join("")]
-  }))),
-  {
-    id: "secret.home.gh-hosts",
-    category: "Home path",
-    label: "~/.config/gh/hosts.yml",
-    description: "Blocks GitHub CLI host credential files.",
-    suffixParts: [".config", "gh", "hosts.yml"]
+    path: ".docker/config.json",
+    description: "Blocks home Docker credential config files."
   }
 ];
+var SECRET_HOME_PATH_RULES = [
+  homePathRule("secret.home.ssh", ".ssh", "Blocks home SSH configuration and key paths."),
+  homePathRule("secret.home.aws", ".aws", "Blocks home AWS credential and config paths."),
+  homePathRule("secret.home.gcp", ".gcp", "Blocks home GCP credential paths."),
+  homePathRule("secret.home.gcloud-config", ".config/gcloud", "Blocks home Google Cloud SDK credential paths."),
+  ...homeConfigFiles.map(({ id, path, description }) => homePathRule(id, path, description)),
+  ...homeConfigFiles.flatMap(({ id, path }) => SECRET_HOME_PATH_CONFIG_VARIANT_SUFFIXES.map((suffix) => homePathRule(`${id}.${suffix.slice(1)}`, `${path}${suffix}`, `Blocks home ~/${path}${suffix} credential backup files.`))),
+  homePathRule("secret.home.gh-hosts", ".config/gh/hosts.yml", "Blocks GitHub CLI host credential files.")
+];
 var SECRET_CODING_CLI_CONFIG_CATEGORY = "Coding CLI config";
+function cliCredentials(id, name, paths) {
+  return { id, category: "Coding CLI credential", label: `${name} credentials`, paths };
+}
+function cliConfig(id, name, paths) {
+  return {
+    id,
+    category: SECRET_CODING_CLI_CONFIG_CATEGORY,
+    label: `${name} config`,
+    paths
+  };
+}
 var SECRET_CODING_CLI_RULES = [
-  {
-    id: "secret.cli.claude-code",
-    category: "Coding CLI credential",
-    label: "Claude Code credentials",
-    paths: ["~/.claude/.credentials.json"]
-  },
-  {
-    id: "secret.cli.claude-code.config",
-    category: "Coding CLI config",
-    label: "Claude Code config",
-    paths: [
-      "~/.claude/settings.json",
-      "~/.claude/settings.local.json",
-      "~/.claude.json",
-      "<project>/.claude/settings.json",
-      "<project>/.claude/settings.local.json",
-      "<project>/.mcp.json"
-    ]
-  },
+  cliCredentials("secret.cli.claude-code", "Claude Code", ["~/.claude/.credentials.json"]),
+  cliConfig("secret.cli.claude-code.config", "Claude Code", [
+    "~/.claude/settings.json",
+    "~/.claude/settings.local.json",
+    "~/.claude.json",
+    "<project>/.claude/settings.json",
+    "<project>/.claude/settings.local.json",
+    "<project>/.mcp.json"
+  ]),
   {
     id: "secret.cli.antigravity",
-    category: "Coding CLI config",
+    category: SECRET_CODING_CLI_CONFIG_CATEGORY,
     label: "Antigravity CLI hook and plugin config",
     paths: [
       "~/.gemini/config/hooks.json",
@@ -897,212 +818,119 @@ var SECRET_CODING_CLI_RULES = [
       "~/.gemini/config/plugins/cc-safety-net/hooks.json"
     ]
   },
-  {
-    id: "secret.cli.codex",
-    category: "Coding CLI credential",
-    label: "Codex credentials",
-    paths: [
-      "~/.codex/auth.json",
-      "~/.codex/.credentials.json",
-      "~/.codex/secrets",
-      "~/.codex/.sandbox-secrets"
-    ]
-  },
-  {
-    id: "secret.cli.codex.config",
-    category: "Coding CLI config",
-    label: "Codex config",
-    paths: ["~/.codex/config.toml", "~/.codex/<name>.config.toml", "<project>/.codex/config.toml"]
-  },
-  {
-    id: "secret.cli.gemini",
-    category: "Coding CLI credential",
-    label: "Gemini CLI credentials",
-    paths: [
-      "~/.gemini/oauth_creds.json",
-      "~/.gemini/mcp-oauth-tokens.json",
-      "~/.gemini/a2a-oauth-tokens.json",
-      "~/.gemini/gemini-credentials.json"
-    ]
-  },
-  {
-    id: "secret.cli.gemini.config",
-    category: "Coding CLI config",
-    label: "Gemini CLI config",
-    paths: [
-      "~/.gemini/settings.json",
-      "~/.gemini/google_accounts.json",
-      "<project>/.gemini/settings.json",
-      "/Library/Application Support/GeminiCli/settings.json",
-      "/etc/gemini-cli/settings.json"
-    ]
-  },
-  {
-    id: "secret.cli.copilot-cli",
-    category: "Coding CLI credential",
-    label: "GitHub Copilot CLI credentials",
-    paths: ["~/.copilot/config.json", "~/.copilot/mcp-oauth-config", "~/.copilot/mcp-secrets"]
-  },
-  {
-    id: "secret.cli.copilot-cli.config",
-    category: "Coding CLI config",
-    label: "GitHub Copilot CLI config",
-    paths: ["~/.copilot/mcp-config.json"]
-  },
-  {
-    id: "secret.cli.kimi-code",
-    category: "Coding CLI credential",
-    label: "Kimi Code credentials",
-    paths: [
-      "~/.kimi-code/server.token",
-      "~/.kimi-code/credentials",
-      "~/.kimi/credentials",
-      "~/.kimi/mcp-oauth"
-    ]
-  },
-  {
-    id: "secret.cli.kimi-code.config",
-    category: "Coding CLI config",
-    label: "Kimi Code config",
-    paths: [
-      "~/.kimi-code/config.toml",
-      "~/.kimi-code/mcp.json",
-      "~/.kimi/config.toml",
-      "~/.kimi/config.json",
-      "~/.kimi/config.json.bak",
-      "~/.kimi/mcp.json",
-      "<project>/.kimi-code/mcp.json"
-    ]
-  },
-  {
-    id: "secret.cli.opencode",
-    category: "Coding CLI credential",
-    label: "OpenCode credentials",
-    paths: [
-      "~/.local/share/opencode/auth.json",
-      "~/.local/share/opencode/mcp-auth.json",
-      "~/.local/share/opencode/opencode.db"
-    ]
-  },
-  {
-    id: "secret.cli.opencode.config",
-    category: "Coding CLI config",
-    label: "OpenCode config",
-    paths: [
-      "~/.config/opencode/opencode.json",
-      "~/.config/opencode/opencode.jsonc",
-      "~/.config/opencode/config.json",
-      "/Library/Application Support/opencode/opencode.json",
-      "/etc/opencode/opencode.json",
-      "<project>/opencode.json",
-      "<project>/opencode.jsonc"
-    ]
-  },
-  {
-    id: "secret.cli.pi",
-    category: "Coding CLI credential",
-    label: "Pi credentials",
-    paths: ["~/.pi/agent/auth.json"]
-  },
-  {
-    id: "secret.cli.pi.config",
-    category: "Coding CLI config",
-    label: "Pi config",
-    paths: ["~/.pi/agent/models.json"]
-  },
-  {
-    id: "secret.cli.amp",
-    category: "Coding CLI credential",
-    label: "Amp Code credentials",
-    paths: ["~/.local/share/amp/secrets.json", "~/.amp/oauth"]
-  },
-  {
-    id: "secret.cli.amp.config",
-    category: "Coding CLI config",
-    label: "Amp Code config",
-    paths: [
-      "~/.config/amp/settings.json",
-      "~/.config/amp/settings.jsonc",
-      "<project>/.amp/settings.json",
-      "<project>/.amp/settings.jsonc"
-    ]
-  },
-  {
-    id: "secret.cli.cursor",
-    category: "Coding CLI credential",
-    label: "Cursor CLI credentials",
-    paths: [
-      "~/.cursor/auth.json",
-      "~/.config/cursor/auth.json",
-      "~/.cursor/projects/<name>/mcp-auth.json"
-    ]
-  },
-  {
-    id: "secret.cli.cursor.config",
-    category: "Coding CLI config",
-    label: "Cursor CLI config",
-    paths: ["~/.cursor/mcp.json", "<project>/.cursor/mcp.json"]
-  },
-  {
-    id: "secret.cli.grok-build",
-    category: "Coding CLI credential",
-    label: "Grok Build credentials",
-    paths: ["~/.grok/auth.json", "~/.grok/mcp_credentials.json"]
-  },
-  {
-    id: "secret.cli.grok-build.config",
-    category: "Coding CLI config",
-    label: "Grok Build config",
-    paths: [
-      "~/.grok/config.toml",
-      "~/.grok/managed_config.toml",
-      "~/.grok/requirements.toml",
-      "<project>/.grok/config.toml",
-      "/etc/grok/managed_config.toml",
-      "/etc/grok/requirements.toml"
-    ]
-  },
-  {
-    id: "secret.cli.droid",
-    category: "Coding CLI credential",
-    label: "Factory Droid credentials",
-    paths: [
-      "~/.factory/auth.encrypted",
-      "~/.factory/auth.v2.file",
-      "~/.factory/auth.v2.key",
-      "~/.factory/auth.v2.loginkeychain"
-    ]
-  },
-  {
-    id: "secret.cli.droid.config",
-    category: "Coding CLI config",
-    label: "Factory Droid config",
-    paths: [
-      "~/.factory/settings.json",
-      "~/.factory/hooks.json",
-      "~/.factory/mcp.json",
-      "<project>/.factory/mcp.json"
-    ]
-  },
-  {
-    id: "secret.cli.devin",
-    category: "Coding CLI credential",
-    label: "Devin CLI credentials",
-    paths: ["~/.local/share/devin/credentials.toml", "~/.local/share/devin/mcp/oauth"]
-  },
-  {
-    id: "secret.cli.devin.config",
-    category: "Coding CLI config",
-    label: "Devin CLI config",
-    paths: ["~/.config/devin/config.json"]
-  }
+  cliCredentials("secret.cli.codex", "Codex", [
+    "~/.codex/auth.json",
+    "~/.codex/.credentials.json",
+    "~/.codex/secrets",
+    "~/.codex/.sandbox-secrets"
+  ]),
+  cliConfig("secret.cli.codex.config", "Codex", [
+    "~/.codex/config.toml",
+    "~/.codex/<name>.config.toml",
+    "<project>/.codex/config.toml"
+  ]),
+  cliCredentials("secret.cli.gemini", "Gemini CLI", [
+    "~/.gemini/oauth_creds.json",
+    "~/.gemini/mcp-oauth-tokens.json",
+    "~/.gemini/a2a-oauth-tokens.json",
+    "~/.gemini/gemini-credentials.json"
+  ]),
+  cliConfig("secret.cli.gemini.config", "Gemini CLI", [
+    "~/.gemini/settings.json",
+    "~/.gemini/google_accounts.json",
+    "<project>/.gemini/settings.json",
+    "/Library/Application Support/GeminiCli/settings.json",
+    "/etc/gemini-cli/settings.json"
+  ]),
+  cliCredentials("secret.cli.copilot-cli", "GitHub Copilot CLI", [
+    "~/.copilot/config.json",
+    "~/.copilot/mcp-oauth-config",
+    "~/.copilot/mcp-secrets"
+  ]),
+  cliConfig("secret.cli.copilot-cli.config", "GitHub Copilot CLI", ["~/.copilot/mcp-config.json"]),
+  cliCredentials("secret.cli.kimi-code", "Kimi Code", [
+    "~/.kimi-code/server.token",
+    "~/.kimi-code/credentials",
+    "~/.kimi/credentials",
+    "~/.kimi/mcp-oauth"
+  ]),
+  cliConfig("secret.cli.kimi-code.config", "Kimi Code", [
+    "~/.kimi-code/config.toml",
+    "~/.kimi-code/mcp.json",
+    "~/.kimi/config.toml",
+    "~/.kimi/config.json",
+    "~/.kimi/config.json.bak",
+    "~/.kimi/mcp.json",
+    "<project>/.kimi-code/mcp.json"
+  ]),
+  cliCredentials("secret.cli.opencode", "OpenCode", [
+    "~/.local/share/opencode/auth.json",
+    "~/.local/share/opencode/mcp-auth.json",
+    "~/.local/share/opencode/opencode.db"
+  ]),
+  cliConfig("secret.cli.opencode.config", "OpenCode", [
+    "~/.config/opencode/opencode.json",
+    "~/.config/opencode/opencode.jsonc",
+    "~/.config/opencode/config.json",
+    "/Library/Application Support/opencode/opencode.json",
+    "/etc/opencode/opencode.json",
+    "<project>/opencode.json",
+    "<project>/opencode.jsonc"
+  ]),
+  cliCredentials("secret.cli.pi", "Pi", ["~/.pi/agent/auth.json"]),
+  cliConfig("secret.cli.pi.config", "Pi", ["~/.pi/agent/models.json"]),
+  cliCredentials("secret.cli.amp", "Amp Code", ["~/.local/share/amp/secrets.json", "~/.amp/oauth"]),
+  cliConfig("secret.cli.amp.config", "Amp Code", [
+    "~/.config/amp/settings.json",
+    "~/.config/amp/settings.jsonc",
+    "<project>/.amp/settings.json",
+    "<project>/.amp/settings.jsonc"
+  ]),
+  cliCredentials("secret.cli.cursor", "Cursor CLI", [
+    "~/.cursor/auth.json",
+    "~/.config/cursor/auth.json",
+    "~/.cursor/projects/<name>/mcp-auth.json"
+  ]),
+  cliConfig("secret.cli.cursor.config", "Cursor CLI", [
+    "~/.cursor/mcp.json",
+    "<project>/.cursor/mcp.json"
+  ]),
+  cliCredentials("secret.cli.grok-build", "Grok Build", [
+    "~/.grok/auth.json",
+    "~/.grok/mcp_credentials.json"
+  ]),
+  cliConfig("secret.cli.grok-build.config", "Grok Build", [
+    "~/.grok/config.toml",
+    "~/.grok/managed_config.toml",
+    "~/.grok/requirements.toml",
+    "<project>/.grok/config.toml",
+    "/etc/grok/managed_config.toml",
+    "/etc/grok/requirements.toml"
+  ]),
+  cliCredentials("secret.cli.droid", "Factory Droid", [
+    "~/.factory/auth.encrypted",
+    "~/.factory/auth.v2.file",
+    "~/.factory/auth.v2.key",
+    "~/.factory/auth.v2.loginkeychain"
+  ]),
+  cliConfig("secret.cli.droid.config", "Factory Droid", [
+    "~/.factory/settings.json",
+    "~/.factory/hooks.json",
+    "~/.factory/mcp.json",
+    "<project>/.factory/mcp.json"
+  ]),
+  cliCredentials("secret.cli.devin", "Devin CLI", [
+    "~/.local/share/devin/credentials.toml",
+    "~/.local/share/devin/mcp/oauth"
+  ]),
+  cliConfig("secret.cli.devin.config", "Devin CLI", ["~/.config/devin/config.json"])
 ];
 var SECRET_VARIANT_PREFIXES = [
-  { prefix: "id_rsa", slug: "id-rsa", label: "id_rsa" },
-  { prefix: "id_dsa", slug: "id-dsa", label: "id_dsa" },
-  { prefix: "id_ed25519", slug: "id-ed25519", label: "id_ed25519" },
-  { prefix: "id_ecdsa", slug: "id-ecdsa", label: "id_ecdsa" },
-  { prefix: "credentials", slug: "credentials", label: "credentials" }
+  { prefix: "id_rsa", id: "secret.variant.id-rsa" },
+  { prefix: "id_dsa", id: "secret.variant.id-dsa" },
+  { prefix: "id_ed25519", id: "secret.variant.id-ed25519" },
+  { prefix: "id_ecdsa", id: "secret.variant.id-ecdsa" },
+  { prefix: "credentials", id: "secret.variant.credentials" }
 ];
 var SECRET_DOT_VARIANT_SUFFIXES = [
   ".bak",
@@ -1116,19 +944,19 @@ var SECRET_DOT_VARIANT_SUFFIXES = [
   ".save",
   ".tmp"
 ];
-var SECRET_VARIANT_SEPARATOR_RULES = SECRET_VARIANT_PREFIXES.map((rule) => ({
-  id: `secret.variant.${rule.slug}.separator`,
+var SECRET_VARIANT_SEPARATOR_RULES = SECRET_VARIANT_PREFIXES.map(({ prefix, id }) => ({
+  id: `${id}.separator`,
   category: "Variant",
-  label: `${rule.label}-* / ${rule.label}_*`,
-  description: `Blocks ${rule.label} variants with dash or underscore suffixes.`,
-  prefix: rule.prefix
+  label: `${prefix}-* / ${prefix}_*`,
+  description: `Blocks ${prefix} variants with dash or underscore suffixes.`,
+  prefix
 }));
-var SECRET_VARIANT_DOT_SUFFIX_RULES = SECRET_VARIANT_PREFIXES.flatMap((rule) => SECRET_DOT_VARIANT_SUFFIXES.map((suffix) => ({
-  id: `secret.variant.${rule.slug}.${suffix.slice(1)}`,
+var SECRET_VARIANT_DOT_SUFFIX_RULES = SECRET_VARIANT_PREFIXES.flatMap(({ prefix, id }) => SECRET_DOT_VARIANT_SUFFIXES.map((suffix) => ({
+  id: `${id}.${suffix.slice(1)}`,
   category: "Variant",
-  label: `${rule.label}${suffix}`,
-  description: `Blocks ${rule.label}${suffix} private credential variants.`,
-  prefix: rule.prefix,
+  label: `${prefix}${suffix}`,
+  description: `Blocks ${prefix}${suffix} private credential variants.`,
+  prefix,
   suffix
 })));
 var SECRET_BROAD_SSH_KEY_BASENAME_RULE = {
@@ -1210,620 +1038,563 @@ var SECRET_PROTECTION_RULE_METADATA = [
 var SECRET_DEFAULT_OFF_RULE_ID_SET = new Set(SECRET_CODING_CLI_RULES.flatMap((rule) => rule.category === SECRET_CODING_CLI_CONFIG_CATEGORY ? [rule.id] : []));
 var SECRET_PROTECTION_RULE_ID_SET = new Set(SECRET_PROTECTION_RULE_METADATA.map((rule) => rule.id));
 // src/core/rules/destructive.ts
+function rulesInCategory(category, rules) {
+  return rules.map(({ id, ...rule }) => ({ id, category, ...rule }));
+}
 var DESTRUCTIVE_COMMAND_RULE_DEFINITIONS = [
-  {
-    id: "git.ssh-env",
-    category: "Git",
-    label: "Git SSH environment override",
-    description: "Blocks Git network operations with SSH environment overrides.",
-    example: 'GIT_SSH_COMMAND="./ssh-wrapper" git push',
-    intent: "manual_only"
-  },
-  {
-    id: "git.alias-config",
-    category: "Git",
-    label: "Git command-line alias",
-    description: "Blocks command-line Git aliases that cannot be safely resolved.",
-    example: "git -c alias.wipe='!rm -rf /' wipe",
-    intent: "manual_only"
-  },
-  {
-    id: "git.checkout-force",
-    category: "Git",
-    label: "Git checkout force",
-    description: "Blocks forced checkout operations that discard local changes.",
-    example: "git checkout --force main",
-    intent: "use_alternative"
-  },
-  {
-    id: "git.checkout-double-dash",
-    category: "Git",
-    label: "Git checkout path restore",
-    description: "Blocks checkout path restores, with or without --.",
-    example: "git checkout -- src/app.ts",
-    intent: "use_alternative"
-  },
-  {
-    id: "git.checkout-ref-path",
-    category: "Git",
-    label: "Git checkout ref and path",
-    description: "Blocks checkout forms that mix a ref and path restore.",
-    example: "git checkout HEAD -- src/app.ts",
-    intent: "use_alternative"
-  },
-  {
-    id: "git.checkout-pathspec-from-file",
-    category: "Git",
-    label: "Git checkout pathspec file",
-    description: "Blocks checkout pathspec loading from a file.",
-    example: "git checkout --pathspec-from-file=paths.txt",
-    intent: "use_alternative"
-  },
-  {
-    id: "git.checkout-ambiguous",
-    category: "Git",
-    label: "Git checkout ambiguous targets",
-    description: "Blocks ambiguous checkout arguments that may restore paths.",
-    example: "git checkout main src/app.ts",
-    intent: "use_alternative"
-  },
-  {
-    id: "git.switch-discard-changes",
-    category: "Git",
-    label: "Git switch discard changes",
-    description: "Blocks branch switches that explicitly discard local changes.",
-    example: "git switch --discard-changes main",
-    intent: "use_alternative"
-  },
-  {
-    id: "git.switch-force",
-    category: "Git",
-    label: "Git switch force",
-    description: "Blocks forced branch switches.",
-    example: "git switch --force main",
-    intent: "use_alternative"
-  },
-  {
-    id: "git.restore-worktree",
-    category: "Git",
-    label: "Git restore worktree",
-    description: "Blocks worktree restore operations.",
-    example: "git restore --worktree src/app.ts",
-    intent: "use_alternative"
-  },
-  {
-    id: "git.restore-unstaged",
-    category: "Git",
-    label: "Git restore unstaged",
-    description: "Blocks unstaged restore operations.",
-    example: "git restore src/app.ts",
-    intent: "use_alternative"
-  },
-  {
-    id: "git.reset-hard",
-    category: "Git",
-    label: "Git reset hard",
-    description: "Blocks hard resets.",
-    example: "git reset --hard",
-    intent: "use_alternative"
-  },
-  {
-    id: "git.reset-merge",
-    category: "Git",
-    label: "Git reset merge",
-    description: "Blocks merge resets.",
-    example: "git reset --merge",
-    intent: "use_alternative"
-  },
-  {
-    id: "git.clean-force",
-    category: "Git",
-    label: "Git clean force",
-    description: "Blocks forced clean operations.",
-    example: "git clean -fd",
-    intent: "use_alternative"
-  },
-  {
-    id: "git.rm-force",
-    category: "Git",
-    label: "Git rm force",
-    description: "Blocks forced removal of tracked files from the working tree.",
-    example: "git rm -rf .",
-    intent: "use_alternative"
-  },
-  {
-    id: "git.push-force",
-    category: "Git",
-    label: "Git push force",
-    description: "Blocks force pushes.",
-    example: "git push --force origin main",
-    intent: "use_alternative"
-  },
-  {
-    id: "git.push-delete",
-    category: "Git",
-    label: "Git push delete",
-    description: "Blocks remote ref deletion through push.",
-    example: "git push --delete origin old-branch",
-    intent: "manual_only"
-  },
-  {
-    id: "git.push-mirror",
-    category: "Git",
-    label: "Git push mirror",
-    description: "Blocks mirror pushes that can force-update or delete remote refs.",
-    example: "git push --mirror origin",
-    intent: "manual_only"
-  },
-  {
-    id: "git.branch-force-delete",
-    category: "Git",
-    label: "Git branch force delete",
-    description: "Blocks forced branch deletion.",
-    example: "git branch -D old-branch",
-    intent: "use_alternative"
-  },
-  {
-    id: "git.rebase-abort",
-    category: "Git",
-    label: "Git rebase abort",
-    description: "Blocks rebase abort operations.",
-    example: "git rebase --abort",
-    intent: "use_alternative"
-  },
-  {
-    id: "git.merge-abort",
-    category: "Git",
-    label: "Git merge abort",
-    description: "Blocks merge abort operations.",
-    example: "git merge --abort",
-    intent: "use_alternative"
-  },
-  {
-    id: "git.tag-delete",
-    category: "Git",
-    label: "Git tag delete",
-    description: "Blocks tag deletion.",
-    example: "git tag --delete v1.0.0",
-    intent: "manual_only"
-  },
-  {
-    id: "git.reflog-delete",
-    category: "Git",
-    label: "Git reflog delete",
-    description: "Blocks reflog deletion.",
-    example: "git reflog delete HEAD@{1}",
-    intent: "manual_only"
-  },
-  {
-    id: "git.stash-drop",
-    category: "Git",
-    label: "Git stash drop",
-    description: "Blocks dropping stash entries.",
-    example: "git stash drop stash@{0}",
-    intent: "use_alternative"
-  },
-  {
-    id: "git.stash-clear",
-    category: "Git",
-    label: "Git stash clear",
-    description: "Blocks clearing all stash entries.",
-    example: "git stash clear",
-    intent: "manual_only"
-  },
-  {
-    id: "git.worktree-remove-force",
-    category: "Git",
-    label: "Git worktree force remove",
-    description: "Blocks forced worktree removal.",
-    example: "git worktree remove --force ../feature",
-    intent: "use_alternative"
-  },
-  {
-    id: "rm.recursive-force-root-or-home",
-    category: "Filesystem",
-    label: "rm -rf root or home",
-    description: "Blocks recursive forced removal of root or home paths.",
-    example: "rm -rf /",
-    intent: "hard_stop",
-    catastrophic: true
-  },
-  {
-    id: "rm.git-metadata",
-    category: "Filesystem",
-    label: "rm Git metadata",
-    description: "Blocks removal of protected Git metadata and hooks.",
-    example: "rm -rf .git",
-    intent: "hard_stop",
-    catastrophic: true
-  },
-  {
-    id: "rm.recursive-force-dynamic-target",
-    category: "Filesystem",
-    label: "rm -rf dynamic target",
-    description: "Blocks recursive forced removal with dynamic targets in strict mode.",
-    example: 'rm -rf "$target"',
-    intent: "scope_down",
-    activationCapability: "fail_closed"
-  },
-  {
-    id: "rm.recursive-force-home-cwd",
-    category: "Filesystem",
-    label: "rm -rf from home cwd",
-    description: "Blocks recursive forced removal while working in home.",
-    example: 'cd "$HOME" && rm -rf build',
-    intent: "scope_down"
-  },
-  {
-    id: "rm.recursive-force-cwd-self",
-    category: "Filesystem",
-    label: "rm -rf current directory",
-    description: "Blocks recursive forced removal of the current directory.",
-    example: "rm -rf .",
-    intent: "scope_down"
-  },
-  {
-    id: "rm.recursive-force-outside-cwd",
-    category: "Filesystem",
-    label: "rm -rf outside cwd",
-    description: "Blocks recursive forced removal outside the original cwd.",
-    example: "rm -rf ../outside",
-    intent: "scope_down"
-  },
-  {
-    id: "rm.recursive-force-paranoid",
-    category: "Filesystem",
-    label: "rm -rf paranoid mode",
-    description: "Blocks non-temp recursive forced removal when paranoid rm is enabled.",
-    example: "rm -rf ./cache",
-    intent: "scope_down",
-    activationCapability: "paranoid_rm"
-  },
-  {
-    id: "powershell.remove-item-root-or-home",
-    category: "PowerShell",
-    label: "Remove-Item root or home",
-    description: "Blocks PowerShell Remove-Item targeting root or home paths.",
-    example: "Remove-Item C:\\",
-    intent: "hard_stop",
-    catastrophic: true
-  },
-  {
-    id: "powershell.remove-item-recursive-force-root-or-home",
-    category: "PowerShell",
-    label: "Remove-Item recursive force root or home",
-    description: "Blocks recursive forced PowerShell removal of root or home paths.",
-    example: "Remove-Item C:\\ -Recurse -Force",
-    intent: "hard_stop",
-    catastrophic: true
-  },
-  {
-    id: "powershell.remove-item-git-metadata",
-    category: "PowerShell",
-    label: "Remove-Item Git metadata",
-    description: "Blocks PowerShell removal of protected Git metadata and hooks.",
-    example: "Remove-Item .git -Recurse -Force",
-    intent: "hard_stop",
-    catastrophic: true
-  },
-  {
-    id: "powershell.remove-item-recursive-force-dynamic-target",
-    category: "PowerShell",
-    label: "Remove-Item recursive force dynamic target",
-    description: "Blocks recursive forced PowerShell removal with dynamic targets in strict mode.",
-    example: "Remove-Item $target -Recurse -Force",
-    intent: "scope_down",
-    activationCapability: "fail_closed"
-  },
-  {
-    id: "powershell.remove-item-recursive-force-home-cwd",
-    category: "PowerShell",
-    label: "Remove-Item recursive force from home cwd",
-    description: "Blocks recursive forced PowerShell removal while working in home.",
-    example: "Set-Location $HOME; Remove-Item ./build -Recurse -Force",
-    intent: "scope_down"
-  },
-  {
-    id: "powershell.remove-item-recursive-force-cwd-self",
-    category: "PowerShell",
-    label: "Remove-Item recursive force current directory",
-    description: "Blocks recursive forced PowerShell removal of the current directory.",
-    example: "Remove-Item . -Recurse -Force",
-    intent: "scope_down"
-  },
-  {
-    id: "powershell.remove-item-recursive-force-outside-cwd",
-    category: "PowerShell",
-    label: "Remove-Item recursive force outside cwd",
-    description: "Blocks recursive forced PowerShell removal outside the original cwd.",
-    example: "Remove-Item ../outside -Recurse -Force",
-    intent: "scope_down"
-  },
-  {
-    id: "powershell.remove-item-recursive-force-paranoid",
-    category: "PowerShell",
-    label: "Remove-Item recursive force paranoid mode",
-    description: "Blocks non-temp recursive forced PowerShell removal when paranoid rm is enabled.",
-    example: "Remove-Item ./cache -Recurse -Force",
-    intent: "scope_down",
-    activationCapability: "paranoid_rm"
-  },
-  {
-    id: "powershell.remove-item-pipeline-dynamic-target",
-    category: "PowerShell",
-    label: "Remove-Item pipeline dynamic target",
-    description: "Blocks PowerShell Remove-Item with unverifiable pipeline input in strict mode.",
-    example: "Get-ChildItem . -Recurse | Remove-Item -Force",
-    intent: "scope_down",
-    activationCapability: "fail_closed"
-  },
-  {
-    id: "powershell.nested-recursive-delete-unread",
-    category: "PowerShell",
-    label: "Nested PowerShell recursive delete not read",
-    description: "Blocks a recursive delete handed to powershell or pwsh in any form other than literal -Command script words.",
-    example: "pwsh -WorkingDirectory C:\\ -c 'Remove-Item -Recurse -Force *'",
-    intent: "hard_stop",
-    catastrophic: true
-  },
-  {
-    id: "cmd.recursive-delete-root-or-home",
-    category: "Command Prompt",
-    label: "cmd recursive delete root or home",
-    description: "Blocks cmd rmdir /s or del /s of root or home paths.",
-    example: "cmd /c rmdir /s /q C:\\",
-    intent: "hard_stop",
-    catastrophic: true
-  },
-  {
-    id: "cmd.recursive-delete-escaped-quote",
-    category: "Command Prompt",
-    label: "cmd recursive delete with escaped quotes",
-    description: "Blocks cmd rmdir /s or del /s whose quoting can reach cmd as \\\" and split the target down to the drive root.",
-    example: 'cmd /c "rmdir /s /q \\"build output\\""',
-    intent: "hard_stop",
-    catastrophic: true
-  },
-  {
-    id: "cmd.recursive-delete-git-metadata",
-    category: "Command Prompt",
-    label: "cmd recursive delete Git metadata",
-    description: "Blocks cmd rmdir /s or del /s of protected Git metadata and hooks.",
-    example: "cmd /c rmdir /s /q .git",
-    intent: "hard_stop",
-    catastrophic: true
-  },
-  {
-    id: "cmd.recursive-delete-dynamic-target",
-    category: "Command Prompt",
-    label: "cmd recursive delete dynamic target",
-    description: "Blocks cmd rmdir /s or del /s with wildcard or variable targets in strict mode.",
-    example: "cmd /c del /s /q *.log",
-    intent: "scope_down",
-    activationCapability: "fail_closed"
-  },
-  {
-    id: "cmd.recursive-delete-home-cwd",
-    category: "Command Prompt",
-    label: "cmd recursive delete from home cwd",
-    description: "Blocks cmd rmdir /s or del /s while working in home.",
-    example: "Set-Location $HOME; cmd /c rmdir /s /q build",
-    intent: "scope_down"
-  },
-  {
-    id: "cmd.recursive-delete-cwd-self",
-    category: "Command Prompt",
-    label: "cmd recursive delete current directory",
-    description: "Blocks cmd rmdir /s or del /s of the current directory.",
-    example: "cmd /c rmdir /s /q .",
-    intent: "scope_down"
-  },
-  {
-    id: "cmd.recursive-delete-outside-cwd",
-    category: "Command Prompt",
-    label: "cmd recursive delete outside cwd",
-    description: "Blocks cmd rmdir /s or del /s outside the original cwd.",
-    example: "cmd /c rmdir /s /q ..\\outside",
-    intent: "scope_down"
-  },
-  {
-    id: "cmd.recursive-delete-paranoid",
-    category: "Command Prompt",
-    label: "cmd recursive delete paranoid mode",
-    description: "Blocks non-temp cmd rmdir /s or del /s when paranoid rm is enabled.",
-    example: "cmd /c rmdir /s /q build",
-    intent: "scope_down",
-    activationCapability: "paranoid_rm"
-  },
-  {
-    id: "find.delete",
-    category: "Filesystem",
-    label: "find delete",
-    description: "Blocks unsafe find -delete operations.",
-    example: "find . -delete",
-    intent: "scope_down"
-  },
-  {
-    id: "find.delete-git-metadata",
-    category: "Filesystem",
-    label: "find delete Git metadata",
-    description: "Blocks find -delete operations selecting protected Git metadata and hooks.",
-    example: "find .git -delete",
-    intent: "hard_stop",
-    catastrophic: true
-  },
-  {
-    id: "find.exec-rm-recursive-force",
-    category: "Filesystem",
-    label: "find exec rm -rf",
-    description: "Blocks find -exec rm -rf operations.",
-    example: "find . -exec rm -rf {} +",
-    intent: "scope_down"
-  },
-  {
-    id: "rsync.delete",
-    category: "Filesystem",
-    label: "rsync delete",
-    description: "Blocks rsync delete modes whose destination is outside the cwd, a temp root, or a variable.",
-    example: 'rsync -a --delete "$SRC/" "$DST/"',
-    intent: "scope_down"
-  },
-  {
-    id: "dd.device-write",
-    category: "Filesystem",
-    label: "dd device write",
-    description: "Blocks dd writing to a /dev device other than /dev/null, /dev/zero, or /dev/full.",
-    example: "dd if=/dev/zero of=/dev/sda",
-    intent: "manual_only"
-  },
-  {
-    id: "mkfs.device",
-    category: "Filesystem",
-    label: "Filesystem format on a device",
-    description: "Blocks mkfs, mke2fs, and newfs formatting a /dev device.",
-    example: "mkfs.ext4 /dev/sda1",
-    intent: "manual_only"
-  },
-  {
-    id: "disk.erase",
-    category: "Filesystem",
-    label: "Disk erase or repartition",
-    description: "Blocks diskutil erase and partition verbs, wipefs -a/-o, sgdisk writes, and parted label or partition edits on a /dev device.",
-    example: "diskutil eraseDisk APFS Untitled disk4",
-    intent: "manual_only"
-  },
-  {
-    id: "shred.target",
-    category: "Filesystem",
-    label: "shred target",
-    description: "Blocks shred against any target, including shred --help and shred --version.",
-    example: "shred -u secret.txt",
-    intent: "use_alternative"
-  },
-  {
-    id: "redirect.block-device",
-    category: "Filesystem",
-    label: "Redirect onto a disk device",
-    description: "Blocks output redirects whose literal target is a disk device path under /dev.",
-    example: "cat disk.img > /dev/sda",
-    intent: "manual_only"
-  },
-  {
-    id: "network.cloud-metadata",
-    category: "Network",
-    label: "Cloud metadata endpoint",
-    description: "Blocks HTTP clients, raw socket tools, and code interpreters naming a cloud metadata host (169.254.169.254, fd00:ec2::254, 169.254.170.2, 169.254.170.23, fd00:ec2::23, metadata.google.internal, metadata.goog, 100.100.100.200).",
-    example: "curl http://169.254.169.254/latest/meta-data/iam/security-credentials/",
-    intent: "manual_only"
-  },
-  {
-    id: "network.upload-remote",
-    category: "Network",
-    label: "Data upload to a remote host",
-    description: "Blocks curl and wget requests that send a body or upload a file in strict mode unless every URL is loopback (localhost, *.localhost, 127.0.0.0/8, 0.0.0.0, [::1]).",
-    example: "curl -T backup.tar https://uploads.example.com/",
-    intent: "manual_only",
-    activationCapability: "fail_closed"
-  },
-  {
-    id: "unshare.user-namespace",
-    category: "Execution",
-    label: "unshare user namespace",
-    description: "Blocks unshare creating a user namespace: -U/--user, -r/--map-root-user, -c/--map-current-user, --map-user(s), --map-group(s), or --map-auto.",
-    example: "unshare -r id",
-    intent: "manual_only"
-  },
-  {
-    id: "interpreter.dangerous-command",
-    category: "Execution",
-    label: "Interpreter dangerous command",
-    description: "Blocks interpreter one-liners containing dangerous commands.",
-    example: `python -c "import os; os.system('rm -rf /')"`,
-    intent: "use_alternative"
-  },
-  {
-    id: "interpreter.one-liner-paranoid",
-    category: "Execution",
-    label: "Interpreter one-liner paranoid mode",
-    description: "Blocks interpreter one-liners when paranoid interpreters is enabled.",
-    example: 'python -c "print(1)"',
-    intent: "use_alternative",
-    activationCapability: "paranoid_interpreters"
-  },
-  {
-    id: "awk.system-dynamic",
-    category: "Execution",
-    label: "Awk dynamic system call",
-    description: "Blocks awk system calls that cannot be safely analyzed.",
-    example: "awk '{ system($0) }'",
-    intent: "stop_and_explain"
-  },
-  {
-    id: "xargs.rm-recursive-force-dynamic",
-    category: "Execution",
-    label: "xargs dynamic rm -rf",
-    description: "Blocks xargs rm -rf with dynamic input.",
-    example: "printf / | xargs rm -rf",
-    intent: "scope_down"
-  },
-  {
-    id: "xargs.shell-dynamic",
-    category: "Execution",
-    label: "xargs dynamic shell",
-    description: "Blocks xargs shell execution with dynamic input.",
-    example: "xargs r$(printf m) -rf",
-    intent: "scope_down"
-  },
-  {
-    id: "parallel.rm-recursive-force-dynamic",
-    category: "Execution",
-    label: "parallel dynamic rm -rf",
-    description: "Blocks parallel rm -rf with dynamic input.",
-    example: "printf / | parallel rm -rf",
-    intent: "scope_down"
-  },
-  {
-    id: "parallel.shell-dynamic",
-    category: "Execution",
-    label: "parallel dynamic shell",
-    description: "Blocks parallel shell execution with dynamic input.",
-    example: "parallel r$(printf m) -rf ::: child",
-    intent: "scope_down"
-  },
-  {
-    id: "parallel.command-stream-dynamic",
-    category: "Execution",
-    label: "parallel dynamic command stream",
-    description: "Blocks parallel command streams from dynamic input.",
-    example: "parallel --dry-run",
-    intent: "scope_down"
-  },
-  {
-    id: "shell.dynamic-structure",
-    category: "Execution",
-    label: "Dynamic command structure",
-    description: "Blocks guarded subcommands and options assembled from substitution output in strict mode.",
-    example: "git reset $(printf --hard)",
-    intent: "stop_and_explain",
-    activationCapability: "fail_closed"
-  },
-  {
-    id: "shell.dynamic-executable",
-    category: "Execution",
-    label: "Dynamic executable name",
-    description: "Blocks executable names assembled from command substitution output in strict mode.",
-    example: "$(printf r)m -rf /",
-    intent: "manual_only",
-    activationCapability: "fail_closed"
-  },
-  {
-    id: "raw-text.dangerous-command",
-    category: "Execution",
-    label: "Raw text dangerous command",
-    description: "Blocks dangerous commands detected in raw command text.",
-    example: "git reset --hard 'unterminated",
-    intent: "stop_and_explain"
-  }
+  ...rulesInCategory("Git", [
+    {
+      id: "git.ssh-env",
+      label: "Git SSH environment override",
+      description: "Blocks Git network operations with SSH environment overrides.",
+      example: 'GIT_SSH_COMMAND="./ssh-wrapper" git push',
+      intent: "manual_only"
+    },
+    {
+      id: "git.alias-config",
+      label: "Git command-line alias",
+      description: "Blocks command-line Git aliases that cannot be safely resolved.",
+      example: "git -c alias.wipe='!rm -rf /' wipe",
+      intent: "manual_only"
+    },
+    {
+      id: "git.checkout-force",
+      label: "Git checkout force",
+      description: "Blocks forced checkout operations that discard local changes.",
+      example: "git checkout --force main",
+      intent: "use_alternative"
+    },
+    {
+      id: "git.checkout-double-dash",
+      label: "Git checkout path restore",
+      description: "Blocks checkout path restores, with or without --.",
+      example: "git checkout -- src/app.ts",
+      intent: "use_alternative"
+    },
+    {
+      id: "git.checkout-ref-path",
+      label: "Git checkout ref and path",
+      description: "Blocks checkout forms that mix a ref and path restore.",
+      example: "git checkout HEAD -- src/app.ts",
+      intent: "use_alternative"
+    },
+    {
+      id: "git.checkout-pathspec-from-file",
+      label: "Git checkout pathspec file",
+      description: "Blocks checkout pathspec loading from a file.",
+      example: "git checkout --pathspec-from-file=paths.txt",
+      intent: "use_alternative"
+    },
+    {
+      id: "git.checkout-ambiguous",
+      label: "Git checkout ambiguous targets",
+      description: "Blocks ambiguous checkout arguments that may restore paths.",
+      example: "git checkout main src/app.ts",
+      intent: "use_alternative"
+    },
+    {
+      id: "git.switch-discard-changes",
+      label: "Git switch discard changes",
+      description: "Blocks branch switches that explicitly discard local changes.",
+      example: "git switch --discard-changes main",
+      intent: "use_alternative"
+    },
+    {
+      id: "git.switch-force",
+      label: "Git switch force",
+      description: "Blocks forced branch switches.",
+      example: "git switch --force main",
+      intent: "use_alternative"
+    },
+    {
+      id: "git.restore-worktree",
+      label: "Git restore worktree",
+      description: "Blocks worktree restore operations.",
+      example: "git restore --worktree src/app.ts",
+      intent: "use_alternative"
+    },
+    {
+      id: "git.restore-unstaged",
+      label: "Git restore unstaged",
+      description: "Blocks unstaged restore operations.",
+      example: "git restore src/app.ts",
+      intent: "use_alternative"
+    },
+    {
+      id: "git.reset-hard",
+      label: "Git reset hard",
+      description: "Blocks hard resets.",
+      example: "git reset --hard",
+      intent: "use_alternative"
+    },
+    {
+      id: "git.reset-merge",
+      label: "Git reset merge",
+      description: "Blocks merge resets.",
+      example: "git reset --merge",
+      intent: "use_alternative"
+    },
+    {
+      id: "git.clean-force",
+      label: "Git clean force",
+      description: "Blocks forced clean operations.",
+      example: "git clean -fd",
+      intent: "use_alternative"
+    },
+    {
+      id: "git.rm-force",
+      label: "Git rm force",
+      description: "Blocks forced removal of tracked files from the working tree.",
+      example: "git rm -rf .",
+      intent: "use_alternative"
+    },
+    {
+      id: "git.push-force",
+      label: "Git push force",
+      description: "Blocks force pushes.",
+      example: "git push --force origin main",
+      intent: "use_alternative"
+    },
+    {
+      id: "git.push-delete",
+      label: "Git push delete",
+      description: "Blocks remote ref deletion through push.",
+      example: "git push --delete origin old-branch",
+      intent: "manual_only"
+    },
+    {
+      id: "git.push-mirror",
+      label: "Git push mirror",
+      description: "Blocks mirror pushes that can force-update or delete remote refs.",
+      example: "git push --mirror origin",
+      intent: "manual_only"
+    },
+    {
+      id: "git.branch-force-delete",
+      label: "Git branch force delete",
+      description: "Blocks forced branch deletion.",
+      example: "git branch -D old-branch",
+      intent: "use_alternative"
+    },
+    {
+      id: "git.rebase-abort",
+      label: "Git rebase abort",
+      description: "Blocks rebase abort operations.",
+      example: "git rebase --abort",
+      intent: "use_alternative"
+    },
+    {
+      id: "git.merge-abort",
+      label: "Git merge abort",
+      description: "Blocks merge abort operations.",
+      example: "git merge --abort",
+      intent: "use_alternative"
+    },
+    {
+      id: "git.tag-delete",
+      label: "Git tag delete",
+      description: "Blocks tag deletion.",
+      example: "git tag --delete v1.0.0",
+      intent: "manual_only"
+    },
+    {
+      id: "git.reflog-delete",
+      label: "Git reflog delete",
+      description: "Blocks reflog deletion.",
+      example: "git reflog delete HEAD@{1}",
+      intent: "manual_only"
+    },
+    {
+      id: "git.stash-drop",
+      label: "Git stash drop",
+      description: "Blocks dropping stash entries.",
+      example: "git stash drop stash@{0}",
+      intent: "use_alternative"
+    },
+    {
+      id: "git.stash-clear",
+      label: "Git stash clear",
+      description: "Blocks clearing all stash entries.",
+      example: "git stash clear",
+      intent: "manual_only"
+    },
+    {
+      id: "git.worktree-remove-force",
+      label: "Git worktree force remove",
+      description: "Blocks forced worktree removal.",
+      example: "git worktree remove --force ../feature",
+      intent: "use_alternative"
+    }
+  ]),
+  ...rulesInCategory("Filesystem", [
+    {
+      id: "rm.recursive-force-root-or-home",
+      label: "rm -rf root or home",
+      description: "Blocks recursive forced removal of root or home paths.",
+      example: "rm -rf /",
+      intent: "hard_stop",
+      catastrophic: true
+    },
+    {
+      id: "rm.git-metadata",
+      label: "rm Git metadata",
+      description: "Blocks removal of protected Git metadata and hooks.",
+      example: "rm -rf .git",
+      intent: "hard_stop",
+      catastrophic: true
+    },
+    {
+      id: "rm.recursive-force-dynamic-target",
+      label: "rm -rf dynamic target",
+      description: "Blocks recursive forced removal with dynamic targets in strict mode.",
+      example: 'rm -rf "$target"',
+      intent: "scope_down",
+      activationCapability: "fail_closed"
+    },
+    {
+      id: "rm.recursive-force-home-cwd",
+      label: "rm -rf from home cwd",
+      description: "Blocks recursive forced removal while working in home.",
+      example: 'cd "$HOME" && rm -rf build',
+      intent: "scope_down"
+    },
+    {
+      id: "rm.recursive-force-cwd-self",
+      label: "rm -rf current directory",
+      description: "Blocks recursive forced removal of the current directory.",
+      example: "rm -rf .",
+      intent: "scope_down"
+    },
+    {
+      id: "rm.recursive-force-outside-cwd",
+      label: "rm -rf outside cwd",
+      description: "Blocks recursive forced removal outside the original cwd.",
+      example: "rm -rf ../outside",
+      intent: "scope_down"
+    },
+    {
+      id: "rm.recursive-force-paranoid",
+      label: "rm -rf paranoid mode",
+      description: "Blocks non-temp recursive forced removal when paranoid rm is enabled.",
+      example: "rm -rf ./cache",
+      intent: "scope_down",
+      activationCapability: "paranoid_rm"
+    }
+  ]),
+  ...rulesInCategory("PowerShell", [
+    {
+      id: "powershell.remove-item-root-or-home",
+      label: "Remove-Item root or home",
+      description: "Blocks PowerShell Remove-Item targeting root or home paths.",
+      example: "Remove-Item C:\\",
+      intent: "hard_stop",
+      catastrophic: true
+    },
+    {
+      id: "powershell.remove-item-recursive-force-root-or-home",
+      label: "Remove-Item recursive force root or home",
+      description: "Blocks recursive forced PowerShell removal of root or home paths.",
+      example: "Remove-Item C:\\ -Recurse -Force",
+      intent: "hard_stop",
+      catastrophic: true
+    },
+    {
+      id: "powershell.remove-item-git-metadata",
+      label: "Remove-Item Git metadata",
+      description: "Blocks PowerShell removal of protected Git metadata and hooks.",
+      example: "Remove-Item .git -Recurse -Force",
+      intent: "hard_stop",
+      catastrophic: true
+    },
+    {
+      id: "powershell.remove-item-recursive-force-dynamic-target",
+      label: "Remove-Item recursive force dynamic target",
+      description: "Blocks recursive forced PowerShell removal with dynamic targets in strict mode.",
+      example: "Remove-Item $target -Recurse -Force",
+      intent: "scope_down",
+      activationCapability: "fail_closed"
+    },
+    {
+      id: "powershell.remove-item-recursive-force-home-cwd",
+      label: "Remove-Item recursive force from home cwd",
+      description: "Blocks recursive forced PowerShell removal while working in home.",
+      example: "Set-Location $HOME; Remove-Item ./build -Recurse -Force",
+      intent: "scope_down"
+    },
+    {
+      id: "powershell.remove-item-recursive-force-cwd-self",
+      label: "Remove-Item recursive force current directory",
+      description: "Blocks recursive forced PowerShell removal of the current directory.",
+      example: "Remove-Item . -Recurse -Force",
+      intent: "scope_down"
+    },
+    {
+      id: "powershell.remove-item-recursive-force-outside-cwd",
+      label: "Remove-Item recursive force outside cwd",
+      description: "Blocks recursive forced PowerShell removal outside the original cwd.",
+      example: "Remove-Item ../outside -Recurse -Force",
+      intent: "scope_down"
+    },
+    {
+      id: "powershell.remove-item-recursive-force-paranoid",
+      label: "Remove-Item recursive force paranoid mode",
+      description: "Blocks non-temp recursive forced PowerShell removal when paranoid rm is enabled.",
+      example: "Remove-Item ./cache -Recurse -Force",
+      intent: "scope_down",
+      activationCapability: "paranoid_rm"
+    },
+    {
+      id: "powershell.remove-item-pipeline-dynamic-target",
+      label: "Remove-Item pipeline dynamic target",
+      description: "Blocks PowerShell Remove-Item with unverifiable pipeline input in strict mode.",
+      example: "Get-ChildItem . -Recurse | Remove-Item -Force",
+      intent: "scope_down",
+      activationCapability: "fail_closed"
+    },
+    {
+      id: "powershell.nested-recursive-delete-unread",
+      label: "Nested PowerShell recursive delete not read",
+      description: "Blocks a recursive delete handed to powershell or pwsh in any form other than literal -Command script words.",
+      example: "pwsh -WorkingDirectory C:\\ -c 'Remove-Item -Recurse -Force *'",
+      intent: "hard_stop",
+      catastrophic: true
+    }
+  ]),
+  ...rulesInCategory("Command Prompt", [
+    {
+      id: "cmd.recursive-delete-root-or-home",
+      label: "cmd recursive delete root or home",
+      description: "Blocks cmd rmdir /s or del /s of root or home paths.",
+      example: "cmd /c rmdir /s /q C:\\",
+      intent: "hard_stop",
+      catastrophic: true
+    },
+    {
+      id: "cmd.recursive-delete-escaped-quote",
+      label: "cmd recursive delete with escaped quotes",
+      description: "Blocks cmd rmdir /s or del /s whose quoting can reach cmd as \\\" and split the target down to the drive root.",
+      example: 'cmd /c "rmdir /s /q \\"build output\\""',
+      intent: "hard_stop",
+      catastrophic: true
+    },
+    {
+      id: "cmd.recursive-delete-git-metadata",
+      label: "cmd recursive delete Git metadata",
+      description: "Blocks cmd rmdir /s or del /s of protected Git metadata and hooks.",
+      example: "cmd /c rmdir /s /q .git",
+      intent: "hard_stop",
+      catastrophic: true
+    },
+    {
+      id: "cmd.recursive-delete-dynamic-target",
+      label: "cmd recursive delete dynamic target",
+      description: "Blocks cmd rmdir /s or del /s with wildcard or variable targets in strict mode.",
+      example: "cmd /c del /s /q *.log",
+      intent: "scope_down",
+      activationCapability: "fail_closed"
+    },
+    {
+      id: "cmd.recursive-delete-home-cwd",
+      label: "cmd recursive delete from home cwd",
+      description: "Blocks cmd rmdir /s or del /s while working in home.",
+      example: "Set-Location $HOME; cmd /c rmdir /s /q build",
+      intent: "scope_down"
+    },
+    {
+      id: "cmd.recursive-delete-cwd-self",
+      label: "cmd recursive delete current directory",
+      description: "Blocks cmd rmdir /s or del /s of the current directory.",
+      example: "cmd /c rmdir /s /q .",
+      intent: "scope_down"
+    },
+    {
+      id: "cmd.recursive-delete-outside-cwd",
+      label: "cmd recursive delete outside cwd",
+      description: "Blocks cmd rmdir /s or del /s outside the original cwd.",
+      example: "cmd /c rmdir /s /q ..\\outside",
+      intent: "scope_down"
+    },
+    {
+      id: "cmd.recursive-delete-paranoid",
+      label: "cmd recursive delete paranoid mode",
+      description: "Blocks non-temp cmd rmdir /s or del /s when paranoid rm is enabled.",
+      example: "cmd /c rmdir /s /q build",
+      intent: "scope_down",
+      activationCapability: "paranoid_rm"
+    }
+  ]),
+  ...rulesInCategory("Filesystem", [
+    {
+      id: "find.delete",
+      label: "find delete",
+      description: "Blocks unsafe find -delete operations.",
+      example: "find . -delete",
+      intent: "scope_down"
+    },
+    {
+      id: "find.delete-git-metadata",
+      label: "find delete Git metadata",
+      description: "Blocks find -delete operations selecting protected Git metadata and hooks.",
+      example: "find .git -delete",
+      intent: "hard_stop",
+      catastrophic: true
+    },
+    {
+      id: "find.exec-rm-recursive-force",
+      label: "find exec rm -rf",
+      description: "Blocks find -exec rm -rf operations.",
+      example: "find . -exec rm -rf {} +",
+      intent: "scope_down"
+    },
+    {
+      id: "rsync.delete",
+      label: "rsync delete",
+      description: "Blocks rsync delete modes whose destination is outside the cwd, a temp root, or a variable.",
+      example: 'rsync -a --delete "$SRC/" "$DST/"',
+      intent: "scope_down"
+    },
+    {
+      id: "dd.device-write",
+      label: "dd device write",
+      description: "Blocks dd writing to a /dev device other than /dev/null, /dev/zero, or /dev/full.",
+      example: "dd if=/dev/zero of=/dev/sda",
+      intent: "manual_only"
+    },
+    {
+      id: "mkfs.device",
+      label: "Filesystem format on a device",
+      description: "Blocks mkfs, mke2fs, and newfs formatting a /dev device.",
+      example: "mkfs.ext4 /dev/sda1",
+      intent: "manual_only"
+    },
+    {
+      id: "disk.erase",
+      label: "Disk erase or repartition",
+      description: "Blocks diskutil erase and partition verbs, wipefs -a/-o, sgdisk writes, and parted label or partition edits on a /dev device.",
+      example: "diskutil eraseDisk APFS Untitled disk4",
+      intent: "manual_only"
+    },
+    {
+      id: "shred.target",
+      label: "shred target",
+      description: "Blocks shred against any target, including shred --help and shred --version.",
+      example: "shred -u secret.txt",
+      intent: "use_alternative"
+    },
+    {
+      id: "redirect.block-device",
+      label: "Redirect onto a disk device",
+      description: "Blocks output redirects whose literal target is a disk device path under /dev.",
+      example: "cat disk.img > /dev/sda",
+      intent: "manual_only"
+    }
+  ]),
+  ...rulesInCategory("Network", [
+    {
+      id: "network.cloud-metadata",
+      label: "Cloud metadata endpoint",
+      description: "Blocks HTTP clients, raw socket tools, and code interpreters naming a cloud metadata host (169.254.169.254, fd00:ec2::254, 169.254.170.2, 169.254.170.23, fd00:ec2::23, metadata.google.internal, metadata.goog, 100.100.100.200).",
+      example: "curl http://169.254.169.254/latest/meta-data/iam/security-credentials/",
+      intent: "manual_only"
+    },
+    {
+      id: "network.upload-remote",
+      label: "Data upload to a remote host",
+      description: "Blocks curl and wget requests that send a body or upload a file in strict mode unless every URL is loopback (localhost, *.localhost, 127.0.0.0/8, 0.0.0.0, [::1]).",
+      example: "curl -T backup.tar https://uploads.example.com/",
+      intent: "manual_only",
+      activationCapability: "fail_closed"
+    }
+  ]),
+  ...rulesInCategory("Execution", [
+    {
+      id: "unshare.user-namespace",
+      label: "unshare user namespace",
+      description: "Blocks unshare creating a user namespace: -U/--user, -r/--map-root-user, -c/--map-current-user, --map-user(s), --map-group(s), or --map-auto.",
+      example: "unshare -r id",
+      intent: "manual_only"
+    },
+    {
+      id: "interpreter.dangerous-command",
+      label: "Interpreter dangerous command",
+      description: "Blocks interpreter one-liners containing dangerous commands.",
+      example: `python -c "import os; os.system('rm -rf /')"`,
+      intent: "use_alternative"
+    },
+    {
+      id: "interpreter.one-liner-paranoid",
+      label: "Interpreter one-liner paranoid mode",
+      description: "Blocks interpreter one-liners when paranoid interpreters is enabled.",
+      example: 'python -c "print(1)"',
+      intent: "use_alternative",
+      activationCapability: "paranoid_interpreters"
+    },
+    {
+      id: "awk.system-dynamic",
+      label: "Awk dynamic system call",
+      description: "Blocks awk system calls that cannot be safely analyzed.",
+      example: "awk '{ system($0) }'",
+      intent: "stop_and_explain"
+    },
+    {
+      id: "xargs.rm-recursive-force-dynamic",
+      label: "xargs dynamic rm -rf",
+      description: "Blocks xargs rm -rf with dynamic input.",
+      example: "printf / | xargs rm -rf",
+      intent: "scope_down"
+    },
+    {
+      id: "xargs.shell-dynamic",
+      label: "xargs dynamic shell",
+      description: "Blocks xargs shell execution with dynamic input.",
+      example: "xargs r$(printf m) -rf",
+      intent: "scope_down"
+    },
+    {
+      id: "parallel.rm-recursive-force-dynamic",
+      label: "parallel dynamic rm -rf",
+      description: "Blocks parallel rm -rf with dynamic input.",
+      example: "printf / | parallel rm -rf",
+      intent: "scope_down"
+    },
+    {
+      id: "parallel.shell-dynamic",
+      label: "parallel dynamic shell",
+      description: "Blocks parallel shell execution with dynamic input.",
+      example: "parallel r$(printf m) -rf ::: child",
+      intent: "scope_down"
+    },
+    {
+      id: "parallel.command-stream-dynamic",
+      label: "parallel dynamic command stream",
+      description: "Blocks parallel command streams from dynamic input.",
+      example: "parallel --dry-run",
+      intent: "scope_down"
+    },
+    {
+      id: "shell.dynamic-structure",
+      label: "Dynamic command structure",
+      description: "Blocks guarded subcommands and options assembled from substitution output in strict mode.",
+      example: "git reset $(printf --hard)",
+      intent: "stop_and_explain",
+      activationCapability: "fail_closed"
+    },
+    {
+      id: "shell.dynamic-executable",
+      label: "Dynamic executable name",
+      description: "Blocks executable names assembled from command substitution output in strict mode.",
+      example: "$(printf r)m -rf /",
+      intent: "manual_only",
+      activationCapability: "fail_closed"
+    },
+    {
+      id: "raw-text.dangerous-command",
+      label: "Raw text dangerous command",
+      description: "Blocks dangerous commands detected in raw command text.",
+      example: "git reset --hard 'unterminated",
+      intent: "stop_and_explain"
+    }
+  ])
 ];
 var DESTRUCTIVE_COMMAND_RULE_ID_SET = new Set(DESTRUCTIVE_COMMAND_RULE_DEFINITIONS.map((rule) => rule.id));
 var DESTRUCTIVE_COMMAND_RULE_METADATA = DESTRUCTIVE_COMMAND_RULE_DEFINITIONS;
@@ -1845,17 +1616,9 @@ function readHeredocDelimiter(source, start, end) {
   let i = start;
   while (i < end && !isBoundary(source[i] ?? "")) {
     const char = source[i] ?? "";
-    if (char === "'") {
+    if (char === "'" || char === '"') {
       quoted = true;
-      const result = readQuotedDelimiter(source, i + 1, end, "'");
-      delimiter += result.text;
-      ambiguous ||= !result.closed;
-      i = result.next;
-      continue;
-    }
-    if (char === '"') {
-      quoted = true;
-      const result = readQuotedDelimiter(source, i + 1, end, '"');
+      const result = readQuotedDelimiter(source, i + 1, end, char);
       delimiter += result.text;
       ambiguous ||= !result.closed;
       i = result.next;
@@ -1951,6 +1714,9 @@ function stripLeadingTabs(body) {
 }
 
 // src/core/shell/model.ts
+function hasOutputProcessSubstitution(word) {
+  return word?.parts.some((part) => part.provenance === "command-substitution" && part.raw.startsWith(">(")) ?? false;
+}
 function isDynamicExecutable(dialect, words) {
   if (dialect !== "powershell") {
     return words[0]?.provenance === "command-substitution";
@@ -1973,22 +1739,64 @@ function isPowerShellHereString(word) {
   return readPowerShellHereStringHeader(word.raw, 0) !== null;
 }
 var ASSIGNMENT_PREFIX = /^[A-Za-z_][A-Za-z0-9_]*=/;
-function isBareCallPrefix(word, text) {
-  return word?.provenance === "literal" && !word.quoted && word.raw === text && word.text === text;
+function isBareLiteral(word) {
+  return word?.provenance === "literal" && !word.quoted && word.raw === word.text;
+}
+function isBareWord(word, text) {
+  return isBareLiteral(word) && word.text === text;
+}
+function isBarePowerShellCallOperator(word) {
+  return isBareLiteral(word) && (word.text === "&" || word.text === ".");
 }
 function getCalledCommandName(view) {
-  const afterTimeIndex = isBareCallPrefix(view.words[0], "time") ? 1 : 0;
-  const afterTimeOptionIndex = afterTimeIndex === 1 && isBareCallPrefix(view.words[afterTimeIndex], "-p") ? afterTimeIndex + 1 : afterTimeIndex;
-  const afterTimeTerminatorIndex = afterTimeIndex === 1 && isBareCallPrefix(view.words[afterTimeOptionIndex], "--") ? afterTimeOptionIndex + 1 : afterTimeOptionIndex;
-  const commandStartIndex = isBareCallPrefix(view.words[afterTimeTerminatorIndex], "!") ? afterTimeTerminatorIndex + 1 : afterTimeTerminatorIndex;
-  const command = view.words.slice(commandStartIndex).find((word) => !ASSIGNMENT_PREFIX.test(word.text));
+  let start = 0;
+  if (isBareWord(view.words[start], "time")) {
+    start++;
+    if (isBareWord(view.words[start], "-p"))
+      start++;
+    if (isBareWord(view.words[start], "--"))
+      start++;
+  }
+  if (isBareWord(view.words[start], "!"))
+    start++;
+  const command = view.words.slice(start).find((word) => !ASSIGNMENT_PREFIX.test(word.text));
   return command?.provenance === "literal" ? command.text : undefined;
+}
+function getCalledFunctionBody(view, functions) {
+  const name = getCalledCommandName(view);
+  return name === undefined ? undefined : functions.get(name);
+}
+function countProgramWords(program) {
+  let count = 0;
+  for (const node of program.nodes) {
+    if (node.kind === "group" || node.kind === "function")
+      count += countProgramWords(node.body);
+    if (node.kind === "command") {
+      count += node.words.length;
+      for (const nested of node.nested)
+        count += countProgramWords(nested);
+    }
+  }
+  return count;
 }
 var DEFAULT_COMMAND_PARSER_LIMITS = Object.freeze({
   maxInputLength: 131072,
   maxWords: 16384,
   maxDepth: 64
 });
+function inputLimitProgram(source, dialect, maxInputLength) {
+  return {
+    kind: "program",
+    dialect,
+    source,
+    span: { start: 0, end: source.length },
+    status: "limited",
+    issues: [
+      { code: "input-limit", message: `command exceeds ${maxInputLength} UTF-16 code units` }
+    ],
+    nodes: []
+  };
+}
 function createCommandAccumulator() {
   return {
     words: [],
@@ -2054,39 +1862,17 @@ var RESERVED_COMMAND_PREFIXES = new Set([
   "while"
 ]);
 function parsePosixCommand(source, limits) {
-  const span = { start: 0, end: source.length };
   if (source.length > limits.maxInputLength) {
-    return {
-      kind: "program",
-      dialect: "posix",
-      source,
-      span,
-      status: "limited",
-      issues: [
-        {
-          code: "input-limit",
-          message: `command exceeds ${limits.maxInputLength} UTF-16 code units`
-        }
-      ],
-      nodes: []
-    };
+    return inputLimitProgram(source, "posix", limits.maxInputLength);
   }
   const parseState = { wordsUsed: 0, maxWords: limits.maxWords, quotedExpansionEnd: Infinity };
   const result = scanSequence(source, 0, source.length, limits, parseState, 0);
-  const issues = [
-    ...result.issues,
-    ...substitutionFollowsQuotedExpansion(source, parseState.quotedExpansionEnd, result.nodes) ? [QUOTED_PARAMETER_EXPANSION_ISSUE] : [],
-    ...CONTROL_BLANK.test(source) ? [UNSUPPORTED_BLANK_ISSUE] : []
-  ];
-  return {
-    kind: "program",
-    dialect: "posix",
-    source,
-    span,
-    status: getParseStatus(issues, result.limited),
-    issues,
-    nodes: result.nodes
-  };
+  if (substitutionFollowsQuotedExpansion(source, parseState.quotedExpansionEnd, result.nodes)) {
+    result.issues.push(QUOTED_PARAMETER_EXPANSION_ISSUE);
+  }
+  if (CONTROL_BLANK.test(source))
+    result.issues.push(UNSUPPORTED_BLANK_ISSUE);
+  return buildProgram(source, { start: 0, end: source.length }, result);
 }
 function scanSequence(source, start, end, limits, parseState, depth, closing) {
   const nodes = [];
@@ -2178,18 +1964,14 @@ function scanSequence(source, start, end, limits, parseState, depth, closing) {
       if (!consumeWord(parseState)) {
         return limitedResult(nodes, issues, i, "word-limit", limits.maxWords);
       }
-      const inner = scanSequence(source, functionOpening.braceIndex + 1, end, limits, parseState, depth + 1, "}");
-      const functionEnd = inner.next;
-      const bodySpan = {
-        start: functionOpening.braceIndex + 1,
-        end: inner.closed ? functionEnd - 1 : functionEnd
-      };
-      const body = buildNestedCommandProgram(source, bodySpan, inner);
+      const bodyStart = functionOpening.braceIndex + 1;
+      const inner = scanSequence(source, bodyStart, end, limits, parseState, depth + 1, "}");
+      const bodyEnd = inner.closed ? inner.next - 1 : inner.next;
       nodes.push({
         kind: "function",
         name: functionOpening.name,
-        span: { start: i, end: functionEnd },
-        body
+        span: { start: i, end: inner.next },
+        body: buildProgram(source, { start: bodyStart, end: bodyEnd }, inner)
       });
       issues.push(...inner.issues);
       if (inner.pendingHeredocs.length > 0 || containsHeredoc(inner.nodes)) {
@@ -2207,7 +1989,40 @@ function scanSequence(source, start, end, limits, parseState, depth, closing) {
           message: "function body is not closed"
         });
       }
-      i = functionEnd;
+      i = inner.next;
+      continue;
+    }
+    if (accumulator.start === -1 && (char === "(" || char === "{" && isBraceGroupOpening(source, i, end))) {
+      appendMissingConnectorIssue(nodes, issues);
+      if (depth >= limits.maxDepth) {
+        return limitedResult(nodes, issues, i, "depth-limit", limits.maxDepth);
+      }
+      const bodyStart = i + 1;
+      const inner = scanSequence(source, bodyStart, end, limits, parseState, depth + 1, char === "(" ? ")" : "}");
+      const bodyEnd = inner.closed ? inner.next - 1 : inner.next;
+      nodes.push({
+        kind: "group",
+        style: char === "(" ? "subshell" : "brace",
+        span: { start: i, end: inner.next },
+        body: buildProgram(source, { start: bodyStart, end: bodyEnd }, inner)
+      });
+      issues.push(...inner.issues);
+      if (inner.pendingHeredocs.length > 0 || containsHeredoc(inner.nodes)) {
+        issues.push({
+          code: "unsupported-heredoc-context",
+          message: "heredocs attached inside command groups are not supported safely"
+        });
+      }
+      pendingHeredocs.push(...inner.pendingHeredocs);
+      if (inner.limited)
+        return propagatedLimitResult(nodes, issues, inner.next);
+      if (!inner.closed) {
+        issues.push({
+          code: char === "(" ? "unclosed-subshell" : "unclosed-brace-group",
+          message: `${char} group is not closed`
+        });
+      }
+      i = inner.next;
       continue;
     }
     const connector = readConnector(source, i);
@@ -2235,41 +2050,6 @@ function scanSequence(source, start, end, limits, parseState, depth, closing) {
       });
       nodes.push({ kind: "unknown", source: char, span: { start: i, end: i + 1 } });
       i++;
-      continue;
-    }
-    if ((char === "(" || char === "{" && isBraceGroupOpening(source, i, end)) && accumulator.start === -1) {
-      appendMissingConnectorIssue(nodes, issues);
-      if (depth >= limits.maxDepth) {
-        return limitedResult(nodes, issues, i, "depth-limit", limits.maxDepth);
-      }
-      const close = char === "(" ? ")" : "}";
-      const inner = scanSequence(source, i + 1, end, limits, parseState, depth + 1, close);
-      const groupEnd = inner.next;
-      const bodySpan = { start: i + 1, end: inner.closed ? groupEnd - 1 : groupEnd };
-      const body = buildNestedCommandProgram(source, bodySpan, inner);
-      nodes.push({
-        kind: "group",
-        style: char === "(" ? "subshell" : "brace",
-        span: { start: i, end: groupEnd },
-        body
-      });
-      issues.push(...inner.issues);
-      if (inner.pendingHeredocs.length > 0 || containsHeredoc(inner.nodes)) {
-        issues.push({
-          code: "unsupported-heredoc-context",
-          message: "heredocs attached inside command groups are not supported safely"
-        });
-      }
-      pendingHeredocs.push(...inner.pendingHeredocs);
-      if (inner.limited)
-        return propagatedLimitResult(nodes, issues, inner.next);
-      if (!inner.closed) {
-        issues.push({
-          code: char === "(" ? "unclosed-subshell" : "unclosed-brace-group",
-          message: `${char} group is not closed`
-        });
-      }
-      i = groupEnd;
       continue;
     }
     const redirect = (char === "<" || char === ">") && source[i + 1] !== "(" ? readRedirect(source, i) : null;
@@ -2392,7 +2172,7 @@ function scanSequence(source, start, end, limits, parseState, depth, closing) {
     pendingHeredocs: []
   };
 }
-function buildNestedCommandProgram(source, span, result) {
+function buildProgram(source, span, result) {
   return {
     kind: "program",
     dialect: "posix",
@@ -2498,13 +2278,6 @@ function readWord(source, start, end, limits, parseState, depth) {
       i = collected.next;
       if (limited)
         break;
-      continue;
-    }
-    if (char === "$") {
-      const variable = appendVariable(source, i, end, text, provenance);
-      text = variable.text;
-      provenance = variable.provenance;
-      i = variable.next;
       continue;
     }
     if (char === "*" || char === "?" || char === "[") {
@@ -2630,13 +2403,6 @@ function readDoubleQuoted(source, start, end, limits, parseState, depth) {
         return { text, provenance, nested, issues, next: i, limited };
       continue;
     }
-    if (char === "$") {
-      const variable = appendVariable(source, i, end, text, provenance);
-      text = variable.text;
-      provenance = variable.provenance;
-      i = variable.next;
-      continue;
-    }
     text += char ?? "";
     i++;
   }
@@ -2658,9 +2424,14 @@ function readSubstitution(source, start, end, limits, parseState, depth) {
   const close = findSubstitutionEnd(source, start + openLength, end, closing);
   const innerEnd = close === -1 ? end : close;
   const next = close === -1 ? end : close + closing.length;
+  const span = { start: start + openLength, end: innerEnd };
   if (depth >= limits.maxDepth) {
     return {
-      program: limitedProgram(source, start + openLength, innerEnd, "depth-limit"),
+      program: buildProgram(source, span, {
+        nodes: [],
+        issues: [{ code: "depth-limit", message: "command structure exceeds parser limit" }],
+        limited: true
+      }),
       next,
       provenance: arithmetic ? "arithmetic" : "command-substitution"
     };
@@ -2692,44 +2463,33 @@ function readSubstitution(source, start, end, limits, parseState, depth) {
       });
     }
     return {
-      program: {
-        kind: "program",
-        dialect: "posix",
-        source: source.slice(start + openLength, innerEnd),
-        span: { start: start + openLength, end: innerEnd },
-        status: getParseStatus(arithmeticIssues, arithmeticLimited),
+      program: buildProgram(source, span, {
+        nodes: arithmeticNodes,
         issues: arithmeticIssues,
-        nodes: arithmeticNodes
-      },
+        limited: arithmeticLimited
+      }),
       next,
       provenance: "arithmetic"
     };
   }
-  const inner = scanSequence(source, start + openLength, innerEnd, limits, parseState, depth + 1);
-  const substitutionIssue = close === -1 ? [
-    {
+  const inner = scanSequence(source, span.start, span.end, limits, parseState, depth + 1);
+  if (close === -1) {
+    inner.issues.push({
       code: "unclosed-command-substitution",
-      message: `${source.slice(start, start + openLength)} substitution is not closed`
-    }
-  ] : [];
-  const contextIssue = (backtick || process2) && containsHeredoc(inner.nodes) ? [
-    {
+      message: `${source.slice(start, span.start)} substitution is not closed`
+    });
+  }
+  if ((backtick || process2) && containsHeredoc(inner.nodes)) {
+    inner.issues.push({
       code: "unsupported-heredoc-context",
       message: "heredocs are supported only in ordinary commands and $(...) substitutions"
-    }
-  ] : [];
-  const escapeIssue = backtick && /\\[\\$`\n]/.test(source.slice(start + openLength, innerEnd)) ? [BACKTICK_ESCAPE_ISSUE] : [];
-  const issues = [...inner.issues, ...substitutionIssue, ...contextIssue, ...escapeIssue];
+    });
+  }
+  if (backtick && /\\[\\$`\n]/.test(source.slice(span.start, span.end))) {
+    inner.issues.push(BACKTICK_ESCAPE_ISSUE);
+  }
   return {
-    program: {
-      kind: "program",
-      dialect: "posix",
-      source: source.slice(start + openLength, innerEnd),
-      span: { start: start + openLength, end: innerEnd },
-      status: getParseStatus(issues, inner.limited),
-      issues,
-      nodes: inner.nodes
-    },
+    program: buildProgram(source, span, inner),
     next,
     provenance: "command-substitution"
   };
@@ -3009,8 +2769,15 @@ var BACKTICK_ESCAPE_ISSUE = Object.freeze({
   message: "a backslash escape inside backticks changes the command the shell runs and cannot be analyzed"
 });
 function readParameterExpansion(source, start, end, limits, parseState, depth, nested, issues) {
-  if (source[start] !== "$" || source[start + 1] !== "{")
+  if (source[start] !== "$")
     return null;
+  if (source[start + 1] !== "{") {
+    return {
+      provenance: "variable",
+      next: readVariableEnd(source, start, end),
+      limited: false
+    };
+  }
   const expansion = scanParameterExpansion(source, start + 2, end);
   const next = expansion.close === -1 ? end : expansion.close + 1;
   if (expansion.close === -1)
@@ -3077,7 +2844,7 @@ function readVariableEnd(source, start, end) {
   let i = start + 1;
   while (i < end && /[A-Za-z0-9_?@#!*-]/.test(source[i] ?? ""))
     i++;
-  return i === start + 1 ? start + 1 : i;
+  return i;
 }
 function readAnsiCString(source, start, end) {
   let text = "";
@@ -3155,14 +2922,6 @@ function getParseStatus(issues, limited = false) {
     return "invalid";
   }
   return issues.length > 0 ? "partial" : "complete";
-}
-function appendVariable(source, start, end, text, provenance) {
-  const next = readVariableEnd(source, start, end);
-  return {
-    text: text + source.slice(start, next),
-    provenance: mergeProvenance(provenance, "variable"),
-    next
-  };
 }
 function derivePosixWordParts(source, start, end) {
   const collector = createCommandWordParts(source);
@@ -3471,17 +3230,6 @@ function decodePosixLiteralWord(value, maxDepth) {
   }
   return result.word.text.slice(1);
 }
-function limitedProgram(source, start, end, code) {
-  return {
-    kind: "program",
-    dialect: "posix",
-    source: source.slice(start, end),
-    span: { start, end },
-    status: "limited",
-    issues: [{ code, message: "command structure exceeds parser limit" }],
-    nodes: []
-  };
-}
 function limitedResult(nodes, issues, next, code, limit) {
   return {
     nodes,
@@ -3627,29 +3375,15 @@ function isPowerShellPathExpression(word) {
   return POWERSHELL_ENV_VARIABLE.test(word) || POWERSHELL_SEPARATED_VARIABLE.test(word);
 }
 function parsePowerShellCommand(source, limits) {
-  const span = { start: 0, end: source.length };
   if (source.length > limits.maxInputLength) {
-    return {
-      kind: "program",
-      dialect: "powershell",
-      source,
-      span,
-      status: "limited",
-      issues: [
-        {
-          code: "input-limit",
-          message: `command exceeds ${limits.maxInputLength} UTF-16 code units`
-        }
-      ],
-      nodes: []
-    };
+    return inputLimitProgram(source, "powershell", limits.maxInputLength);
   }
   const result = scanPowerShellSequence(source, 0, source.length, limits, 0);
   return {
     kind: "program",
     dialect: "powershell",
     source,
-    span,
+    span: { start: 0, end: source.length },
     status: getPowerShellParseStatus(result.issues, result.limited),
     issues: result.issues,
     nodes: result.nodes
@@ -3741,20 +3475,11 @@ function scanPowerShellSequence(source, start, end, limits, depth, closingBrace 
       }
       const inner = scanPowerShellSequence(source, i + 1, end, limits, depth + 1, true);
       const bodyEnd = inner.closed ? inner.next - 1 : inner.next;
-      const body = {
-        kind: "program",
-        dialect: "powershell",
-        source: source.slice(i + 1, bodyEnd),
-        span: { start: i + 1, end: bodyEnd },
-        status: inner.limited ? "limited" : inner.issues.length > 0 ? "partial" : "complete",
-        issues: inner.issues,
-        nodes: inner.nodes
-      };
       nodes.push({
         kind: "group",
         style: "brace",
         span: { start: i, end: inner.next },
-        body
+        body: nestedProgram(source, { start: i + 1, end: bodyEnd }, inner)
       });
       issues.push(...inner.issues);
       if (!inner.closed) {
@@ -3889,42 +3614,20 @@ function readPowerShellWord(source, start, end, limits, depth) {
       continue;
     }
     const opening = readQuoteOpening(source, i, i === start);
-    if (opening?.quote === "'") {
+    if (opening) {
       quoted = true;
       i = opening.bodyStart;
+      const single = opening.quote === "'";
+      const quoteEnd = single ? source.length : end;
       let closed = false;
-      while (i < source.length) {
-        if (!opening.hereString && source[i] === "'" && source[i + 1] === "'") {
+      while (i < quoteEnd) {
+        const inner = source[i];
+        if (single && !opening.hereString && inner === "'" && source[i + 1] === "'") {
           text += "'";
           i += 2;
           continue;
         }
-        const closing = quoteClosingLength(source, i, opening);
-        if (closing > 0) {
-          closed = true;
-          i += closing;
-          break;
-        }
-        text += source[i] ?? "";
-        i++;
-      }
-      if (opening.hereString)
-        text = text.replace(/(?:\r\n|[\r\n])$/, "");
-      if (!closed) {
-        issues.push({
-          code: "unclosed-single-quote",
-          message: "single-quoted word is not closed"
-        });
-      }
-      continue;
-    }
-    if (opening?.quote === '"') {
-      quoted = true;
-      i = opening.bodyStart;
-      let closed = false;
-      while (i < end) {
-        const inner = source[i];
-        if (inner === "`" && source[i + 1]) {
+        if (!single && inner === "`" && source[i + 1]) {
           text += source[i + 1];
           i += 2;
           continue;
@@ -3935,12 +3638,12 @@ function readPowerShellWord(source, start, end, limits, depth) {
           i += closing;
           break;
         }
-        if (source.startsWith("$(", i)) {
-          i = consumeSubexpression(i);
-          continue;
-        }
-        if (inner === "$") {
-          provenance = source[i + 1] === "(" ? "command-substitution" : "variable";
+        if (!single && inner === "$") {
+          if (source[i + 1] === "(") {
+            i = consumeSubexpression(i);
+            continue;
+          }
+          provenance = "variable";
         }
         text += inner ?? "";
         i++;
@@ -3948,9 +3651,10 @@ function readPowerShellWord(source, start, end, limits, depth) {
       if (opening.hereString)
         text = text.replace(/(?:\r\n|[\r\n])$/, "");
       if (!closed) {
+        const kind = single ? "single" : "double";
         issues.push({
-          code: "unclosed-double-quote",
-          message: "double-quoted word is not closed"
+          code: `unclosed-${kind}-quote`,
+          message: `${kind}-quoted word is not closed`
         });
       }
       continue;
@@ -3999,43 +3703,39 @@ function quoteClosingLength(source, index, opening) {
 ` || source[index - 1] === "\r";
   return atLineStart && source.startsWith(`${opening.quote}@`, index) ? 2 : 0;
 }
+function nestedProgram(source, span, result) {
+  return {
+    kind: "program",
+    dialect: "powershell",
+    source: source.slice(span.start, span.end),
+    span,
+    status: result.limited ? "limited" : result.issues.length > 0 ? "partial" : "complete",
+    issues: result.issues,
+    nodes: result.nodes
+  };
+}
 function readPowerShellSubexpression(source, start, end, limits, depth) {
   const close = findPowerShellSubexpressionEnd(source, start + 2, end);
-  const innerEnd = close === -1 ? end : close;
+  const span = { start: start + 2, end: close === -1 ? end : close };
   const next = close === -1 ? end : close + 1;
   if (depth >= limits.maxDepth) {
     return {
-      program: {
-        kind: "program",
-        dialect: "powershell",
-        source: source.slice(start + 2, innerEnd),
-        span: { start: start + 2, end: innerEnd },
-        status: "limited",
+      program: nestedProgram(source, span, {
+        limited: true,
         issues: [depthLimitIssue(limits.maxDepth)],
         nodes: []
-      },
+      }),
       next
     };
   }
-  const inner = scanPowerShellSequence(source, start + 2, innerEnd, limits, depth + 1);
-  const unclosedIssue = close === -1 ? [
-    {
+  const inner = scanPowerShellSequence(source, span.start, span.end, limits, depth + 1);
+  if (close === -1) {
+    inner.issues.push({
       code: "unclosed-command-subexpression",
       message: "PowerShell command subexpression is not closed"
-    }
-  ] : [];
-  return {
-    program: {
-      kind: "program",
-      dialect: "powershell",
-      source: source.slice(start + 2, innerEnd),
-      span: { start: start + 2, end: innerEnd },
-      status: inner.limited ? "limited" : inner.issues.length + unclosedIssue.length > 0 ? "partial" : "complete",
-      issues: [...inner.issues, ...unclosedIssue],
-      nodes: inner.nodes
-    },
-    next
-  };
+    });
+  }
+  return { program: nestedProgram(source, span, inner), next };
 }
 function findPowerShellSubexpressionEnd(source, start, end) {
   let depth = 1;
@@ -4075,19 +3775,6 @@ function findPowerShellSubexpressionEnd(source, start, end) {
       return i;
   }
   return -1;
-}
-function countProgramWords(program) {
-  let count = 0;
-  for (const node of program.nodes) {
-    if (node.kind === "group")
-      count += countProgramWords(node.body);
-    if (node.kind === "command") {
-      count += node.words.length;
-      for (const nested of node.nested)
-        count += countProgramWords(nested);
-    }
-  }
-  return count;
 }
 function derivePowerShellWordParts(source, start, end) {
   const collector = createCommandWordParts(source);

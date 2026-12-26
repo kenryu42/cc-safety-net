@@ -80,6 +80,8 @@ __export(exports_analyzer_core, {
   isRemoteFetcherName: () => isRemoteFetcherName,
   isTrackedGitEnvName: () => isTrackedGitEnvName,
   isVerifiableLocalGeneratorSource: () => isVerifiableLocalGeneratorSource,
+  matchDangerousInterpreterCode: () => matchDangerousInterpreterCode,
+  matchParanoidInterpreter: () => matchParanoidInterpreter,
   matchesGitLongOption: () => matchesGitLongOption,
   mayRedirectGitRepository: () => mayRedirectGitRepository,
   parseGitContextAppendEnvAssignment: () => parseGitContextAppendEnvAssignment,
@@ -1330,7 +1332,6 @@ var import_analysis_context = require("./core.js");
 var import_effective_rules3 = require("./core.js");
 var import_transparent_wrappers4 = require("./core.js");
 var import_constants5 = require("./core-shell.js");
-var import_destructive4 = require("./core-shell.js");
 var import_model2 = require("./core-shell.js");
 var import_parse7 = require("./core-shell.js");
 var import_tokens6 = require("./core-shell.js");
@@ -1339,7 +1340,6 @@ var import_dangerous_text2 = require("./analyzer.js");
 var import_deferred_assignment = require("./analyzer.js");
 var import_device2 = require("./analyzer.js");
 var import_heredoc_files2 = require("./analyzer.js");
-var import_interpreters2 = require("./analyzer.js");
 var import_remove_item = require("./analyzer.js");
 var import_reasons2 = require("./analyzer.js");
 
@@ -1471,6 +1471,7 @@ function selfAndAncestors(directory) {
 }
 
 // src/gate/analyzer/git/worktree-relaxation.ts
+var import_worktree2 = require("./core.js");
 var import_tokens4 = require("./core-shell.js");
 function getGitWorktreeRelaxationForMatch(tokens, match, options) {
   if (!match.localDiscard || !options.worktreeMode || hasGitContextEnvOverride(options.environment.env, options.envAssignments)) {
@@ -1567,16 +1568,12 @@ function hasRecursiveSubmoduleConfig(tokens, env, envAssignments, facts) {
   }
   const recurse = entries.filter((entry) => entry.key === "submodule.recurse").at(-1);
   if (recurse) {
-    return recurse.value === undefined || gitConfigValueEnablesRecursiveSubmodules(recurse.value);
+    return recurse.value === undefined || import_worktree2.gitConfigValueEnablesRecursiveSubmodules(recurse.value);
   }
   if (hasConfigAffectingEnvAssignment(envAssignments)) {
     return true;
   }
   return facts.recursiveSubmodules;
-}
-function gitConfigValueEnablesRecursiveSubmodules(value) {
-  const normalizedValue = value.toLowerCase();
-  return normalizedValue !== "false" && normalizedValue !== "no" && normalizedValue !== "off" && normalizedValue !== "0";
 }
 function isIncludeConfigKey(key) {
   return key === "include.path" || key.startsWith("includeif.") && key.endsWith(".path");
@@ -1809,6 +1806,7 @@ function analyzeSegment(commandWords, depth, options) {
   const cwdForRm = prelude.cwd === null ? undefined : prelude.cwd ?? baseCwdForRm;
   const originalCwdForRm = prelude.cwd === null ? undefined : originalCwd;
   const nestedEffectiveCwd = prelude.cwd === undefined ? options.effectiveCwd : prelude.cwd;
+  const analyzeNested = (command) => options.analyzeNested(command, { effectiveCwd: nestedEffectiveCwd, envAssignments });
   const operandShellCwd = prelude.cwd === undefined ? options.effectiveCwd : null;
   const allowTmpdirVar = child ? child.allowTmpdirVar : !import_tmpdir3.isTmpdirOverriddenToNonTemp(envAssignments, options.environment);
   const dynamicCommandMatch = options.commandView && options.valueUnused && import_model.isPowerShellValueStatement(options.commandView) ? null : import_derived_input.analyzeDynamicCommandStructure(dialect, prelude.words, options.environment, depth === 0, options.strict, options.policy);
@@ -1845,15 +1843,12 @@ function analyzeSegment(commandWords, depth, options) {
     return null;
   }
   const shellBuiltinSource = embedded ? undefined : normalizedHead === "eval" ? extractEvalSource(words) : normalizedHead === "trap" && !stream ? extractTrapSource(words) : undefined;
-  if (stream && child && normalizedHead === "eval") {
+  if (stream && normalizedHead === "eval") {
     if (shellBuiltinSource?.kind === "dynamic") {
-      return childShellDynamicResult(child, options.policy);
+      return enabledBlockResult(child.shellDynamicMatch, options.policy);
     }
     if (shellBuiltinSource?.kind === "literal") {
-      const result = options.analyzeNested(shellBuiltinSource.source, {
-        effectiveCwd: nestedEffectiveCwd,
-        envAssignments
-      });
+      const result = analyzeNested(shellBuiltinSource.source);
       if (result)
         return result;
     }
@@ -1883,38 +1878,31 @@ function analyzeSegment(commandWords, depth, options) {
       return null;
     if (import_shell_wrappers2.hasUnidentifiableCommandString(stripped))
       return dynamicShellSourceResult(trace);
-    if (stream && child) {
+    if (stream) {
+      const dynamicShell = () => enabledBlockResult(child.shellDynamicMatch, options.policy);
       const streamDashCArg = import_shell_wrappers2.extractDashCArg(stripped);
       if (streamDashCArg) {
         if (child.dynamicSourceInput ?? child.dynamicInput) {
-          const dynamic = childShellDynamicResult(child, options.policy);
+          const dynamic = dynamicShell();
           if (dynamic)
             return dynamic;
         }
         if (shellSourceHasUnresolvedDynamicExecutionCarrier(streamDashCArg)) {
-          const dynamic = childShellDynamicResult(child, options.policy);
+          const dynamic = dynamicShell();
           if (dynamic)
             return dynamic;
         }
-        return options.analyzeNested(streamDashCArg, {
-          effectiveCwd: nestedEffectiveCwd,
-          envAssignments
-        });
+        return analyzeNested(streamDashCArg);
       }
       const streamScript = extractShellScriptOperandSource(words);
       if (streamScript.kind === "dynamic")
-        return childShellDynamicResult(child, options.policy);
-      if (streamScript.kind === "literal") {
-        return child.dynamicSourceInput ? childShellDynamicResult(child, options.policy) : null;
-      }
-      return child.dynamicSourceInput ?? child.dynamicInput ? childShellDynamicResult(child, options.policy) : null;
+        return dynamicShell();
+      const dynamic = streamScript.kind === "literal" ? child.dynamicSourceInput : child.dynamicSourceInput ?? child.dynamicInput;
+      return dynamic ? dynamicShell() : null;
     }
     if (embedded) {
       const embeddedDashCArg = import_shell_wrappers2.extractDashCArg(stripped);
-      const embeddedResult = embeddedDashCArg ? options.analyzeNested(embeddedDashCArg, {
-        effectiveCwd: nestedEffectiveCwd,
-        envAssignments
-      }) : extractShellScriptOperandSource(words).kind === "dynamic" ? dynamicShellSourceResult(trace) : null;
+      const embeddedResult = embeddedDashCArg ? analyzeNested(embeddedDashCArg) : extractShellScriptOperandSource(words).kind === "dynamic" ? dynamicShellSourceResult(trace) : null;
       if (embeddedResult)
         return embeddedResult;
     }
@@ -1945,10 +1933,7 @@ function analyzeSegment(commandWords, depth, options) {
           innerCommand: traceInnerCommand,
           depth: depth + 1
         });
-        const result = options.analyzeNested(source, {
-          effectiveCwd: nestedEffectiveCwd,
-          envAssignments
-        });
+        const result = analyzeNested(source);
         if (result)
           return result;
         return shellSourceHasUnresolvedDynamicExecutionCarrier(source) ? dynamicShellSourceResult(trace) : null;
@@ -1972,10 +1957,7 @@ function analyzeSegment(commandWords, depth, options) {
           innerCommand: stdinSource.source,
           depth: depth + 1
         });
-        return options.analyzeNested(stdinSource.source, {
-          effectiveCwd: nestedEffectiveCwd,
-          envAssignments
-        });
+        return analyzeNested(stdinSource.source);
       }
     }
   }
@@ -2003,7 +1985,7 @@ function analyzeSegment(commandWords, depth, options) {
   }
   if (!child) {
     const parsedWords = prelude.rewritten ? words : prelude.words;
-    const dotSources = dialect === "powershell" && isBarePowerShellDotSource(parsedWords[0]);
+    const dotSources = dialect === "powershell" && import_model.isBareWord(parsedWords[0], ".");
     for (const index of powerShellScriptOperandIndexes(dialect, normalizedHead, stripped, parsedWords)) {
       const operand = parsedWords[index];
       const path = operand?.provenance === "literal" ? normalizePowerShellLocationTarget(operand.text) : undefined;
@@ -2028,10 +2010,7 @@ function analyzeSegment(commandWords, depth, options) {
     if (!child && options.strict && import_derived_input.hasDynamicExecutableSource(import_awk.extractAwkExecutableSources(stripped), words)) {
       return dynamicShellSourceResult(trace);
     }
-    const awkMatch = import_awk.analyzeAwkSystemCallMatch(stripped, (command) => import_rule.matchFromBlockResult(options.analyzeNested(command, {
-      effectiveCwd: nestedEffectiveCwd,
-      envAssignments
-    })));
+    const awkMatch = import_awk.analyzeAwkSystemCallMatch(stripped, (command) => import_rule.matchFromBlockResult(analyzeNested(command)));
     const awkReason = import_effective_rules2.filterDestructiveCommandMatch(awkMatch, options.policy);
     if (awkReason) {
       trace?.recordSegment({
@@ -2055,24 +2034,15 @@ function analyzeSegment(commandWords, depth, options) {
       return dynamicShellSourceResult(trace);
     }
     const codeArg = import_interpreters.extractInterpreterCodeArg(stripped);
-    if (stream && child) {
-      return analyzeStreamInterpreterChild(normalizedHead, codeArg, nestedEffectiveCwd, envAssignments, options, child);
-    }
+    if (stream)
+      trace = undefined;
     if (codeArg) {
-      const paranoidInterpreterRuleEnabled = import_effective_rules2.destructiveCommandRuleIsEnabled(options.policy, "interpreter.one-liner-paranoid", !!options.paranoidInterpreters);
-      trace?.recordSegment({
-        type: "interpreter",
-        interpreter: normalizedHead,
-        codeArg,
-        paranoidBlocked: paranoidInterpreterRuleEnabled
-      });
-      if (paranoidInterpreterRuleEnabled) {
-        const match = import_effective_rules2.filterDestructiveCommandMatch(import_destructive3.destructiveCommandMatch("interpreter.one-liner-paranoid", import_interpreters.REASON_INTERPRETER_BLOCKED), options.policy);
-        if (match)
-          return blockResultFromMatch(match);
+      const paranoid = matchParanoidInterpreter(normalizedHead, codeArg, options, trace);
+      if (paranoid)
+        return blockResultFromMatch(paranoid);
+      if (import_interpreters.isInterpreterDisplayOnly(normalizedHead, codeArg)) {
+        return stream ? childDynamicSourceResult(child, options.policy) : null;
       }
-      if (import_interpreters.isInterpreterDisplayOnly(normalizedHead, codeArg))
-        return null;
       trace?.recordSegment({
         type: "recurse",
         reason: "interpreter",
@@ -2086,20 +2056,13 @@ function analyzeSegment(commandWords, depth, options) {
       });
       if (innerReason && !isInterpreterShellParseNoise(innerReason, codeArg))
         return innerReason;
-      if (import_interpreters.containsDangerousCode(codeArg, undefined, !options.strict)) {
-        const match = import_effective_rules2.filterDestructiveCommandMatch(import_destructive3.destructiveCommandMatch("interpreter.dangerous-command", import_interpreters.REASON_INTERPRETER_DANGEROUS), options.policy);
-        if (match) {
-          trace?.recordSegment({
-            type: "dangerous-text",
-            token: codeArg,
-            matched: true,
-            reason: import_interpreters.REASON_INTERPRETER_DANGEROUS
-          });
-          return blockResultFromMatch(match);
-        }
-      }
+      const dangerous = matchDangerousInterpreterCode(codeArg, options, trace);
+      if (dangerous)
+        return blockResultFromMatch(dangerous);
       trace = undefined;
     }
+    if (stream)
+      return childDynamicSourceResult(child, options.policy);
   }
   if (normalizedHead === "busybox" && stripped.length > 1) {
     reserveWrapperNormalization(normalizedOptions.wrapperNormalizationBudget);
@@ -2155,7 +2118,7 @@ function analyzeSegment(commandWords, depth, options) {
     depth,
     effectiveCwd: nestedEffectiveCwd,
     options: analyzerOptions,
-    analyzeChildTokens: (childTokens, childCwd) => stream && child ? analyzeChildCommand(childTokens, depth, analyzerOptions, {
+    analyzeChildTokens: (childTokens, childCwd) => stream ? analyzeChildCommand(childTokens, depth, analyzerOptions, {
       ...child,
       cwd: childCwd ?? undefined,
       effectiveCwd: childCwd ?? undefined
@@ -2183,11 +2146,11 @@ function analyzeSegment(commandWords, depth, options) {
   if (commandResult) {
     return blockResultFromMatch(commandResult);
   }
-  if (stream && child && (normalizedHead === "rm" || normalizedHead === "rmdir")) {
+  if (stream && (normalizedHead === "rm" || normalizedHead === "rmdir")) {
     const dynamicRmPolicyApplies = normalizedHead === "rm" && (import_rm_flags.hasRecursiveForceFlags(stripped) || child.dynamicRmInput || import_rm_flags.hasRecursiveOption(stripped) && import_effective_rules2.destructiveCommandRuleIsEnabled(options.policy, "rm.recursive-force-paranoid", !!options.paranoidRm));
     if (!dynamicRmPolicyApplies)
       return null;
-    return (child.dynamicRmInput ? childDynamicSourceResult(child, options.policy) : null) ?? childDynamicRmResult(child, options.policy);
+    return (child.dynamicRmInput ? childDynamicSourceResult(child, options.policy) : null) ?? (child.dynamicInput ? enabledBlockResult(child.rmDynamicMatch, options.policy) : null);
   }
   const matchedKnown = commandAnalyzer !== undefined && !HEADS_STILL_SCANNED_FOR_EMBEDDED.has(normalizedHead);
   const payloadStaysInContainer = !options.strict && !options.policy.rules.some((rule) => stripped.some((token) => token.split(/[^\w.+-]+/).some((word) => import_tokens5.normalizeCommandToken(word) === import_tokens5.normalizeCommandToken(rule.command)))) && !import_effective_rules2.destructiveCommandRuleIsEnabled(options.policy, "rm.recursive-force-paranoid", !!options.paranoidRm) && !import_effective_rules2.destructiveCommandRuleIsEnabled(options.policy, "interpreter.one-liner-paranoid", !!options.paranoidInterpreters) && import_container_run.isContainerRunIsolatedFromHost(normalizedHead, words, options.shellAssignments ?? new Map);
@@ -2223,7 +2186,7 @@ function analyzeSegment(commandWords, depth, options) {
   if (customResult) {
     return blockResultFromMatch(customResult);
   }
-  return stream && child ? childDynamicSourceResult(child, options.policy) : null;
+  return stream ? childDynamicSourceResult(child, options.policy) : null;
 }
 function analyzeChildCommand(tokens, depth, options, child) {
   return import_rule.matchFromBlockResult(analyzeSegment(import_command_words4.textCommandWords(tokens), depth + 1, {
@@ -2271,47 +2234,38 @@ function analyzeEmbeddedSuffix(tokens, index, depth, options, cwd, originalCwd, 
   }
   return null;
 }
-function analyzeStreamInterpreterChild(normalizedHead, codeArg, effectiveCwd, envAssignments, options, child) {
-  if (!codeArg)
-    return childDynamicSourceResult(child, options.policy);
-  if (import_effective_rules2.destructiveCommandRuleIsEnabled(options.policy, "interpreter.one-liner-paranoid", !!options.paranoidInterpreters)) {
-    const paranoid = import_effective_rules2.filterDestructiveCommandMatch(import_destructive3.destructiveCommandMatch("interpreter.one-liner-paranoid", import_interpreters.REASON_INTERPRETER_BLOCKED), options.policy);
-    if (paranoid)
-      return blockResultFromMatch(paranoid);
+function matchParanoidInterpreter(interpreter, codeArg, options, trace) {
+  const paranoidBlocked = import_effective_rules2.destructiveCommandRuleIsEnabled(options.policy, "interpreter.one-liner-paranoid", !!options.paranoidInterpreters);
+  trace?.recordSegment({ type: "interpreter", interpreter, codeArg, paranoidBlocked });
+  if (!paranoidBlocked)
+    return null;
+  return import_effective_rules2.filterDestructiveCommandMatch(import_destructive3.destructiveCommandMatch("interpreter.one-liner-paranoid", import_interpreters.REASON_INTERPRETER_BLOCKED), options.policy);
+}
+function matchDangerousInterpreterCode(codeArg, options, trace) {
+  if (!import_interpreters.containsDangerousCode(codeArg, undefined, !options.strict))
+    return null;
+  const match = import_effective_rules2.filterDestructiveCommandMatch(import_destructive3.destructiveCommandMatch("interpreter.dangerous-command", import_interpreters.REASON_INTERPRETER_DANGEROUS), options.policy);
+  if (match) {
+    trace?.recordSegment({
+      type: "dangerous-text",
+      token: codeArg,
+      matched: true,
+      reason: match.reason
+    });
   }
-  if (import_interpreters.isInterpreterDisplayOnly(normalizedHead, codeArg)) {
-    return childDynamicSourceResult(child, options.policy);
-  }
-  const nested = options.analyzeNested(codeArg, {
-    effectiveCwd,
-    envAssignments,
-    skipScriptFileReads: import_interpreters.isNodeOrPythonInterpreter(normalizedHead)
-  });
-  if (nested && !isInterpreterShellParseNoise(nested, codeArg))
-    return nested;
-  if (import_interpreters.containsDangerousCode(codeArg, undefined, !options.strict)) {
-    const dangerous = import_effective_rules2.filterDestructiveCommandMatch(import_destructive3.destructiveCommandMatch("interpreter.dangerous-command", import_interpreters.REASON_INTERPRETER_DANGEROUS), options.policy);
-    if (dangerous)
-      return blockResultFromMatch(dangerous);
-  }
-  return childDynamicSourceResult(child, options.policy);
+  return match;
 }
 function isInterpreterShellParseNoise(nested, codeArg) {
   const textHitRescannedAsCode = nested.ruleId === "raw-text.dangerous-command";
   const parseFailureOnBalancedQuotes = (nested.reason.startsWith(import_reasons.REASON_UNSUPPORTED_HEREDOC_SYNTAX) || nested.reason === import_reasons.REASON_STRICT_UNPARSEABLE) && !import_tokens5.hasUnclosedQuotes(codeArg);
   return textHitRescannedAsCode || parseFailureOnBalancedQuotes;
 }
-function childShellDynamicResult(child, policy) {
-  const match = child.shellDynamicMatch ? import_effective_rules2.filterDestructiveCommandMatch(child.shellDynamicMatch, policy) : null;
-  return match ? blockResultFromMatch(match) : null;
+function enabledBlockResult(match, policy) {
+  const enabled = import_effective_rules2.filterDestructiveCommandMatch(match ?? null, policy);
+  return enabled ? blockResultFromMatch(enabled) : null;
 }
 function childDynamicSourceResult(child, policy) {
-  const match = child.dynamicSourceInput && child.dynamicSourceMatch ? import_effective_rules2.filterDestructiveCommandMatch(child.dynamicSourceMatch, policy) : null;
-  return match ? blockResultFromMatch(match) : null;
-}
-function childDynamicRmResult(child, policy) {
-  const match = child.dynamicInput && child.rmDynamicMatch ? import_effective_rules2.filterDestructiveCommandMatch(child.rmDynamicMatch, policy) : null;
-  return match ? blockResultFromMatch(match) : null;
+  return child.dynamicSourceInput ? enabledBlockResult(child.dynamicSourceMatch, policy) : null;
 }
 function analyzeShellStartupSources(tokens, envAssignments, effectiveCwd, options, trace, depth) {
   const startup = import_shell_wrappers2.extractShellStartupLoaderMetadata(tokens);
@@ -2549,7 +2503,7 @@ function resolveKnownCwdTarget(target, cwd, paths) {
   }
 }
 function getPowerShellLocationEffect(words, literalPipelineInput) {
-  const commandIndex = isBarePowerShellCallOperator(words[0]) ? 1 : 0;
+  const commandIndex = import_model.isBarePowerShellCallOperator(words[0]) ? 1 : 0;
   const commandWord = words[commandIndex];
   if (!isStaticPowerShellCommandWord(commandWord, commandIndex === 1))
     return { kind: "none" };
@@ -2562,22 +2516,16 @@ function getPowerShellLocationEffect(words, literalPipelineInput) {
   }
   return getPowerShellLocationArgumentEffect(words.slice(commandIndex + 1), literalPipelineInput);
 }
-function isBarePowerShellCallOperator(word) {
-  return word?.provenance === "literal" && !word.quoted && word.raw === word.text && (word.text === "&" || word.text === ".");
-}
 var POWERSHELL_SCRIPT_FILE = /\.psm?1$/i;
 var POWERSHELL_IMPORT_MODULE_HEADS = new Set(["import-module", "ipmo"]);
 var POWERSHELL_ARGUMENT_LIST = /^-(?:argumentlist|args)$/i;
-function isBarePowerShellDotSource(word) {
-  return isBarePowerShellCallOperator(word) && word?.text === ".";
-}
 function powerShellScriptOperandIndexes(dialect, head, texts, words) {
   const fileIndex = head === "pwsh" || head === "powershell" ? import_powershell_wrapper.readPowerShellFileIndex(texts) : undefined;
   if (fileIndex !== undefined)
     return [fileIndex];
   if (dialect !== "powershell")
     return [];
-  if (isBarePowerShellCallOperator(words[0]))
+  if (import_model.isBarePowerShellCallOperator(words[0]))
     return [1];
   if (POWERSHELL_IMPORT_MODULE_HEADS.has(head)) {
     const moduleArguments = new Set(texts.flatMap((text, index) => POWERSHELL_ARGUMENT_LIST.test(text) ? commaListIndexes(texts, index + 1) : []));
@@ -2666,25 +2614,11 @@ function withoutUncertainCapabilities(options) {
   };
 }
 function analyzeCommandInternal(command, depth, options, parsedProgram) {
-  if (depth >= import_budget2.LIMITS.recursionDepth.cap) {
-    options.trace?.recordSegment({ type: "error", message: import_reasons2.REASON_RECURSION_LIMIT });
-    return {
-      reason: import_reasons2.REASON_RECURSION_LIMIT,
-      segment: command,
-      ruleId: "analysis.recursion-limit",
-      intent: "stop_and_explain"
-    };
-  }
+  if (depth >= import_budget2.LIMITS.recursionDepth.cap)
+    return recursionLimitResult(command, options);
   const program = parsedProgram ?? options.factStore?.getCommandProgram(command, options.shell ?? "auto") ?? import_parse7.parseCommand(command, options.shell);
-  if (program.status === "limited") {
-    options.trace?.recordSegment({ type: "error", message: import_reasons2.REASON_RECURSION_LIMIT });
-    return {
-      reason: import_reasons2.REASON_RECURSION_LIMIT,
-      segment: command,
-      ruleId: "analysis.recursion-limit",
-      intent: "stop_and_explain"
-    };
-  }
+  if (program.status === "limited")
+    return recursionLimitResult(command, options);
   if (program.status === "invalid") {
     const heredocIssue = program.issues.find((issue) => issue.code.includes("heredoc"));
     if (heredocIssue) {
@@ -2699,15 +2633,8 @@ function analyzeCommandInternal(command, depth, options, parsedProgram) {
         intent: "stop_and_explain"
       };
     }
-    recordStrictUnparseable(command, options);
-    return {
-      reason: import_reasons2.REASON_STRICT_UNPARSEABLE,
-      segment: command,
-      ruleId: "analysis.strict-unparseable",
-      intent: "stop_and_explain"
-    };
   }
-  if (options.strict && program.status === "partial") {
+  if (program.status === "invalid" || options.strict && program.status === "partial") {
     recordStrictUnparseable(command, options);
     return {
       reason: import_reasons2.REASON_STRICT_UNPARSEABLE,
@@ -2757,8 +2684,7 @@ function analyzeProgram(program, depth, options, originalCwd, initialStates, val
     const nextNode = program.nodes[nodeIndex + 1];
     const nextConnector = nextNode?.kind === "connector" ? nextNode.operator : undefined;
     const isolated = isAnalysisNodeIsolated(program, nodeIndex, node, previousConnector, nextConnector);
-    const conditional = previousConnector === "&&" || previousConnector === "||";
-    const priorConditionalStates = conditional ? conditionalStates : undefined;
+    const priorConditionalStates = isConditionalConnector(previousConnector) ? conditionalStates : undefined;
     const executionStates = previousConnector === "&&" ? priorConditionalStates?.success ?? states : previousConnector === "||" ? priorConditionalStates?.failure ?? states : states;
     const skippedSuccessStates = previousConnector === "||" ? priorConditionalStates?.success ?? [] : [];
     const skippedFailureStates = previousConnector === "&&" ? priorConditionalStates?.failure ?? [] : [];
@@ -2776,9 +2702,9 @@ function analyzeProgram(program, depth, options, originalCwd, initialStates, val
       const successStates = executionStates.flatMap((state) => {
         const definedState = cloneAnalysisState(state);
         definedState.functionDefinitions.set(node.name, node.body);
-        return getSuccessfulAnalysisStates(state, [definedState], isolated, nextConnector === "&", isConditionalConnector(nextConnector));
+        return getSuccessfulAnalysisStates(state, [definedState], isolated, nextConnector);
       });
-      const next = finishControlFlowStep(successStates, [], outcome.skippedSuccessStates, outcome.skippedFailureStates, outcome.connector, nextConnector);
+      const next = finishControlFlowStep(successStates, [], outcome, nextConnector);
       states = next.states;
       conditionalStates = next.conditionalStates;
       previousConnector = undefined;
@@ -2791,12 +2717,12 @@ function analyzeProgram(program, depth, options, originalCwd, initialStates, val
         const analysis = analyzeProgram(node.body, depth, options, originalCwd, [cloneAnalysisState(state)], ownsPowerShellPredicate(program.nodes[nodeIndex - 1]));
         if (analysis.result)
           return analysis;
-        successStates.push(...getSuccessfulAnalysisStates(state, analysis.states, isolated, nextConnector === "&", isConditionalConnector(nextConnector)));
+        successStates.push(...getSuccessfulAnalysisStates(state, analysis.states, isolated, nextConnector));
         if (tracksCommandOutcome) {
           failureStates.push(state, ...isolated ? analysis.states.map((nextState) => isolateFilesystemState(state, nextState)) : analysis.states);
         }
       }
-      const next = finishControlFlowStep(successStates, failureStates, outcome.skippedSuccessStates, outcome.skippedFailureStates, outcome.connector, nextConnector);
+      const next = finishControlFlowStep(successStates, failureStates, outcome, nextConnector);
       states = next.states;
       conditionalStates = next.conditionalStates;
       previousConnector = undefined;
@@ -2823,9 +2749,9 @@ function analyzeProgram(program, depth, options, originalCwd, initialStates, val
         const result = analyzeCommandView(node, depth, options.trace ? { ...options, trace: withTraceSegment(options.trace, segmentIndex) } : options, originalCwd, analyzedState, isPipelineConnector(previousConnector), literalShellInput, remotePipelineInput, valuesUnused && !isPipelineConnector(nextConnector));
         if (result)
           return { result: { ...result, sourceOffset: node.span.start }, states };
-        const functionBody = getCalledFunctionBody(node, analyzedState.functionDefinitions);
+        const functionBody = import_model2.getCalledFunctionBody(node, analyzedState.functionDefinitions);
         if (functionBody) {
-          options.budget.charge("derivedTokens", countCommandProgramWords(functionBody));
+          options.budget.charge("derivedTokens", import_model2.countProgramWords(functionBody));
         }
         const functionAnalysis = functionBody ? depth + 1 >= import_budget2.LIMITS.recursionDepth.cap ? recursionLimitAnalysis(node.displayText, options, [analyzedState]) : analyzeProgram(functionBody, depth + 1, { ...options, functionCallOptions: literalCallOptions(node) }, originalCwd, [analyzedState]) : {
           result: null,
@@ -2833,7 +2759,7 @@ function analyzeProgram(program, depth, options, originalCwd, initialStates, val
         };
         if (functionAnalysis.result)
           return functionAnalysis;
-        successStates.push(...getSuccessfulAnalysisStates(state, functionAnalysis.states, isolated, nextConnector === "&", isConditionalConnector(nextConnector)));
+        successStates.push(...getSuccessfulAnalysisStates(state, functionAnalysis.states, isolated, nextConnector));
         const enteredExistingDirectory = typeof analyzedState.effectiveCwd === "string" && analyzedState.effectiveCwd !== commandState.effectiveCwd && node.redirections.every((redirection) => ["<", ">", ">>", ">|"].includes(redirection.operator) && redirection.target?.text === "/dev/null");
         if (tracksCommandOutcome && (negated || !enteredExistingDirectory)) {
           failureStates.push(state);
@@ -2841,7 +2767,7 @@ function analyzeProgram(program, depth, options, originalCwd, initialStates, val
         }
       }
     }
-    const next = finishControlFlowStep(successStates, failureStates, outcome.skippedSuccessStates, outcome.skippedFailureStates, outcome.connector, nextConnector);
+    const next = finishControlFlowStep(successStates, failureStates, outcome, nextConnector);
     states = next.states;
     conditionalStates = next.conditionalStates;
     previousConnector = undefined;
@@ -2858,16 +2784,16 @@ function isAnalysisNodeIsolated(program, nodeIndex, node, previousConnector, nex
     return true;
   return program.dialect === "powershell" && node.kind === "group" && node.style === "brace" && powerShellBraceStateIsIsolated(program, nodeIndex);
 }
-function getSuccessfulAnalysisStates(initialState, analyzedStates, isolated, background, retainInitialFilesystemState) {
+function getSuccessfulAnalysisStates(initialState, analyzedStates, isolated, nextConnector) {
   const completedStates = isolated ? analyzedStates.map((state) => isolateFilesystemState(initialState, state)) : [...analyzedStates];
-  const filesystemStates = retainInitialFilesystemState ? completedStates.flatMap((state) => optionalMapsEqual(initialState.literalHeredocFiles, state.literalHeredocFiles) ? [state] : [
+  const filesystemStates = isConditionalConnector(nextConnector) ? completedStates.flatMap((state) => optionalMapsEqual(initialState.literalHeredocFiles, state.literalHeredocFiles) ? [state] : [
     {
       ...state,
       literalHeredocFiles: new Map(initialState.literalHeredocFiles)
     },
     state
   ]) : completedStates;
-  return background ? [initialState, ...filesystemStates] : filesystemStates;
+  return nextConnector === "&" ? [initialState, ...filesystemStates] : filesystemStates;
 }
 function isolateFilesystemState(initialState, analyzedState) {
   return {
@@ -2906,14 +2832,14 @@ function extractLiteralPowerShellPipelineOutput(command) {
 function isConditionalConnector(connector) {
   return connector === "&&" || connector === "||";
 }
-function finishControlFlowStep(successStates, failureStates, skippedSuccessStates, skippedFailureStates, previousConnector, nextConnector) {
+function finishControlFlowStep(successStates, failureStates, outcome, nextConnector) {
   const outcomes = {
-    success: deduplicateAnalysisStates([...skippedSuccessStates, ...successStates]),
-    failure: deduplicateAnalysisStates([...skippedFailureStates, ...failureStates])
+    success: deduplicateAnalysisStates([...outcome.skippedSuccessStates, ...successStates]),
+    failure: deduplicateAnalysisStates([...outcome.skippedFailureStates, ...failureStates])
   };
   const conditionalStates = isConditionalConnector(nextConnector) ? outcomes : undefined;
   return {
-    states: isConditionalConnector(previousConnector) || conditionalStates ? deduplicateAnalysisStates([...outcomes.success, ...outcomes.failure]) : outcomes.success,
+    states: isConditionalConnector(outcome.connector) || conditionalStates ? deduplicateAnalysisStates([...outcomes.success, ...outcomes.failure]) : outcomes.success,
     conditionalStates
   };
 }
@@ -2946,7 +2872,7 @@ function analyzeCommandNestedPrograms(commandView, depth, options, originalCwd, 
       if (evaluatedProgram.status !== "complete") {
         return analyzeNestedPrograms(programs, options, originalCwd, initialStates);
       }
-      options.budget.charge("derivedTokens", countCommandProgramWords(evaluatedProgram));
+      options.budget.charge("derivedTokens", import_model2.countProgramWords(evaluatedProgram));
       programs.push({ program: evaluatedProgram, depth: depth + 1 });
     }
   }
@@ -2985,7 +2911,7 @@ function mentionsPowerShellRemoteFetch(words) {
   return words.some((word) => /\.Download(?:String|Data)\(/i.test(word.raw) || !word.quoted && isRemoteFetcherName(/^(?:\$?\(|[&.\s])*([^\s()]*)/.exec(word.raw)?.[1] ?? "", "powershell"));
 }
 function getPowerShellEvaluationArgs(commandView) {
-  const invoked = commandView.words[0]?.provenance === "literal" && !commandView.words[0].quoted && commandView.words[0].raw === commandView.words[0].text && (commandView.words[0].text === "&" || commandView.words[0].text === ".");
+  const invoked = import_model2.isBarePowerShellCallOperator(commandView.words[0]);
   const commandIndex = invoked ? 1 : 0;
   const command = commandView.words[commandIndex];
   if (command?.provenance !== "literal" || !invoked && (command.quoted || command.raw !== command.text) || !["iex", "invoke-expression"].includes(command.text.toLowerCase())) {
@@ -2994,20 +2920,17 @@ function getPowerShellEvaluationArgs(commandView) {
   const args = commandView.words.slice(commandIndex + 1);
   return args[0] && !args[0].quoted && args[0].raw === args[0].text && ["-c", "-command"].includes(args[0].text.toLowerCase()) ? args.slice(1) : args;
 }
-function countCommandProgramWords(program) {
-  return program.nodes.reduce((count, node) => count + (node.kind === "command" ? node.words.length + node.nested.reduce((sum, nested) => sum + countCommandProgramWords(nested), 0) : node.kind === "group" || node.kind === "function" ? countCommandProgramWords(node.body) : 0), 0);
-}
-function recursionLimitAnalysis(segment, options, states) {
+function recursionLimitResult(segment, options) {
   options.trace?.recordSegment({ type: "error", message: import_reasons2.REASON_RECURSION_LIMIT });
   return {
-    result: {
-      reason: import_reasons2.REASON_RECURSION_LIMIT,
-      segment,
-      ruleId: "analysis.recursion-limit",
-      intent: "stop_and_explain"
-    },
-    states: [...states]
+    reason: import_reasons2.REASON_RECURSION_LIMIT,
+    segment,
+    ruleId: "analysis.recursion-limit",
+    intent: "stop_and_explain"
   };
+}
+function recursionLimitAnalysis(segment, options, states) {
+  return { result: recursionLimitResult(segment, options), states: [...states] };
 }
 var POWERSHELL_PREDICATE_COMMANDS = new Set(["where-object", "where", "?"]);
 function ownsPowerShellPredicate(node) {
@@ -3080,12 +3003,7 @@ function analyzeCommandView(commandView, depth, inheritedOptions, originalCwd, s
         matched: true,
         reason: textMatch.reason
       });
-      return {
-        reason: textMatch.reason,
-        segment: segmentStr,
-        ruleId: textMatch.id,
-        intent: textMatch.intent
-      };
+      return resultFromCommandMatch(segmentStr, textMatch);
     }
     options.trace?.recordSegment({ type: "dangerous-text", token: segment[0], matched: false });
     const deferredResult = finalizeAnalyzedCommandView(commandView, heredocReason, state, segmentEnvAssignments, literalShellInput, options);
@@ -3244,7 +3162,7 @@ function invalidateLiteralHeredocFiles(commandView, state, phase, paths, budget)
       continue;
     invalidateLiteralHeredocFile(redirection.target, state, paths, budget);
   }
-  if (phase !== "before-consumer" || !isBareCommandWord(commandView.words[0], "tee"))
+  if (phase !== "before-consumer" || !import_model2.isBareWord(commandView.words[0], "tee"))
     return;
   const teeArguments = getTeeArguments(commandView.words.slice(1));
   if (!teeArguments)
@@ -3286,10 +3204,10 @@ function trackLiteralHeredocFiles(commandView, heredocReason, state, paths, budg
 function getLiteralHeredocOutputTargets(commandView, assignments, home) {
   const stdoutTarget = fileWordPath(getFinalStdoutRedirection(commandView.redirections)?.target, assignments, home);
   const stdoutTargets = stdoutTarget === undefined ? [] : [stdoutTarget];
-  if (isBareCommandWord(commandView.words[0], "cat")) {
+  if (import_model2.isBareWord(commandView.words[0], "cat")) {
     return catWritesHeredocVerbatim(commandView.words) ? stdoutTargets : [];
   }
-  if (!isBareCommandWord(commandView.words[0], "tee"))
+  if (!import_model2.isBareWord(commandView.words[0], "tee"))
     return [];
   const teeArguments = getTeeArguments(commandView.words.slice(1), assignments);
   if (!teeArguments || teeArguments.append || teeArguments.hasUnsupportedOptions)
@@ -3323,7 +3241,7 @@ function withCreatedDirectories(paths, created, budget) {
   };
 }
 function trackCreatedDirectories(commandView, state, paths, budget, home) {
-  if (state.shellGitContextState.bodyDepth > 0 || !isBareCommandWord(commandView.words[0], "mkdir")) {
+  if (state.shellGitContextState.bodyDepth > 0 || !import_model2.isBareWord(commandView.words[0], "mkdir")) {
     return;
   }
   const args = commandView.words.slice(1).map((word) => fileWordPath(word, state.shellGitContextState.shellAssignments, home));
@@ -3386,7 +3304,7 @@ function getTeeArguments(words, assignments = new Map) {
     if (word.provenance !== "literal" && import_shell_git_env4.expandKnownVariableWord(word, assignments) === null) {
       return;
     }
-    if (parsesOptions && isBareCommandWord(word, "--")) {
+    if (parsesOptions && import_model2.isBareWord(word, "--")) {
       parsesOptions = false;
       continue;
     }
@@ -3411,9 +3329,6 @@ function isTrackableLiteralFileWord(word) {
     return true;
   return !word.raw.startsWith("~") && !/[{}]/.test(word.raw);
 }
-function isBareCommandWord(word, value) {
-  return word?.text === value && word.raw === value && word.provenance === "literal" && !word.quoted;
-}
 function getHeredocReason(commandView, standard) {
   const heredocs = commandView.redirections.filter((redirection) => redirection.operator === "<<" || redirection.operator === "<<-");
   if (heredocs.length === 0)
@@ -3432,90 +3347,52 @@ function getHeredocReason(commandView, standard) {
   if (commandView.redirections.some((redirection) => redirection !== heredoc && ["<", "<<", "<<-", "<<<", "<&", "<>"].includes(redirection.operator))) {
     return REASON_UNSUPPORTED_HEREDOC;
   }
-  const outputProcessSubstitution = commandView.redirections.some((redirection) => redirection !== heredoc && hasOutputProcessSubstitution(redirection.target));
-  if (isBareCommandWord(commandView.words[0], "cat")) {
+  const outputProcessSubstitution = commandView.redirections.some((redirection) => redirection !== heredoc && import_model2.hasOutputProcessSubstitution(redirection.target));
+  if (import_model2.isBareWord(commandView.words[0], "cat")) {
     return outputProcessSubstitution ? REASON_UNSUPPORTED_HEREDOC : undefined;
   }
-  if (isBareCommandWord(commandView.words[0], "tee")) {
-    return outputProcessSubstitution || commandView.words.slice(1).some(hasOutputProcessSubstitution) ? REASON_UNSUPPORTED_HEREDOC : undefined;
+  if (import_model2.isBareWord(commandView.words[0], "tee")) {
+    return outputProcessSubstitution || commandView.words.slice(1).some(import_model2.hasOutputProcessSubstitution) ? REASON_UNSUPPORTED_HEREDOC : undefined;
   }
   const head = commandView.words[0];
   const sub = commandView.words[1];
-  if (isBareCommandWord(head, "git") && (isBareCommandWord(sub, "apply") || isBareCommandWord(sub, "commit"))) {
+  if (import_model2.isBareWord(head, "git") && (import_model2.isBareWord(sub, "apply") || import_model2.isBareWord(sub, "commit"))) {
     return;
   }
-  if (isBareCommandWord(head, "gh") && (isBareCommandWord(sub, "pr") || isBareCommandWord(sub, "issue")) && isBareCommandWord(commandView.words[2], "create")) {
+  if (import_model2.isBareWord(head, "gh") && (import_model2.isBareWord(sub, "pr") || import_model2.isBareWord(sub, "issue")) && import_model2.isBareWord(commandView.words[2], "create")) {
     return;
   }
   return REASON_UNSUPPORTED_HEREDOC;
-}
-function hasOutputProcessSubstitution(word) {
-  return word?.parts.some((part) => part.provenance === "command-substitution" && part.raw.startsWith(">(")) ?? false;
 }
 function analyzeUnsupportedHeredoc(commandView, reason, state, envAssignments, options) {
   if (!reason)
     return null;
   const heredocs = commandView.redirections.filter((redirection) => redirection.operator === "<<" || redirection.operator === "<<-");
-  const bodies = heredocs.flatMap((redirection) => redirection.heredoc ? [redirection.heredoc.body] : []);
-  if (isInertShellHeredoc(commandView, heredocs, state, envAssignments, options))
-    return null;
-  const interpreterMatch = analyzeInterpreterHeredocMatch(commandView, heredocs, options);
-  if (interpreterMatch !== undefined) {
-    return interpreterMatch ? {
-      reason: interpreterMatch.reason,
-      segment: commandView.displayText,
-      ruleId: interpreterMatch.id,
-      intent: interpreterMatch.intent
-    } : null;
+  const heredoc = heredocs.length === 1 ? heredocs[0] : undefined;
+  if (heredoc?.heredoc && isLiteralHeredoc(heredoc.heredoc) && (heredoc.fd === undefined || heredoc.fd === 0)) {
+    if (isInertShellHeredoc(commandView, state, envAssignments, options))
+      return null;
+    const match = analyzeInterpreterHeredocMatch(commandView, heredoc.heredoc.body, options);
+    if (match !== undefined)
+      return resultFromCommandMatch(commandView.displayText, match);
   }
+  const bodies = heredocs.flatMap((redirection) => redirection.heredoc ? [redirection.heredoc.body] : []);
   const result = analyzeUnparseableCommand(bodies.length === heredocs.length ? bodies.join(`
 `) : commandView.source, options);
   return result ? { ...result, segment: commandView.displayText } : null;
 }
-function analyzeInterpreterHeredocMatch(commandView, heredocs, options) {
-  const heredoc = heredocs.length === 1 ? heredocs[0] : undefined;
-  if (!heredoc?.heredoc || !isLiteralHeredoc(heredoc.heredoc) || heredoc.fd !== undefined && heredoc.fd !== 0) {
-    return;
-  }
-  const words = isBareCommandWord(commandView.words[0], "uv") && isBareCommandWord(commandView.words[1], "run") ? commandView.words.slice(import_wrapper_prelude3.uvRunCommandIndex(commandView.words.map((word) => word.text))) : commandView.words;
+function analyzeInterpreterHeredocMatch(commandView, body, options) {
+  const words = import_model2.isBareWord(commandView.words[0], "uv") && import_model2.isBareWord(commandView.words[1], "run") ? commandView.words.slice(import_wrapper_prelude3.uvRunCommandIndex(commandView.words.map((word) => word.text))) : commandView.words;
   const head = words[0];
   if (head?.provenance !== "literal" || !import_transparent_wrappers4.isInterpreterCommand(head.text))
     return;
-  const stdinMarker = words.findIndex((word) => isBareCommandWord(word, "-"));
+  const stdinMarker = words.findIndex((word) => import_model2.isBareWord(word, "-"));
   const stdinIsProgram = words.slice(1, stdinMarker === -1 ? undefined : stdinMarker).every((word) => word.provenance === "literal" && word.text.startsWith("-"));
   if (!stdinIsProgram)
     return;
-  const body = heredoc.heredoc.body;
-  const paranoidEnabled = import_effective_rules3.destructiveCommandRuleIsEnabled(options.policy, "interpreter.one-liner-paranoid", !!options.paranoidInterpreters);
-  options.trace?.recordSegment({
-    type: "interpreter",
-    interpreter: head.text,
-    codeArg: body,
-    paranoidBlocked: paranoidEnabled
-  });
-  if (paranoidEnabled) {
-    const filteredParanoidMatch = import_effective_rules3.filterDestructiveCommandMatch(import_destructive4.destructiveCommandMatch("interpreter.one-liner-paranoid", import_interpreters2.REASON_INTERPRETER_BLOCKED), options.policy);
-    if (filteredParanoidMatch)
-      return filteredParanoidMatch;
-  }
-  if (!import_interpreters2.containsDangerousCode(body, undefined, !options.strict))
-    return null;
-  const match = import_effective_rules3.filterDestructiveCommandMatch(import_destructive4.destructiveCommandMatch("interpreter.dangerous-command", import_interpreters2.REASON_INTERPRETER_DANGEROUS), options.policy);
-  if (!match)
-    return null;
-  options.trace?.recordSegment({
-    type: "dangerous-text",
-    token: body,
-    matched: true,
-    reason: match.reason
-  });
-  return match;
+  return matchParanoidInterpreter(head.text, body, options, options.trace) ?? matchDangerousInterpreterCode(body, options, options.trace);
 }
-function isInertShellHeredoc(commandView, heredocs, state, envAssignments, options) {
-  const heredoc = heredocs.length === 1 ? heredocs[0] : undefined;
-  if (!heredoc?.heredoc || !isLiteralHeredoc(heredoc.heredoc) || heredoc.fd !== undefined && heredoc.fd !== 0) {
-    return false;
-  }
+function isInertShellHeredoc(commandView, state, envAssignments, options) {
   const stripped = import_wrapper_prelude3.stripWrapperWords(commandView.words, options.environment, state.effectiveCwd, envAssignments);
   const tokens = stripped.words.map(import_command_words5.analysisWordText);
   const head = import_tokens6.normalizeCommandToken(tokens[0] ?? "");
@@ -3646,10 +3523,6 @@ function optionalMapsEqual(left, right) {
     return false;
   return [...left].every(([key, value]) => right.get(key) === value && right.has(key));
 }
-function getCalledFunctionBody(view, functions) {
-  const name = import_model2.getCalledCommandName(view);
-  return name === undefined ? undefined : functions.get(name);
-}
 function literalCallOptions(view) {
   const name = import_model2.getCalledCommandName(view);
   return view.words.slice(view.words.findIndex((word) => word.text === name) + 1).filter((word) => word.provenance === "literal" && /^-./.test(word.text) && word.text !== "--").map((word) => word.text);
@@ -3691,12 +3564,7 @@ function analyzeUnparseableCommand(command, options) {
   if (!textMatch && /^(?:cd|pushd)\s/.test(command)) {
     options.trace?.recordSegment({ type: "cwd-change", segment: command, effectiveCwdNowUnknown: true }, segmentIndex);
   }
-  return textMatch ? {
-    reason: textMatch.reason,
-    segment: command,
-    ruleId: textMatch.id,
-    intent: textMatch.intent
-  } : null;
+  return resultFromCommandMatch(command, textMatch);
 }
 function recordStrictUnparseable(command, options) {
   const step = {
@@ -3719,7 +3587,7 @@ var import_effective_rules4 = require("./core.js");
 var import_transparent_wrappers5 = require("./core.js");
 var import_constants6 = require("./core-shell.js");
 var import_custom2 = require("./core-shell.js");
-var import_destructive5 = require("./core-shell.js");
+var import_destructive4 = require("./core-shell.js");
 var import_tokens7 = require("./core-shell.js");
 var import_traversal3 = require("./core-shell.js");
 var import_awk2 = require("./analyzer.js");
@@ -3728,7 +3596,7 @@ var import_command_words6 = require("./analyzer.js");
 var import_dangerous_text3 = require("./analyzer.js");
 var import_dynamic_input = require("./analyzer.js");
 var import_find = require("./analyzer.js");
-var import_interpreters3 = require("./analyzer.js");
+var import_interpreters2 = require("./analyzer.js");
 var import_rm = require("./analyzer.js");
 var import_reasons3 = require("./analyzer.js");
 var import_rm_flags2 = require("./analyzer.js");
@@ -3782,7 +3650,8 @@ var PARALLEL_UNSUPPORTED_INPUT_OPTIONS = new Set([
   "--colsep",
   "--rpl",
   "--arg-sep",
-  "--arg-file-sep"
+  "--arg-file-sep",
+  "--env"
 ]);
 var PARALLEL_REMOTE_OPTIONS = new Set(["-S", "--sshlogin", "--slf", "--sshloginfile"]);
 var PARALLEL_WORKDIR_OPTIONS = new Set(["--workdir", "--wd"]);
@@ -3838,12 +3707,7 @@ function analyzeParallel(words, context) {
   const executionContext = runsRemotely ? { ...context, cwd: undefined, originalCwd: undefined } : workdirCwd === null || workdirCwd === undefined || workdirCwd === context.cwd ? context : { ...context, cwd: workdirCwd };
   if (dryRun) {
     const envValues = [...import_child_command2.normalizeChildCommands(template, executionContext)].flatMap((childCommand) => [...childCommand.envAssignments.values()]);
-    if (envValues.some(hasExecutableParallelPlaceholder)) {
-      const reason = parallelUnsupportedReason(context);
-      if (reason)
-        return reason;
-    }
-    return null;
+    return envValues.some(hasExecutableParallelPlaceholder) ? parallelUnsupportedReason(context) : null;
   }
   if (template.length === 0) {
     const commands = jobs.map((job) => job[0] ?? "");
@@ -3976,7 +3840,7 @@ function analyzeParallelChildWords(childCommand, parseResult, context, execution
   const childJobs = jobs.length > 0 ? jobs : [undefined];
   return firstMatch(childJobs, (job) => {
     const tokens = job === undefined ? childTokens : templateHasPlaceholder ? expandParallelJob(childTokens, job, context.budget) : appendParallelJob(childTokens, job, context.budget);
-    const shellDynamicMatch = import_destructive5.destructiveCommandMatch("parallel.shell-dynamic", REASON_PARALLEL_SHELL);
+    const shellDynamicMatch = import_destructive4.destructiveCommandMatch("parallel.shell-dynamic", REASON_PARALLEL_SHELL);
     const findDynamicInput = usesStdin && childCommand.head === "find" ? analyzeDynamicParallelFind(tokens, executionContext) : null;
     const dynamicCustomResult = matchParallelStdinPolicyRule(tokens, usesStdin, context) ?? findDynamicInput?.customResult ?? null;
     const normalizedHead = import_tokens7.normalizeCommandToken(childCommand.head);
@@ -3990,7 +3854,7 @@ function analyzeParallelChildWords(childCommand, parseResult, context, execution
       dynamicSourceInput: dynamicCustomResult !== null || dynamicSourceInput,
       shellDynamicMatch,
       dynamicSourceMatch: shellDynamicMatch,
-      rmDynamicMatch: import_destructive5.destructiveCommandMatch("parallel.rm-recursive-force-dynamic", REASON_PARALLEL_RM)
+      rmDynamicMatch: import_destructive4.destructiveCommandMatch("parallel.rm-recursive-force-dynamic", REASON_PARALLEL_RM)
     });
     if (dynamicSourceInput) {
       const parallelDynamic = import_effective_rules4.filterDestructiveCommandMatch(shellDynamicMatch, context.policy);
@@ -4013,8 +3877,8 @@ function analyzeParallelShellSource(source, quoteJobValues, childCommand, parseR
   const dynamicReason = scriptTokens ? context.analyzeChild(scriptTokens, {
     ...import_child_command2.childProvenance(childCommand, executionContext),
     dynamicInput: parseResult.usesStdin,
-    shellDynamicMatch: import_destructive5.destructiveCommandMatch("parallel.shell-dynamic", REASON_PARALLEL_SHELL),
-    rmDynamicMatch: import_destructive5.destructiveCommandMatch("parallel.rm-recursive-force-dynamic", REASON_PARALLEL_RM)
+    shellDynamicMatch: import_destructive4.destructiveCommandMatch("parallel.shell-dynamic", REASON_PARALLEL_SHELL),
+    rmDynamicMatch: import_destructive4.destructiveCommandMatch("parallel.rm-recursive-force-dynamic", REASON_PARALLEL_RM)
   }) : null;
   return dynamicReason ?? context.analyzeNested(source, nestedOverrides);
 }
@@ -4035,7 +3899,7 @@ function parallelInputCanChangeExecutedSource(tokens, childHead) {
   if (import_constants6.AWK_INTERPRETERS.has(childHead))
     return executableSourceCanChange(tokens, AWK_SOURCE_OPTION_INPUTS, import_awk2.extractAwkExecutableSources);
   if (import_transparent_wrappers5.isInterpreterCommand(childHead))
-    return executableSourceCanChange(tokens, INTERPRETER_SOURCE_OPTION_INPUTS, import_interpreters3.extractInterpreterExecutableSources);
+    return executableSourceCanChange(tokens, INTERPRETER_SOURCE_OPTION_INPUTS, import_interpreters2.extractInterpreterExecutableSources);
   return false;
 }
 function parallelInputCanChangeRmOptions(tokens) {
@@ -4152,18 +4016,12 @@ function analyzeDynamicParallelFind(tokens, context) {
       expressionDataArgs--;
       continue;
     }
+    analysis.executedSource ||= hasParallelPlaceholder(token);
     if (import_find.isFindExecPrimary(token)) {
       execTokens = [];
-      analysis.executedSource ||= hasParallelPlaceholder(token);
       continue;
     }
-    const arity = import_find.getFindPrimaryArity(token);
-    if (arity > 0) {
-      expressionDataArgs = arity;
-      analysis.executedSource ||= hasParallelPlaceholder(token);
-      continue;
-    }
-    analysis.executedSource ||= hasParallelPlaceholder(token);
+    expressionDataArgs = import_find.getFindPrimaryArity(token);
   }
   analyzeExec();
   return analysis;
@@ -4173,7 +4031,7 @@ function nestedRmInputCanChangeOptions(tokens) {
   return import_tokens7.normalizeCommandToken(childTokens[0] ?? "") === "rm" && parallelInputCanChangeRmOptions(childTokens);
 }
 function parallelReason(ruleId, reason) {
-  return (context) => import_effective_rules4.filterDestructiveCommandMatch(import_destructive5.destructiveCommandMatch(ruleId, reason), context.policy);
+  return (context) => import_effective_rules4.filterDestructiveCommandMatch(import_destructive4.destructiveCommandMatch(ruleId, reason), context.policy);
 }
 var parallelShellDynamicReason = parallelReason("parallel.shell-dynamic", REASON_PARALLEL_SHELL);
 var parallelCommandStreamDynamicReason = parallelReason("parallel.command-stream-dynamic", REASON_PARALLEL_COMMAND_STREAM);
@@ -4312,7 +4170,7 @@ function parseParallelCommand(tokens) {
       i++;
       continue;
     }
-    if (token === "-I" || token.startsWith("-I") && token.length > 2) {
+    if (token.startsWith("-I")) {
       unsupported ||= (token === "-I" ? nextToken : token.slice(2)) !== "{}";
       i += token === "-I" ? 2 : 1;
       continue;
@@ -4341,11 +4199,6 @@ function parseParallelCommand(tokens) {
     if (token === "--pipe" || token === "--pipepart") {
       usesPipe = true;
       i++;
-      continue;
-    }
-    if (optionName === "--env") {
-      unsupported = true;
-      i += attachedValue === undefined ? 2 : 1;
       continue;
     }
     if (PARALLEL_REMOTE_OPTIONS.has(optionName) || token.startsWith("-S") && token.length > 2) {
