@@ -109,6 +109,20 @@ describe('the plugin tree', () => {
       '.cursor-plugin/plugin.json',
       'LICENSE',
       'README.md',
+      'agent-plugin/LICENSE',
+      'agent-plugin/README.md',
+      'agent-plugin/com.github.copilot/hooks/hooks.json',
+      'agent-plugin/dist/bin/analyzer-core.js',
+      'agent-plugin/dist/bin/analyzer.js',
+      'agent-plugin/dist/bin/cc-safety-net.js',
+      'agent-plugin/dist/bin/core-shell.js',
+      'agent-plugin/dist/bin/core.js',
+      'agent-plugin/dist/bin/gate.js',
+      'agent-plugin/dist/bin/hook.js',
+      'agent-plugin/dist/bin/package.json',
+      'agent-plugin/plugin.json',
+      'agent-plugin/skills/cc-safety-net/SKILL.md',
+      'agent-plugin/skills/cc-safety-net/agents/openai.yaml',
       'assets/logo.png',
       'assets/logo.svg',
       'dist/bin/analyzer-core.js',
@@ -153,6 +167,64 @@ describe('the plugin tree', () => {
     expect(readJson(join(tree, '.cursor-plugin/plugin.json'))).toEqual({
       ...readJson('.cursor-plugin/plugin.json'),
       logo: 'assets/logo.svg',
+    });
+  });
+
+  test('carries a self-contained Agent Plugins plugin for the awesome-copilot marketplace', () => {
+    expect(readJson(join(tree, 'agent-plugin/plugin.json'))).toEqual({
+      $schema: 'https://agent-plugins.org/schemas/1.0.0/plugin.schema.json',
+      name: 'cc-safety-net',
+      version: pkg.version,
+      description: 'Block destructive commands and secret access',
+      author: { name: 'J Liew', email: 'jliew@420024lab.com' },
+      homepage: 'https://ccsafetynet.com',
+      repository: 'https://github.com/kenryu42/cc-safety-net',
+      license: 'MIT',
+      keywords: ['security', 'safety', 'guardrails', 'hooks', 'destructive-commands', 'secrets'],
+    });
+    expect(readJson(join(tree, 'agent-plugin/com.github.copilot/hooks/hooks.json'))).toEqual({
+      version: 1,
+      hooks: {
+        preToolUse: [
+          {
+            type: 'command',
+            bash: 'node "$CC_SAFETY_NET_PLUGIN_ROOT/dist/bin/cc-safety-net.js" hook --copilot-cli',
+            powershell:
+              "node (Join-Path $env:CC_SAFETY_NET_PLUGIN_ROOT 'dist/bin/cc-safety-net.js') hook --copilot-cli",
+            env: { CC_SAFETY_NET_PLUGIN_ROOT: '${PLUGIN_ROOT}' },
+            timeoutSec: 30,
+          },
+        ],
+      },
+    });
+  });
+
+  test('the Agent Plugins copy of the hook blocks git reset --hard on a Copilot payload', () => {
+    const home = createTempRoot('cc-safety-net-plugin-tree-home-');
+    const proc = Bun.spawnSync(
+      ['node', join(tree, 'agent-plugin/dist/bin/cc-safety-net.js'), 'hook', '--copilot-cli'],
+      {
+        cwd: home,
+        stdin: Buffer.from(
+          JSON.stringify({
+            sessionId: 'plugin-tree',
+            timestamp: 0,
+            cwd: home,
+            toolName: 'bash',
+            toolArgs: JSON.stringify({ command: 'git reset --hard' }),
+          }),
+        ),
+        stdout: 'pipe',
+        stderr: 'pipe',
+        env: isolatedSpawnEnv(home),
+      },
+    );
+
+    expect(proc.stderr.toString()).toBe('');
+    expect(proc.exitCode).toBe(0);
+    expect(JSON.parse(proc.stdout.toString())).toMatchObject({
+      permissionDecision: 'deny',
+      permissionDecisionReason: expect.stringContaining('git.reset-hard'),
     });
   });
 
