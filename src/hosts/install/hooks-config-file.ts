@@ -6,6 +6,7 @@ import { isRecord } from '@/core/is-record';
 import {
   canonicalPreToolUseEntry,
   isInstalledOnceCanonically,
+  userHandlerFields,
   withoutManagedHandlers,
 } from '@/hosts/install/pre-tool-use-entries';
 import type { InstallResult } from '@/hosts/install/types';
@@ -20,6 +21,7 @@ type ManagedHook = {
   configName: string;
   command: string;
   timeout: number;
+  userHandlerFieldNames?: readonly string[];
 };
 
 const MISSING_CONFIG: HooksConfig = { config: {}, hooks: {}, preToolUse: [] };
@@ -61,14 +63,19 @@ export function installManagedHook(configPath: string, managed: ManagedHook): In
   const read = existsSync(configPath)
     ? readHooksConfigOrThrow(managed.configName, configPath)
     : MISSING_CONFIG;
-  if (isInstalledOnceCanonically(read.preToolUse, managed.command, managed.timeout)) {
+  const userFields = userHandlerFields(
+    read.preToolUse,
+    managed.command,
+    managed.userHandlerFieldNames ?? [],
+  );
+  if (isInstalledOnceCanonically(read.preToolUse, managed.command, managed.timeout, userFields)) {
     return { path: configPath, alreadyInstalled: true };
   }
 
   mkdirSync(dirname(configPath), { recursive: true });
   writeHooksConfig(configPath, read, [
     ...withoutManagedHandlers(read.preToolUse, managed.command),
-    canonicalPreToolUseEntry(managed.command, managed.timeout),
+    canonicalPreToolUseEntry(managed.command, managed.timeout, userFields),
   ]);
   return { path: configPath, alreadyInstalled: false };
 }

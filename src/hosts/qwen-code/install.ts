@@ -12,6 +12,7 @@ export const QWEN_CODE_MANAGED_HOOK = {
   configName: 'Qwen Code settings',
   command: managedHookCommands['qwen-code'],
   timeout: 30,
+  userHandlerFieldNames: ['onFailure'],
 };
 
 export function getQwenCodeSettingsPath(environment: Environment): string {

@@ -46,12 +46,10 @@ describe('the Qwen Code settings differential', () => {
   test.each([
     ['creates hooks-only settings', {}],
     [
-      'repairs a managed hook that was edited to block on failure',
+      'repairs a managed hook that lost its timeout',
       {
         [SETTINGS]: settingsText({
-          hooks: {
-            PreToolUse: [{ hooks: [{ ...OURS, onFailure: 'block' }] }],
-          },
+          hooks: { PreToolUse: [{ hooks: [{ type: 'command', command: OURS.command }] }] },
         }),
       },
     ],
@@ -60,6 +58,40 @@ describe('the Qwen Code settings differential', () => {
       file: SETTINGS,
       alreadyInstalled: false,
       wrote: settingsText({ hooks: { PreToolUse: [OUR_ENTRY] } }),
+      detected: configuredAt(SETTINGS_PATH),
+      left: settingsText({ hooks: { PreToolUse: [] } }),
+    });
+  });
+
+  test('leaves a managed hook the user set to block on failure untouched', async () => {
+    const seed = settingsText({
+      hooks: { PreToolUse: [{ hooks: [{ ...OURS, onFailure: 'block' }] }] },
+    });
+
+    expectRow((await row({ [SETTINGS]: seed })).steps, {
+      file: SETTINGS,
+      alreadyInstalled: true,
+      wrote: seed,
+      detected: configuredAt(SETTINGS_PATH),
+      left: settingsText({ hooks: { PreToolUse: [] } }),
+    });
+  });
+
+  test('keeps the failure behavior the user chose while repairing the hook', async () => {
+    const seed = settingsText({
+      hooks: {
+        PreToolUse: [
+          { matcher: 'run_shell_command', hooks: [{ ...OURS, timeout: 9, onFailure: 'block' }] },
+        ],
+      },
+    });
+
+    expectRow((await row({ [SETTINGS]: seed })).steps, {
+      file: SETTINGS,
+      alreadyInstalled: false,
+      wrote: settingsText({
+        hooks: { PreToolUse: [{ hooks: [{ ...OURS, onFailure: 'block' }] }] },
+      }),
       detected: configuredAt(SETTINGS_PATH),
       left: settingsText({ hooks: { PreToolUse: [] } }),
     });
