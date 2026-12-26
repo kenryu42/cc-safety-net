@@ -97,6 +97,24 @@ describe('the Qwen Code settings differential', () => {
     });
   });
 
+  test('keeps the failure behavior set on a later duplicate of the hook', async () => {
+    const seed = settingsText({
+      hooks: { PreToolUse: [OUR_ENTRY, { hooks: [SIBLING, { ...OURS, onFailure: 'block' }] }] },
+    });
+
+    expectRow((await row({ [SETTINGS]: seed })).steps, {
+      file: SETTINGS,
+      alreadyInstalled: false,
+      wrote: settingsText({
+        hooks: {
+          PreToolUse: [{ hooks: [SIBLING] }, { hooks: [{ ...OURS, onFailure: 'block' }] }],
+        },
+      }),
+      detected: configuredAt(SETTINGS_PATH),
+      left: settingsText({ hooks: { PreToolUse: [{ hooks: [SIBLING] }] } }),
+    });
+  });
+
   test('keeps the settings Qwen Code owns, other events and foreign handlers', async () => {
     const seed = settingsText({
       ...QWEN_OWNED,
