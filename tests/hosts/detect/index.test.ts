@@ -58,7 +58,7 @@ const CONFIGURED: TreeSpec = {
   '.config/opencode/opencode.json': '{"plugin":["cc-safety-net"]}',
   '.pi/agent/settings.json': '{"packages":["npm:cc-safety-net"]}',
   '.qwen/settings.json':
-    '{"hooks":{"PreToolUse":[{"hooks":[{"type":"command","command":"npx -y cc-safety-net hook --qwen-code","timeout":30,"onFailure":"block"}]}]}}',
+    '{"hooks":{"PreToolUse":[{"hooks":[{"type":"command","command":"npx -y cc-safety-net hook --qwen-code","timeout":30}]}]}}',
   '.dsh/profiles/web/package.json':
     '{"dependencies":{"cc-safety-net":"^2"},"dsh":{"profile":{"bundles":["cc-safety-net"]}}}',
   '.vscode/agent-plugins/installed.json': '{"version":1,"installed":[{"name":"cc-safety-net"}]}',

@@ -10,7 +10,6 @@ const OURS = {
   type: 'command',
   command: 'npx -y cc-safety-net hook --qwen-code',
   timeout: 30,
-  onFailure: 'block',
 };
 const OUR_ENTRY = { hooks: [OURS] };
 const FOREIGN_ENTRY = {
@@ -47,16 +46,16 @@ describe('the Qwen Code settings differential', () => {
   test.each([
     ['creates hooks-only settings', {}],
     [
-      'repairs a managed hook that lost its failure behavior',
+      'repairs a managed hook that was edited to block on failure',
       {
         [SETTINGS]: settingsText({
           hooks: {
-            PreToolUse: [{ hooks: [{ type: 'command', command: OURS.command, timeout: 30 }] }],
+            PreToolUse: [{ hooks: [{ ...OURS, onFailure: 'block' }] }],
           },
         }),
       },
     ],
-  ])('%s with a hook that blocks when it fails', async (_name, seed) => {
+  ])('%s with the canonical hook', async (_name, seed) => {
     expectRow((await row(seed)).steps, {
       file: SETTINGS,
       alreadyInstalled: false,
@@ -117,13 +116,13 @@ describe('the Qwen Code settings differential', () => {
 });
 
 describe('the Qwen Code detector differential', () => {
-  test('names a hook that would let a call run when it fails', async () => {
+  test('names a matcher that narrows the managed hook', async () => {
     const seed = settingsText({
       hooks: {
         PreToolUse: [
           {
             matcher: 'run_shell_command',
-            hooks: [{ type: 'command', command: OURS.command, timeout: 30, onFailure: 'continue' }],
+            hooks: [{ type: 'command', command: OURS.command, timeout: 30 }],
           },
         ],
       },
@@ -133,10 +132,7 @@ describe('the Qwen Code detector differential', () => {
       kind: 'returned',
       value: {
         ...configuredAt(SETTINGS_PATH),
-        errors: [
-          'Managed hook has a "matcher" that narrows coverage; reinstall to repair',
-          'Managed hook "onFailure" is not "block"; reinstall to repair',
-        ],
+        errors: ['Managed hook has a "matcher" that narrows coverage; reinstall to repair'],
       },
     });
   });

@@ -20,7 +20,6 @@ type ManagedHook = {
   configName: string;
   command: string;
   timeout: number;
-  handlerFields?: Record<string, string>;
 };
 
 const MISSING_CONFIG: HooksConfig = { config: {}, hooks: {}, preToolUse: [] };
@@ -62,21 +61,14 @@ export function installManagedHook(configPath: string, managed: ManagedHook): In
   const read = existsSync(configPath)
     ? readHooksConfigOrThrow(managed.configName, configPath)
     : MISSING_CONFIG;
-  if (
-    isInstalledOnceCanonically(
-      read.preToolUse,
-      managed.command,
-      managed.timeout,
-      managed.handlerFields,
-    )
-  ) {
+  if (isInstalledOnceCanonically(read.preToolUse, managed.command, managed.timeout)) {
     return { path: configPath, alreadyInstalled: true };
   }
 
   mkdirSync(dirname(configPath), { recursive: true });
   writeHooksConfig(configPath, read, [
     ...withoutManagedHandlers(read.preToolUse, managed.command),
-    canonicalPreToolUseEntry(managed.command, managed.timeout, managed.handlerFields),
+    canonicalPreToolUseEntry(managed.command, managed.timeout),
   ]);
   return { path: configPath, alreadyInstalled: false };
 }

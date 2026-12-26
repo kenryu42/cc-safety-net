@@ -33,7 +33,6 @@ export function detect(context: DetectContext): HookDetection {
     entry,
     QWEN_CODE_MANAGED_HOOK.command,
     QWEN_CODE_MANAGED_HOOK.timeout,
-    QWEN_CODE_MANAGED_HOOK.handlerFields,
   );
   return {
     platform: 'qwen-code',
