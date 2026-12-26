@@ -16,6 +16,7 @@ import { fileAt } from '../../helpers/host-differential';
 import {
   CLAUDE_CURSOR_PLUGIN_SEED,
   createTempRoot,
+  DEFAULT_HERMES_HOME,
   DEVIN_CONFIG,
   removeTempRoots,
 } from '../../helpers/temp-home';
@@ -483,7 +484,7 @@ test('a Cursor protected only by the native plugin gets no npx hook on update', 
   expect(fileAt(result.tree, '.cursor/hooks.json')).toBeUndefined();
 });
 
-const HERMES_DIR = '.hermes/plugins/cc-safety-net';
+const HERMES_DIR = `${DEFAULT_HERMES_HOME}/plugins/cc-safety-net`;
 const HERMES_ENABLE = 'hermes plugins enable cc-safety-net --no-allow-tool-override\t<root>';
 
 test('Hermes Agent writes the shim and enables it through the CLI', async () => {
@@ -506,7 +507,10 @@ test('Hermes Agent writes the shim and enables it through the CLI', async () => 
     invoke: 'install',
     args: ['--hermes-agent'],
     script,
-    seed: { ...shim, '.hermes/config.yaml': 'plugins:\n  enabled:\n    - cc-safety-net\n' },
+    seed: {
+      ...shim,
+      [`${DEFAULT_HERMES_HOME}/config.yaml`]: 'plugins:\n  enabled:\n    - cc-safety-net\n',
+    },
   });
 
   expect(enabled.lines).toEqual([

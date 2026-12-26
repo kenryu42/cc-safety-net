@@ -175,10 +175,15 @@ export const SESSION_PREFIX = 'hostpkg';
 
 const REAL_HOME = homedir();
 
+const REAL_HERMES_HOME =
+  process.platform === 'win32'
+    ? join(process.env.LOCALAPPDATA || join(REAL_HOME, 'AppData', 'Local'), 'hermes')
+    : join(REAL_HOME, '.hermes');
+
 const WATCHED_REAL_PATHS = [
-  join(REAL_HOME, '.hermes', 'config.yaml'),
-  join(REAL_HOME, '.hermes', 'plugins'),
-  join(REAL_HOME, '.hermes', 'shell-hooks-allowlist.json'),
+  join(REAL_HERMES_HOME, 'config.yaml'),
+  join(REAL_HERMES_HOME, 'plugins'),
+  join(REAL_HERMES_HOME, 'shell-hooks-allowlist.json'),
   join(REAL_HOME, '.openclaw'),
 ];
 

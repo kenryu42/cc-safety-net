@@ -3,11 +3,11 @@ import { buildHermesAgentPluginFiles } from '@/hosts/hermes-agent/artifact';
 import { detect as detectHermes } from '@/hosts/hermes-agent/detect';
 import type { TreeSpec } from '../../helpers/fixture-tree';
 import { differential } from '../../helpers/host-differential';
-import { removeTempRoots } from '../../helpers/temp-home';
+import { DEFAULT_HERMES_HOME, removeTempRoots } from '../../helpers/temp-home';
 
-const DIR = '.hermes/plugins/cc-safety-net';
+const DIR = `${DEFAULT_HERMES_HOME}/plugins/cc-safety-net`;
 const DIR_PATH = `<home>/${DIR}`;
-const CONFIG = '.hermes/config.yaml';
+const CONFIG = `${DEFAULT_HERMES_HOME}/config.yaml`;
 const NOT_ENABLED =
   'cc-safety-net is not enabled in Hermes; run `hermes plugins enable cc-safety-net`';
 const OUTDATED = 'Installed Hermes Agent plugin is outdated; run install --hermes-agent to update';

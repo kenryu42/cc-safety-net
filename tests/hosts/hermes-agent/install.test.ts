@@ -1,12 +1,24 @@
 import { afterEach, describe, expect, test } from 'bun:test';
+import { join } from 'node:path';
 import { buildHermesAgentPluginFiles } from '@/hosts/hermes-agent/artifact';
 import { detect as detectHermes } from '@/hosts/hermes-agent/detect';
-import { installHermesAgent, uninstallHermesAgent } from '@/hosts/hermes-agent/install';
+import {
+  getHermesAgentPluginDir,
+  getHermesHomeDir,
+  installHermesAgent,
+  uninstallHermesAgent,
+} from '@/hosts/hermes-agent/install';
 import { describeOutcome, type TreeEntry, type TreeSpec } from '../../helpers/fixture-tree';
 import { differential, hostRunner } from '../../helpers/host-differential';
-import { removeTempRoots } from '../../helpers/temp-home';
+import {
+  createTempRoot,
+  DEFAULT_HERMES_HOME,
+  environmentFor,
+  isolationEnv,
+  removeTempRoots,
+} from '../../helpers/temp-home';
 
-const DIR = '.hermes/plugins/cc-safety-net';
+const DIR = `${DEFAULT_HERMES_HOME}/plugins/cc-safety-net`;
 const DIR_PATH = `<home>/${DIR}`;
 const NOT_ENABLED =
   'cc-safety-net is not enabled in Hermes; run `hermes plugins enable cc-safety-net`';
@@ -90,7 +102,7 @@ describe('the Hermes Agent plugin directory differential', () => {
       ' <home>/hermes-home ',
       'hermes-home',
     ],
-    ['an empty HERMES_HOME, which falls back to the default home', '', '.hermes'],
+    ['an empty HERMES_HOME, which falls back to the default home', '', DEFAULT_HERMES_HOME],
   ])('follows %s', async (_case, hermesHome, hermesDir) => {
     const dir = `${hermesDir}/plugins/cc-safety-net`;
     const { steps } = await row({}, { HERMES_HOME: hermesHome });
@@ -102,28 +114,33 @@ describe('the Hermes Agent plugin directory differential', () => {
     [
       'a sticky profile under the default home',
       {},
-      { '.hermes/active_profile': 'work\n' },
-      '.hermes/profiles/work',
+      { [`${DEFAULT_HERMES_HOME}/active_profile`]: 'work\n' },
+      `${DEFAULT_HERMES_HOME}/profiles/work`,
     ],
     [
       'a sticky profile named in mixed case, lowercased',
       {},
-      { '.hermes/active_profile': 'Work\n' },
-      '.hermes/profiles/work',
+      { [`${DEFAULT_HERMES_HOME}/active_profile`]: 'Work\n' },
+      `${DEFAULT_HERMES_HOME}/profiles/work`,
     ],
     [
       'a sticky default profile, which is the home itself',
       {},
-      { '.hermes/active_profile': 'default\n' },
-      '.hermes',
+      { [`${DEFAULT_HERMES_HOME}/active_profile`]: 'default\n' },
+      DEFAULT_HERMES_HOME,
     ],
     [
       'a sticky DEFAULT profile, matched case-insensitively',
       {},
-      { '.hermes/active_profile': ' DEFAULT \n' },
-      '.hermes',
+      { [`${DEFAULT_HERMES_HOME}/active_profile`]: ' DEFAULT \n' },
+      DEFAULT_HERMES_HOME,
     ],
-    ['an empty sticky profile file', {}, { '.hermes/active_profile': '  \n' }, '.hermes'],
+    [
+      'an empty sticky profile file',
+      {},
+      { [`${DEFAULT_HERMES_HOME}/active_profile`]: '  \n' },
+      DEFAULT_HERMES_HOME,
+    ],
     [
       'a sticky profile under a HERMES_HOME root',
       { HERMES_HOME: '<home>/hermes-root' },
@@ -144,21 +161,20 @@ describe('the Hermes Agent plugin directory differential', () => {
   });
 
   test('refuses a sticky profile name that would leave the profiles directory', async () => {
-    const seed = { '.hermes/active_profile': '../escape\n' };
-    const message =
-      'Invalid Hermes profile name "../escape" in <home>/.hermes/active_profile; run `hermes profile use <name>` with a valid profile.';
+    const seed = { [`${DEFAULT_HERMES_HOME}/active_profile`]: '../escape\n' };
+    const message = `Invalid Hermes profile name "../escape" in <home>/${DEFAULT_HERMES_HOME}/active_profile; run \`hermes profile use <name>\` with a valid profile.`;
     const { steps, tree } = await row(seed);
 
     expect({
       install: steps?.install.result,
       detected: steps?.install.detection,
       uninstall: steps?.uninstall.result,
-      hermes: entriesUnder(tree, '.hermes'),
+      hermes: entriesUnder(tree, DEFAULT_HERMES_HOME),
     }).toEqual({
       install: { ok: false, error: { name: 'Error', message } },
       detected: { platform: 'hermes-agent', status: 'n/a', errors: [message] },
       uninstall: { ok: false, error: { name: 'Error', message } },
-      hermes: { '.hermes': 'directory', ...seed },
+      hermes: { [DEFAULT_HERMES_HOME]: 'directory', ...seed },
     });
   });
 });
@@ -268,4 +284,35 @@ describe('removing the Hermes Agent plugin', () => {
       [`${DIR}/notes.txt`]: 'mine',
     });
   });
+});
+
+describe('the default Hermes home', () => {
+  test('is the hermes folder in LOCALAPPDATA on Windows', () => {
+    expect(getHermesHomeDir(environmentFor('/u', { LOCALAPPDATA: '/u/local' }), 'win32')).toBe(
+      join('/u/local', 'hermes'),
+    );
+    expect(getHermesHomeDir(environmentFor('/u', { LOCALAPPDATA: ' ' }), 'win32')).toBe(
+      join('/u', 'AppData', 'Local', 'hermes'),
+    );
+  });
+
+  test('is .hermes in the user home elsewhere, whatever LOCALAPPDATA says', () => {
+    expect(getHermesHomeDir(environmentFor('/u', { LOCALAPPDATA: '/u/local' }), 'linux')).toBe(
+      join('/u', '.hermes'),
+    );
+  });
+
+  test.skipIf(process.platform !== 'win32')(
+    'puts the plugin under LOCALAPPDATA on a Windows host',
+    () => {
+      const home = join(createTempRoot('cc-safety-net-hermes-windows-'), 'home');
+      const localAppData = join(home, 'AppData', 'Local');
+
+      expect(
+        getHermesAgentPluginDir(
+          environmentFor(home, isolationEnv(home, { LOCALAPPDATA: localAppData })),
+        ),
+      ).toBe(join(localAppData, 'hermes', 'plugins', 'cc-safety-net'));
+    },
+  );
 });
