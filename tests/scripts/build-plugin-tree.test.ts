@@ -111,6 +111,7 @@ describe('the plugin tree', () => {
       'README.md',
       'assets/logo.png',
       'assets/logo.svg',
+      'com.github.copilot/hooks/hooks.json',
       'dist/bin/analyzer-core.js',
       'dist/bin/analyzer.js',
       'dist/bin/cc-safety-net.js',
@@ -125,6 +126,7 @@ describe('the plugin tree', () => {
       'hooks/cursor.json',
       'hooks/hooks.json',
       'kimi.plugin.json',
+      'plugin.json',
       'skills/cc-safety-net/SKILL.md',
       'skills/cc-safety-net/agents/openai.yaml',
     ]);
@@ -153,6 +155,35 @@ describe('the plugin tree', () => {
     expect(readJson(join(tree, '.cursor-plugin/plugin.json'))).toEqual({
       ...readJson('.cursor-plugin/plugin.json'),
       logo: 'assets/logo.svg',
+    });
+  });
+
+  test('carries an Agent Plugins manifest and a Copilot hook for the awesome-copilot marketplace', () => {
+    expect(readJson(join(tree, 'plugin.json'))).toEqual({
+      $schema: 'https://agent-plugins.org/schemas/1.0.0/plugin.schema.json',
+      name: 'cc-safety-net',
+      version: pkg.version,
+      description: 'Block destructive commands and secret access',
+      author: { name: 'J Liew', email: 'jliew@420024lab.com' },
+      homepage: 'https://ccsafetynet.com',
+      repository: 'https://github.com/kenryu42/cc-safety-net',
+      license: 'MIT',
+      keywords: ['security', 'safety', 'guardrails', 'hooks', 'destructive-commands', 'secrets'],
+    });
+    expect(readJson(join(tree, 'com.github.copilot/hooks/hooks.json'))).toEqual({
+      version: 1,
+      hooks: {
+        preToolUse: [
+          {
+            type: 'command',
+            bash: 'node "$CC_SAFETY_NET_PLUGIN_ROOT/dist/bin/cc-safety-net.js" hook --copilot-cli',
+            powershell:
+              "node (Join-Path $env:CC_SAFETY_NET_PLUGIN_ROOT 'dist/bin/cc-safety-net.js') hook --copilot-cli",
+            env: { CC_SAFETY_NET_PLUGIN_ROOT: '${PLUGIN_ROOT}' },
+            timeoutSec: 30,
+          },
+        ],
+      },
     });
   });
 
