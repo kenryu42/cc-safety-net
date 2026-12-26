@@ -8,7 +8,11 @@ import {
   runCommandFlow as flow,
 } from '../../helpers/command-flow';
 import { fileAt } from '../../helpers/host-differential';
-import { CLAUDE_CURSOR_PLUGIN_SEED, removeTempRoots } from '../../helpers/temp-home';
+import {
+  CLAUDE_CURSOR_PLUGIN_SEED,
+  DEFAULT_HERMES_HOME,
+  removeTempRoots,
+} from '../../helpers/temp-home';
 
 const NUDGE =
   'Update available: cc-safety-net dev → 9.9.9. Update this CLI with your package manager, e.g. `npm i -g cc-safety-net@latest` for a global install.';
@@ -75,7 +79,7 @@ test('an unparseable argument fails before anything is detected', async () => {
 
 const CURSOR_HOOKS = '.cursor/hooks.json';
 const KIMI_CONFIG = '.kimi-code/config.toml';
-const HERMES_DIR = '.hermes/plugins/cc-safety-net';
+const HERMES_DIR = `${DEFAULT_HERMES_HOME}/plugins/cc-safety-net`;
 const NPX_ENTRY = '.npm/_npx/9f1/node_modules/cc-safety-net/package.json';
 const DRIFTED_KIMI_HOOK = `[[hooks]]
 event = "PreToolUse"

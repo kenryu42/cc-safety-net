@@ -231,3 +231,6 @@ export function describeAsyncOutcome<T>(run: () => Promise<T>) {
     }),
   );
 }
+
+export const DEFAULT_HERMES_HOME =
+  process.platform === 'win32' ? 'AppData/Local/hermes' : '.hermes';

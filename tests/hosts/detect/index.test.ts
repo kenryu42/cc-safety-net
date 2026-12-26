@@ -4,7 +4,7 @@ import { buildHermesAgentPluginFiles } from '@/hosts/hermes-agent/artifact';
 import { buildOpenClawArtifactHeader } from '@/hosts/openclaw/artifact';
 import type { TreeSpec } from '../../helpers/fixture-tree';
 import { differential } from '../../helpers/host-differential';
-import { DEVIN_CONFIG, removeTempRoots } from '../../helpers/temp-home';
+import { DEFAULT_HERMES_HOME, DEVIN_CONFIG, removeTempRoots } from '../../helpers/temp-home';
 
 const AMP_ACTIVE = '✓ cc-safety-net (User Plugins) active\n';
 const AMP_STALE = '✓ cc-safety-net (User Plugins) stale\n';
@@ -14,7 +14,7 @@ const codexRow = (state: string) => `cc-safety-net  ${CODEX_SOURCE}  ${state}\n`
 const hermesFiles = (): TreeSpec =>
   Object.fromEntries(
     buildHermesAgentPluginFiles('dev').map((file) => [
-      `.hermes/plugins/cc-safety-net/${file.name}`,
+      `${DEFAULT_HERMES_HOME}/plugins/cc-safety-net/${file.name}`,
       file.content,
     ]),
   );
@@ -40,7 +40,7 @@ const CONFIGURED: TreeSpec = {
   ...copilotPlugin,
   ...geminiExtension,
   ...hermesFiles(),
-  '.hermes/config.yaml': 'plugins:\n  enabled:\n    - cc-safety-net\n',
+  [`${DEFAULT_HERMES_HOME}/config.yaml`]: 'plugins:\n  enabled:\n    - cc-safety-net\n',
   ...openclawFiles(),
   '.openclaw/openclaw.json': '{"plugins":{"entries":{"cc-safety-net":{"enabled":true}}}}',
   '.cursor/hooks.json':

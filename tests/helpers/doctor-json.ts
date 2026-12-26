@@ -11,5 +11,6 @@ export function normalizeDoctorJson(document: string): string {
     .replace(/"(timestamp|relativeTime|oldestEntry|newestEntry)": "[^"]*"/g, '"$1": "<time>"')
     .replace(/"(version|currentVersion)": "[^"]*"/g, '"$1": "<version>"')
     .replace(/"platform": "[^"]* [^"]*"/g, '"platform": "<platform>"')
-    .replaceAll('/home/AppData/Roaming/devin/', '/home/.config/devin/');
+    .replaceAll('/home/AppData/Roaming/devin/', '/home/.config/devin/')
+    .replaceAll('/home/AppData/Local/hermes/', '/home/.hermes/');
 }

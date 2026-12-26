@@ -23,11 +23,18 @@ function readActiveProfile(path: string): string | undefined {
   }
 }
 
-export function getHermesHomeDir(environment: Environment): string {
+export function getHermesHomeDir(environment: Environment, platform = process.platform): string {
   const hermesHome = environment.env.get('HERMES_HOME')?.trim();
   if (hermesHome && basename(dirname(hermesHome)) === 'profiles') return hermesHome;
 
-  const root = hermesHome || join(environment.home, '.hermes');
+  const root =
+    hermesHome ||
+    (platform === 'win32'
+      ? join(
+          environment.env.get('LOCALAPPDATA')?.trim() || join(environment.home, 'AppData', 'Local'),
+          'hermes',
+        )
+      : join(environment.home, '.hermes'));
   const activeProfilePath = join(root, 'active_profile');
   const activeProfile = readActiveProfile(activeProfilePath);
   const profile = activeProfile?.toLowerCase();
