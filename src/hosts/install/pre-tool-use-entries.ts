@@ -12,8 +12,28 @@ function isManagedEntry(entry: unknown, command: string): entry is Record<string
   );
 }
 
-export function canonicalPreToolUseEntry(command: string, timeout: number) {
-  return { hooks: [{ type: 'command', command, timeout }] };
+export function canonicalPreToolUseEntry(
+  command: string,
+  timeout: number,
+  userHandlerFields?: Record<string, unknown>,
+) {
+  return { hooks: [{ type: 'command', command, timeout, ...userHandlerFields }] };
+}
+
+export function userHandlerFields(
+  entries: readonly unknown[],
+  command: string,
+  names: readonly string[],
+): Record<string, unknown> {
+  const handlers = entries
+    .flatMap((entry) => (isRecord(entry) && Array.isArray(entry.hooks) ? entry.hooks : []))
+    .filter((hook) => isManagedHandler(hook, command));
+  return Object.fromEntries(
+    names.flatMap((name) => {
+      const handler = handlers.find((hook) => hook[name] !== undefined);
+      return handler ? [[name, handler[name]]] : [];
+    }),
+  );
 }
 
 export function withoutManagedHandlers(entries: readonly unknown[], command: string): unknown[] {
@@ -29,11 +49,13 @@ export function isInstalledOnceCanonically(
   entries: readonly unknown[],
   command: string,
   timeout: number,
+  userFields?: Record<string, unknown>,
 ): boolean {
   const managed = entries.filter((entry) => isManagedEntry(entry, command));
   return (
     managed.length === 1 &&
-    JSON.stringify(managed[0]) === JSON.stringify(canonicalPreToolUseEntry(command, timeout))
+    JSON.stringify(managed[0]) ===
+      JSON.stringify(canonicalPreToolUseEntry(command, timeout, userFields))
   );
 }
 

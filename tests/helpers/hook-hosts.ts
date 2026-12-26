@@ -17,6 +17,7 @@ import { runGeminiCLIHook as portedGeminiCLIHook } from '@/hosts/gemini-cli/hook
 import { runGrokBuildHook as portedGrokBuildHook } from '@/hosts/grok-build/hook';
 import { runHermesAgentHook as portedHermesAgentHook } from '@/hosts/hermes-agent/hook';
 import { runKimiCodeHook as portedKimiCodeHook } from '@/hosts/kimi-code/hook';
+import { runQwenCodeHook as portedQwenCodeHook } from '@/hosts/qwen-code/hook';
 import { withEnv } from '../helpers';
 
 export type HookOutcome = {
@@ -176,6 +177,14 @@ const OUTCOMES: Readonly<Record<string, HookOutcome>> = {
   'a tool cwd that does not exist': REQUESTED_UNUSABLE,
   'a blank tool cwd': MALFORMED,
   'a tool cwd that is not a string': MALFORMED,
+  'a directory inside the session cwd': { document: 'none', audit: 'allow' },
+  'a recursive delete whose directory is the home directory': deniedBy(
+    'rm.recursive-force-home-cwd',
+  ),
+  'a directory that does not exist': REQUESTED_UNUSABLE,
+  'a blank directory': MALFORMED,
+  'a read_file of a private key': deniedBy('secret.home.ssh'),
+  'a notebook_edit of an ordinary notebook': { document: 'none', audit: 'none' },
   'a recursive delete whose dir_path is the home directory': deniedBy(
     'rm.recursive-force-home-cwd',
   ),
@@ -508,6 +517,25 @@ const kimiPayload = (fixture: HookFixture, cwd: unknown) =>
     cwd: fixture.project,
   });
 
+const qwenShaped = (payload: Payload) => ({
+  session_id: SESSION,
+  transcript_path: '/home/agent/.qwen/projects/project/chats/s1.jsonl',
+  cwd: payload.cwd,
+  hook_event_name: payload.event ?? 'PreToolUse',
+  timestamp: '2026-12-25T17:33:22.672Z',
+  permission_mode: 'yolo',
+  prompt_id: 's1########0',
+  tool_name: payload.tool,
+  tool_input: payload.args,
+  tool_use_id: 'toolu_1798220002671_njuakhfrw',
+  tool_call_id: 'call_3',
+});
+
+const qwenRow = (fixture: HookFixture, name: string, tool: string, args: object) => ({
+  name,
+  stdin: JSON.stringify(qwenShaped({ tool, args, cwd: fixture.project })),
+});
+
 const geminiPayload = (cwd: string, command: string, dirPath: unknown) =>
   JSON.stringify({
     session_id: SESSION,
@@ -655,6 +683,47 @@ const HOST_SPECS: readonly HostSpec[] = [
         name: 'a tool cwd that is not a string',
         stdin: kimiPayload(fixture, 5),
       },
+    ],
+  },
+  {
+    id: 'qwen-code',
+    flag: '--qwen-code',
+    ported: portedQwenCodeHook,
+    commandTool: 'run_shell_command',
+    commandArgs: (command) => ({ command, description: 'Run the command', is_background: false }),
+    unsupportedEvent: 'PostToolUse',
+    build: qwenShaped,
+    extraRows: (fixture) => [
+      qwenRow(fixture, 'a directory inside the session cwd', 'run_shell_command', {
+        command: 'git status',
+        directory: join(fixture.project, 'sub'),
+      }),
+      qwenRow(
+        fixture,
+        'a recursive delete whose directory is the home directory',
+        'run_shell_command',
+        { command: 'rm -rf build', directory: fixture.home },
+      ),
+      qwenRow(fixture, 'a directory that does not exist', 'run_shell_command', {
+        command: 'git status',
+        directory: fixture.missing,
+      }),
+      qwenRow(fixture, 'a blank directory', 'run_shell_command', {
+        command: 'git status',
+        directory: '',
+      }),
+      qwenRow(fixture, 'a destructive monitor command', 'monitor', {
+        command: 'git reset --hard',
+        description: 'Watch the reset',
+      }),
+      qwenRow(fixture, 'a read_file of a private key', 'read_file', {
+        file_path: join(fixture.home, '.ssh', 'id_rsa'),
+      }),
+      qwenRow(fixture, 'a notebook_edit of an ordinary notebook', 'notebook_edit', {
+        notebook_path: join(fixture.project, 'analysis.ipynb'),
+        new_source: 'print(1)',
+        cell_id: '1',
+      }),
     ],
   },
   {

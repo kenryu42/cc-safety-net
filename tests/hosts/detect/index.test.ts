@@ -57,6 +57,8 @@ const CONFIGURED: TreeSpec = {
     '[[hooks]]\nevent = "PreToolUse"\ncommand = "npx -y cc-safety-net hook --kimi-code"\n',
   '.config/opencode/opencode.json': '{"plugin":["cc-safety-net"]}',
   '.pi/agent/settings.json': '{"packages":["npm:cc-safety-net"]}',
+  '.qwen/settings.json':
+    '{"hooks":{"PreToolUse":[{"hooks":[{"type":"command","command":"npx -y cc-safety-net hook --qwen-code","timeout":30}]}]}}',
   '.dsh/profiles/web/package.json':
     '{"dependencies":{"cc-safety-net":"^2"},"dsh":{"profile":{"bundles":["cc-safety-net"]}}}',
   '.vscode/agent-plugins/installed.json': '{"version":1,"installed":[{"name":"cc-safety-net"}]}',
@@ -137,6 +139,7 @@ const PLATFORMS = [
   'openclaw',
   'opencode',
   'pi',
+  'qwen-code',
   'vscode',
 ] as const;
 
@@ -151,7 +154,7 @@ test('an untouched home reports every host as not applicable, in doctor order', 
   );
 });
 
-test('a home with every host configured reports all seventeen as verified', async () => {
+test('a home with every host configured reports all eighteen as verified', async () => {
   const outcome = await all(CONFIGURED, {
     ampPluginListOutput: AMP_ACTIVE,
     codexPluginListOutput: codexRow('installed, enabled'),
@@ -187,6 +190,7 @@ test('a home where every host that can be switched off is switched off', async (
     'openclaw detected inactive verified',
     'opencode absent inactive not-applicable',
     'pi detected inactive verified',
+    'qwen-code absent inactive not-applicable',
     'vscode absent inactive not-applicable',
   ]);
 });
@@ -211,6 +215,7 @@ test('a home whose state files cannot be read reports uninspected, never absent'
     'openclaw absent inactive not-applicable',
     'opencode absent inactive not-applicable',
     'pi absent inactive not-inspected',
+    'qwen-code absent inactive not-applicable',
     'vscode absent inactive not-inspected',
   ]);
 });

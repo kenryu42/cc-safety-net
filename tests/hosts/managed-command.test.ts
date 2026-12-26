@@ -15,6 +15,7 @@ describe('the managed hook command', () => {
       'grok-build': 'npx -y cc-safety-net hook --grok-build',
       'hermes-agent': 'npx -y cc-safety-net hook --hermes-agent',
       'kimi-code': 'npx -y cc-safety-net hook --kimi-code',
+      'qwen-code': 'npx -y cc-safety-net hook --qwen-code',
     });
   });
 });

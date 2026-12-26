@@ -185,6 +185,16 @@ const catalog = [
     install: installWithVersionProbe('--droid', 'hook config', 'droid'),
   },
   {
+    id: 'qwen-code',
+    displayName: 'Qwen Code',
+    runtime: {
+      flags: ['-qc', '--qwen-code'],
+      description: 'Run as Qwen Code PreToolUse hook',
+      legacyTopLevelFlags: [],
+    },
+    install: installWithVersionProbe('--qwen-code', 'hook config', 'qwen'),
+  },
+  {
     id: 'vscode',
     displayName: 'VS Code',
     install: installWithVersionProbe('--vscode', 'plugin', 'code'),

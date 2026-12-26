@@ -109,6 +109,7 @@ describe('the system report', () => {
       'amp --version': '1.0.14',
       'droid --version': '0.233.0',
       'devin --version': 'devin 3000.11.3 (9c803229faa4)',
+      'qwen --version': '0.31.1',
       'codex plugin list --marketplace cc-marketplace': 'codex plugins',
       'amp plugins list': 'amp plugins',
       'node --version': 'v22.0.0',
@@ -146,6 +147,7 @@ describe('the system report', () => {
       amp: '1.0.14',
       droid: '0.233.0',
       devin: '3000.11.3',
+      'qwen-code': '0.31.1',
     });
     expect(info).toMatchObject({
       nodeVersion: '22.0.0',

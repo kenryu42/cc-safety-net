@@ -90,12 +90,13 @@ import {
 } from '@/hosts/openclaw/install';
 import { getOpenCodeInstallPlan, uninstallOpenCode } from '@/hosts/opencode/install';
 import { getPiSettingsPath, isPiSafetyNetPackageSource } from '@/hosts/pi/detect';
+import { installQwenCode, uninstallQwenCode } from '@/hosts/qwen-code/install';
 import { defaultVersionFetcher, type VersionFetcher } from '@/hosts/system-info';
 import { VSCODE_COPILOT_PLUGIN_METHOD } from '@/hosts/vscode/detect';
 
 type ConfigInstallTarget = Extract<
   InstallTarget,
-  'devin' | 'droid' | 'grok-build' | 'kimi-code' | 'cursor'
+  'devin' | 'droid' | 'grok-build' | 'kimi-code' | 'qwen-code' | 'cursor'
 >;
 
 type ManagedArtifactTarget = Extract<InstallTarget, 'amp' | 'hermes-agent'>;
@@ -181,6 +182,7 @@ const NPX_CACHE_TARGETS = new Set<InstallTarget>([
   'grok-build',
   'hermes-agent',
   'kimi-code',
+  'qwen-code',
 ]);
 
 function hasCodexLegacyPlugin(output: string | null): boolean {
@@ -578,6 +580,7 @@ const CONFIG_INSTALLS = {
   droid: { install: installDroid, uninstall: uninstallDroid },
   'grok-build': { install: installGrokBuild, uninstall: uninstallGrokBuild },
   'kimi-code': { install: installKimiCode, uninstall: uninstallKimiCode },
+  'qwen-code': { install: installQwenCode, uninstall: uninstallQwenCode },
 } satisfies Record<
   ConfigInstallTarget,
   Record<InstallAction, (environment: Environment) => InstallResult>
