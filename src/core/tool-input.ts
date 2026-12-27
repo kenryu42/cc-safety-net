@@ -83,15 +83,34 @@ export function getNonCommandToolInputKind(toolName: string): NonCommandToolInpu
 
 export function getCommandFromToolInput(input: unknown): string | undefined {
   if (!input || typeof input !== 'object') return undefined;
+  const command = readOwnToolInputValue(input, 'command');
+  return isNonEmptyString(command) ? command : undefined;
+}
+
+export function getCommandsFromToolInput(input: unknown, argument: string): string[] {
+  if (!input || typeof input !== 'object') return [];
+  const value = readOwnToolInputValue(input, argument);
+  if (!Array.isArray(value)) return isNonEmptyString(value) ? [value] : [];
+  assertSafeToolInputObject(value);
+  if (value.length > TOOL_INPUT_LIMITS.maxNodes) throwToolInputLimit();
+  return Array.from(value.keys(), (index) => readOwnToolInputValue(value, index)).filter(
+    isNonEmptyString,
+  );
+}
+
+function readOwnToolInputValue(input: object, key: string | number): unknown {
   assertSafeToolInputObject(input);
-  const descriptor = Object.getOwnPropertyDescriptor(input, 'command');
+  const descriptor = Object.getOwnPropertyDescriptor(input, key);
   if (!descriptor) {
-    if ('command' in input) throwToolInputLimit();
+    if (key in input) throwToolInputLimit();
     return undefined;
   }
   if (descriptor.get || descriptor.set) throwToolInputLimit();
-  const command = descriptor.value;
-  return typeof command === 'string' && command !== '' ? command : undefined;
+  return descriptor.value;
+}
+
+function isNonEmptyString(value: unknown): value is string {
+  return typeof value === 'string' && value !== '';
 }
 
 export function extractPathLikeToolValues(

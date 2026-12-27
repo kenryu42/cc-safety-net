@@ -7,7 +7,11 @@ import type { ProtectedGitMetadata } from '@/core/git/metadata';
 import { getCCSafetyNetEnvModes } from '@/core/policy/env';
 import { loadPolicySnapshot, type PolicySnapshotOptions } from '@/core/policy/snapshot';
 import type { EffectiveSafetyLevel, PolicySnapshot } from '@/core/policy/types';
-import { getCommandFromToolInput, ToolInputLimitError } from '@/core/tool-input';
+import {
+  getCommandFromToolInput,
+  getCommandsFromToolInput,
+  ToolInputLimitError,
+} from '@/core/tool-input';
 import type { AnalyzeInput, EnvironmentContext } from '@/gate/analysis';
 import { analyzeCommandWithProgram, analyzeOrCapBreach } from '@/gate/analyzer';
 import { dangerousInTextMatch } from '@/gate/analyzer/dangerous-text';
@@ -111,7 +115,7 @@ const BARE_SHELL_READING_STDIN = /^(?:\S*\/)?(?:ba|da|z|k)?sh(?:\s+-[A-Za-z-]*)*
 const WORKING_DIRECTORY_ARGUMENTS = ['workdir', 'cwd', 'working_directory'];
 
 export function evaluateGuard(
-  hostInvocation: ToolInvocation,
+  invocation: ToolInvocation,
   guardOptions: GuardOptions,
   readingAutoRoute = false,
 ): GuardEvaluation {
@@ -120,31 +124,63 @@ export function evaluateGuard(
     environment: withMemoizedRealpath(guardOptions.environment),
   };
   const dependencies = { ...DEFAULT_DEPENDENCIES, ...options.dependencies };
-  const inputCommand = getInputCommandOrFail(hostInvocation);
+  const inputCommand = readToolInputOrFail(invocation, getCommandFromToolInput);
   const loadSnapshot = () =>
     callDependency('config-load', inputCommand, () =>
       dependencies.loadPolicySnapshot(options.environment, {
         ...options.policyOptions,
-        cwd: hostInvocation.context.configCwd,
+        cwd: invocation.context.configCwd,
       }),
     );
-  const declarationSnapshot =
-    hostInvocation.route.kind === 'unknown' && inputCommand ? loadSnapshot() : undefined;
+  const declarationSnapshot = invocation.route.kind === 'unknown' ? loadSnapshot() : undefined;
   const declaration = declarationSnapshot?.policy.commandTools.find(
-    (tool) => tool.name === hostInvocation.toolName,
+    (tool) => tool.name === invocation.toolName,
   );
-  const promotion =
-    declaration && inputCommand
-      ? promoteDeclaredCommandTool(
-          hostInvocation,
-          inputCommand,
-          declaration.cwd,
-          options.environment.paths,
-        )
-      : hostInvocation;
-  if ('decision' in promotion) return promotion;
-  const invocation = promotion;
-  const promoted = invocation === hostInvocation ? {} : { promotedInvocation: invocation };
+  const commandArgument = declaration?.command;
+  const [firstCommand, ...laterCommands] =
+    commandArgument === undefined
+      ? inputCommand
+        ? [inputCommand]
+        : []
+      : readToolInputOrFail(invocation, (input) =>
+          getCommandsFromToolInput(input, commandArgument),
+        );
+  if (declarationSnapshot && declaration && firstCommand) {
+    const evaluateDeclaredCommand = (command: string): GuardEvaluation => {
+      const promotion = promoteDeclaredCommandTool(
+        commandArgument === undefined
+          ? invocation
+          : {
+              ...invocation,
+              input: Object.defineProperties(
+                {},
+                {
+                  ...Object.getOwnPropertyDescriptors(invocation.input),
+                  [commandArgument]: { value: command, enumerable: true },
+                },
+              ),
+            },
+        command,
+        declaration.cwd,
+        options.environment.paths,
+      );
+      if ('decision' in promotion) return promotion;
+      return {
+        ...evaluateGuard(promotion, {
+          ...options,
+          dependencies: { ...options.dependencies, loadPolicySnapshot: () => declarationSnapshot },
+        }),
+        promotedInvocation: promotion,
+      };
+    };
+    const isCertainDenial = (evaluation: GuardEvaluation) =>
+      evaluation.decision.kind === 'deny' && !evaluation.decision.unverifiedByStandardMode;
+    return laterCommands.reduce((evaluation, command) => {
+      if (isCertainDenial(evaluation)) return evaluation;
+      const next = evaluateDeclaredCommand(command);
+      return evaluation.decision.kind !== 'deny' || isCertainDenial(next) ? next : evaluation;
+    }, evaluateDeclaredCommand(firstCommand));
+  }
   const command = isCommandInvocation(invocation) ? invocation.command : inputCommand;
 
   const facts = callDependency('policy-protection', command, () => createSemanticFacts(invocation));
@@ -157,7 +193,6 @@ export function evaluateGuard(
   ) {
     return {
       stage: 'command-analysis',
-      ...promoted,
       decision: {
         kind: 'deny',
         reason: REASON_RECURSION_LIMIT,
@@ -170,7 +205,6 @@ export function evaluateGuard(
   if (inputCandidate?.program.status === 'limited') {
     return {
       stage: 'command-validation',
-      ...promoted,
       decision: {
         kind: 'deny',
         reason: REASON_STRUCTURAL_COMMAND_VALIDATION_LIMIT,
@@ -189,7 +223,6 @@ export function evaluateGuard(
   );
   const denyMutation = (target: string, ruleId: string, reason: string): GuardEvaluation => ({
     stage: 'policy-protection',
-    ...promoted,
     decision: {
       kind: 'deny',
       reason,
@@ -242,7 +275,6 @@ export function evaluateGuard(
   const reported = {
     level: modes.effectiveLevel,
     ...getConfigFallback(snapshot),
-    ...promoted,
   };
   const secretTarget =
     policy.secretProtection.enabled === false
@@ -336,7 +368,6 @@ export function evaluateGuard(
               },
               true,
             ),
-            ...promoted,
           };
           return {
             decision: evaluation.decision,
@@ -457,9 +488,9 @@ function getDeclaredCommandProgram(facts: SemanticFacts) {
   return getCommandSyntaxFact(facts, 'declared-command')?.program;
 }
 
-function getInputCommandOrFail(invocation: ToolInvocation): string | undefined {
+function readToolInputOrFail<T>(invocation: ToolInvocation, read: (input: unknown) => T): T {
   try {
-    return getCommandFromToolInput(invocation.input);
+    return read(invocation.input);
   } catch (cause) {
     const command = isCommandInvocation(invocation) ? invocation.command : undefined;
     throw new GuardEvaluationError(

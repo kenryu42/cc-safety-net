@@ -630,6 +630,8 @@ const ROWS: readonly Row[] = [
           { name: 'shared_tool', cwd: 'other' },
           'project_tool',
           { name: 'phone_shell', cwd: false },
+          { name: 'ctx_execute', command: 'code' },
+          { name: 'ctx_batch', command: 'commands', cwd: false },
         ],
       }),
     },
@@ -640,6 +642,8 @@ const ROWS: readonly Row[] = [
         { name: 'shared_tool', cwd: 'dir' },
         { name: 'project_tool' },
         { name: 'phone_shell', cwd: false },
+        { name: 'ctx_execute', command: 'code' },
+        { name: 'ctx_batch', command: 'commands', cwd: false },
       ]);
     },
   },

@@ -38,7 +38,8 @@ export const ruleCommand = {
     { usage: 'wrapper remove <command>', description: 'Remove a transparent command wrapper' },
     { usage: 'wrapper list', description: 'List transparent command wrappers' },
     {
-      usage: 'tool add <name...> [--cwd-arg <name> | --no-cwd-arg] [--project]',
+      usage:
+        'tool add <name...> [--cwd-arg <name> | --no-cwd-arg] [--command-arg <name>] [--project]',
       description: 'Analyze community shell tools (user scope by default)',
     },
     { usage: 'tool remove <name...> [--project]', description: 'Stop analyzing declared tools' },
@@ -62,6 +63,11 @@ export const ruleCommand = {
       flags: '--no-cwd-arg',
       description: 'Read no working-directory argument with rule tool add, for a remote tool',
     },
+    {
+      flags: '--command-arg',
+      argument: '<name>',
+      description: 'Name the argument that holds the command with rule tool add',
+    },
     ...ruleAddOptions.slice(0, 2),
     helpOption(),
   ],
@@ -72,6 +78,7 @@ export const ruleCommand = {
     'cc-safety-net rule tool add ops_bash',
     'cc-safety-net rule tool add ops_run_background --cwd-arg cwd --project',
     'cc-safety-net rule tool add phone_shell --no-cwd-arg',
+    'cc-safety-net rule tool add ctx_execute --command-arg code',
     ...ruleAddExamples,
     'cc-safety-net rule update',
     'cc-safety-net rule migrate --cleanup',

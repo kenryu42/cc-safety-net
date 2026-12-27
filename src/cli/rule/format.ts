@@ -118,6 +118,9 @@ export function printCommandToolsList(
           ...(entry.tool.cwd === undefined
             ? []
             : [`  Cwd argument: ${entry.tool.cwd === false ? 'none' : entry.tool.cwd}`]),
+          ...(entry.tool.command === undefined
+            ? []
+            : [`  Command argument: ${entry.tool.command}`]),
         ],
   );
 }

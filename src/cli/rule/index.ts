@@ -51,6 +51,7 @@ interface RuleFlags {
   example: boolean;
   ref?: string;
   cwdArg?: string;
+  commandArg?: string;
   noCwdArg: boolean;
   only: string[];
   help: boolean;
@@ -257,7 +258,7 @@ function parseRuleFlags(args: readonly string[]): RuleFlags {
         example: ['--example'],
         noCwdArg: ['--no-cwd-arg'],
       },
-      values: { ref: ['--ref'], cwdArg: ['--cwd-arg'] },
+      values: { ref: ['--ref'], cwdArg: ['--cwd-arg'], commandArg: ['--command-arg'] },
       lists: { only: ['--only'] },
       positionals: 'list',
     },
@@ -267,6 +268,7 @@ function parseRuleFlags(args: readonly string[]): RuleFlags {
     ...parsed.flags,
     ref: parsed.values.ref,
     cwdArg: parsed.values.cwdArg,
+    commandArg: parsed.values.commandArg,
     only: parsed.lists.only ?? [],
     help: parsed.help,
     positionals: parsed.positionals,
@@ -310,6 +312,9 @@ function validateRuleFlags(flags: RuleFlags): void {
   }
   if (flags.cwdArg !== undefined && toolAction !== 'add') {
     flags.errors.push(unknownRuleOption(optionOwner, '--cwd-arg'));
+  }
+  if (flags.commandArg !== undefined && toolAction !== 'add') {
+    flags.errors.push(unknownRuleOption(optionOwner, '--command-arg'));
   }
   if (flags.noCwdArg && toolAction !== 'add') {
     flags.errors.push(unknownRuleOption(optionOwner, '--no-cwd-arg'));
@@ -468,9 +473,11 @@ function runRuleToolCommand(environment: Environment, flags: RuleFlags, cwd: str
       const builtInRefusal = action === 'add' ? getBuiltInToolRefusal(name) : undefined;
       return builtInRefusal ? [builtInRefusal] : [];
     }),
-    ...(flags.cwdArg !== undefined && !COMMAND_TOOL_NAME_PATTERN.test(flags.cwdArg)
-      ? [`"${flags.cwdArg}" is not an argument name: ${COMMAND_TOOL_NAME_RULE}.`]
-      : []),
+    ...[flags.cwdArg, flags.commandArg].flatMap((argument) =>
+      argument !== undefined && !COMMAND_TOOL_NAME_PATTERN.test(argument)
+        ? [`"${argument}" is not an argument name: ${COMMAND_TOOL_NAME_RULE}.`]
+        : [],
+    ),
   ];
   if (refusals.length > 0) {
     for (const refusal of refusals) console.error(colors.red(`Error: ${refusal}`));
@@ -485,7 +492,14 @@ function runRuleToolCommand(environment: Environment, flags: RuleFlags, cwd: str
   }
   const cwdArg = flags.noCwdArg ? (false as const) : flags.cwdArg;
   const nextTools = names.reduce((tools, name) => {
-    const entry = cwdArg === undefined ? name : { name, cwd: cwdArg };
+    const entry =
+      cwdArg === undefined && flags.commandArg === undefined
+        ? name
+        : {
+            name,
+            ...(cwdArg === undefined ? {} : { cwd: cwdArg }),
+            ...(flags.commandArg === undefined ? {} : { command: flags.commandArg }),
+          };
     const isNamed = (tool: CommandToolEntry) =>
       (typeof tool === 'string' ? tool : tool.name) === name;
     if (action === 'remove') return tools.filter((tool) => !isNamed(tool));
@@ -495,10 +509,16 @@ function runRuleToolCommand(environment: Environment, flags: RuleFlags, cwd: str
   }, loaded.config.command_tools ?? []);
 
   writeJsonAtomic(scope.configTarget, { ...loaded.config, command_tools: nextTools });
+  const namedArguments = [
+    ...(cwdArg === undefined
+      ? []
+      : [cwdArg === false ? 'no cwd argument' : `cwd argument: ${cwdArg}`]),
+    ...(flags.commandArg === undefined ? [] : [`command argument: ${flags.commandArg}`]),
+  ].join(', ');
   for (const name of names) {
     console.log(
       action === 'add'
-        ? `Added command tool: ${name}${cwdArg === undefined ? '' : cwdArg === false ? ' (no cwd argument)' : ` (cwd argument: ${cwdArg})`}`
+        ? `Added command tool: ${name}${namedArguments ? ` (${namedArguments})` : ''}`
         : `Removed command tool: ${name}`,
     );
   }

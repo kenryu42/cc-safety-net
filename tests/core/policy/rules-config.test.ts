@@ -5,6 +5,8 @@ const TOOL_NAME_ERROR =
   'must be a tool name: non-empty, at most 256 characters, no whitespace or control characters';
 const ARGUMENT_NAME_ERROR =
   'must be an argument name or false: non-empty, at most 256 characters, no whitespace or control characters';
+const COMMAND_ARGUMENT_NAME_ERROR =
+  'must be an argument name: non-empty, at most 256 characters, no whitespace or control characters';
 
 describe('rules config diagnostics', () => {
   test('whitespace-only sources are rejected as empty', () => {
@@ -81,6 +83,8 @@ describe('rules config diagnostics', () => {
           { cwd: 'workdir' },
           { name: 'ops_run', cwd: 'work dir' },
           { name: 'ops_true', cwd: true },
+          { name: 'ctx_execute', command: 'the code' },
+          { name: 'ctx_batch', command: false },
         ],
       },
       [
@@ -92,6 +96,8 @@ describe('rules config diagnostics', () => {
         `command_tools[5].name: ${TOOL_NAME_ERROR}`,
         `command_tools[6].cwd: ${ARGUMENT_NAME_ERROR}`,
         `command_tools[7].cwd: ${ARGUMENT_NAME_ERROR}`,
+        `command_tools[8].command: ${COMMAND_ARGUMENT_NAME_ERROR}`,
+        `command_tools[9].command: ${COMMAND_ARGUMENT_NAME_ERROR}`,
       ],
       [],
     ],
@@ -102,7 +108,7 @@ describe('rules config diagnostics', () => {
       [],
     ],
     [
-      'MCP-style names, 256-character names, a cwd argument name and no cwd argument are accepted',
+      'MCP-style names, 256-character names, a cwd argument name, no cwd argument and a command argument name are accepted',
       {
         version: 1,
         command_tools: [
@@ -110,6 +116,8 @@ describe('rules config diagnostics', () => {
           'x'.repeat(256),
           { name: 'ops_run_background', cwd: 'cwd' },
           { name: 'phone_shell', cwd: false },
+          { name: 'ctx_execute', command: 'code' },
+          { name: 'ctx_batch', command: 'commands', cwd: false },
         ],
       },
       [],

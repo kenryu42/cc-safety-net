@@ -100,7 +100,11 @@ export type EffectivePolicy = {
   readonly rules: readonly PolicyRule[];
   readonly transparentWrappers: readonly string[];
   readonly heredocDataWrappers: readonly string[];
-  readonly commandTools: readonly { readonly name: string; readonly cwd?: string | false }[];
+  readonly commandTools: readonly {
+    readonly name: string;
+    readonly cwd?: string | false;
+    readonly command?: string;
+  }[];
   readonly safety: {
     readonly level: PolicySafetyLevel;
     readonly overrides?: {

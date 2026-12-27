@@ -24,7 +24,7 @@ export type RulesConfig = {
 
 export type CommandToolEntry = string | CommandToolDeclaration;
 
-export type CommandToolDeclaration = { name: string; cwd?: string | false };
+export type CommandToolDeclaration = { name: string; cwd?: string | false; command?: string };
 
 export const DEFAULT_CONFIG: RulesConfig = {
   version: 1,
@@ -358,6 +358,14 @@ function commandToolIssues(tools: unknown): Issue[] {
             typed(
               ['command_tools', index, 'cwd'],
               `must be an argument name or false: ${COMMAND_TOOL_NAME_RULE}`,
+            ),
+          ]),
+      ...(tool.command === undefined || isCommandToolName(tool.command)
+        ? []
+        : [
+            typed(
+              ['command_tools', index, 'command'],
+              `must be an argument name: ${COMMAND_TOOL_NAME_RULE}`,
             ),
           ]),
     ];
