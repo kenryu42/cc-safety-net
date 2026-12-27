@@ -552,9 +552,14 @@ function scanStringLiterals(code: string) {
 }
 
 const SELF_EXECUTING_LITERAL = /`|%x|\bqx\b/;
+const SHELL_COMMAND_SUBSTITUTION = '$(';
 
 export function stringLiteralsCloseAndNoneSelfExecutes(code: string): boolean {
-  return !SELF_EXECUTING_LITERAL.test(code) && !scanStringLiterals(code).unclosed;
+  return (
+    !SELF_EXECUTING_LITERAL.test(code) &&
+    !code.includes(SHELL_COMMAND_SUBSTITUTION) &&
+    !scanStringLiterals(code).unclosed
+  );
 }
 
 function stripStringLiterals(code: string): string {
