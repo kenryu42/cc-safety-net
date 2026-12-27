@@ -3777,24 +3777,48 @@ var DEFAULT_DEPENDENCIES = {
 };
 var BARE_SHELL_READING_STDIN = /^(?:\S*\/)?(?:ba|da|z|k)?sh(?:\s+-[A-Za-z-]*)*$/;
 var WORKING_DIRECTORY_ARGUMENTS = ["workdir", "cwd", "working_directory"];
-function evaluateGuard(hostInvocation, guardOptions, readingAutoRoute = false) {
+function evaluateGuard(invocation, guardOptions, readingAutoRoute = false) {
   const options = {
     ...guardOptions,
     environment: import_environment.withMemoizedRealpath(guardOptions.environment)
   };
   const dependencies = { ...DEFAULT_DEPENDENCIES, ...options.dependencies };
-  const inputCommand = getInputCommandOrFail(hostInvocation);
+  const inputCommand = readToolInputOrFail(invocation, import_tool_input5.getCommandFromToolInput);
   const loadSnapshot = () => callDependency("config-load", inputCommand, () => dependencies.loadPolicySnapshot(options.environment, {
     ...options.policyOptions,
-    cwd: hostInvocation.context.configCwd
+    cwd: invocation.context.configCwd
   }));
-  const declarationSnapshot = hostInvocation.route.kind === "unknown" && inputCommand ? loadSnapshot() : undefined;
-  const declaration = declarationSnapshot?.policy.commandTools.find((tool) => tool.name === hostInvocation.toolName);
-  const promotion = declaration && inputCommand ? promoteDeclaredCommandTool(hostInvocation, inputCommand, declaration.cwd, options.environment.paths) : hostInvocation;
-  if ("decision" in promotion)
-    return promotion;
-  const invocation = promotion;
-  const promoted = invocation === hostInvocation ? {} : { promotedInvocation: invocation };
+  const declarationSnapshot = invocation.route.kind === "unknown" ? loadSnapshot() : undefined;
+  const declaration = declarationSnapshot?.policy.commandTools.find((tool) => tool.name === invocation.toolName);
+  const commandArgument = declaration?.command;
+  const [firstCommand, ...laterCommands] = commandArgument === undefined ? inputCommand ? [inputCommand] : [] : readToolInputOrFail(invocation, (input) => import_tool_input5.getCommandsFromToolInput(input, commandArgument));
+  if (declarationSnapshot && declaration && firstCommand) {
+    const evaluateDeclaredCommand = (command) => {
+      const promotion = promoteDeclaredCommandTool(commandArgument === undefined ? invocation : {
+        ...invocation,
+        input: Object.defineProperties({}, {
+          ...Object.getOwnPropertyDescriptors(invocation.input),
+          [commandArgument]: { value: command, enumerable: true }
+        })
+      }, command, declaration.cwd, options.environment.paths);
+      if ("decision" in promotion)
+        return promotion;
+      return {
+        ...evaluateGuard(promotion, {
+          ...options,
+          dependencies: { ...options.dependencies, loadPolicySnapshot: () => declarationSnapshot }
+        }),
+        promotedInvocation: promotion
+      };
+    };
+    const isCertainDenial = (evaluation) => evaluation.decision.kind === "deny" && !evaluation.decision.unverifiedByStandardMode;
+    return laterCommands.reduce((evaluation, command) => {
+      if (isCertainDenial(evaluation))
+        return evaluation;
+      const next = evaluateDeclaredCommand(command);
+      return evaluation.decision.kind !== "deny" || isCertainDenial(next) ? next : evaluation;
+    }, evaluateDeclaredCommand(firstCommand));
+  }
   const command = isCommandInvocation(invocation) ? invocation.command : inputCommand;
   const facts = callDependency("policy-protection", command, () => createSemanticFacts(invocation));
   const inputCandidate = getCommandSyntaxFact(facts, "input-candidate");
@@ -3802,7 +3826,6 @@ function evaluateGuard(hostInvocation, guardOptions, readingAutoRoute = false) {
   if (isCommandInvocation(invocation) && invocation.command?.trim() && declaredCommand?.program.status === "limited") {
     return {
       stage: "command-analysis",
-      ...promoted,
       decision: {
         kind: "deny",
         reason: import_reasons2.REASON_RECURSION_LIMIT,
@@ -3815,7 +3838,6 @@ function evaluateGuard(hostInvocation, guardOptions, readingAutoRoute = false) {
   if (inputCandidate?.program.status === "limited") {
     return {
       stage: "command-validation",
-      ...promoted,
       decision: {
         kind: "deny",
         reason: import_reasons2.REASON_STRUCTURAL_COMMAND_VALIDATION_LIMIT,
@@ -3828,7 +3850,6 @@ function evaluateGuard(hostInvocation, guardOptions, readingAutoRoute = false) {
   const protectedGitMetadata = callDependency("policy-protection", command, () => dependencies.resolveGitMetadata([invocation.context.executionCwd, invocation.context.configCwd], options.environment));
   const denyMutation = (target, ruleId, reason) => ({
     stage: "policy-protection",
-    ...promoted,
     decision: {
       kind: "deny",
       reason,
@@ -3855,8 +3876,7 @@ function evaluateGuard(hostInvocation, guardOptions, readingAutoRoute = false) {
   const readsPowerShellMembers = process.platform === "win32" && modes.effectiveLevel === "standard" && (readingAutoRoute || isCommandInvocation(invocation) && invocation.route.shell === "auto");
   const reported = {
     level: modes.effectiveLevel,
-    ...getConfigFallback(snapshot),
-    ...promoted
+    ...getConfigFallback(snapshot)
   };
   const secretTarget = policy.secretProtection.enabled === false ? null : callDependency("secret-protection", command, () => dependencies.findSensitiveTarget(policy.heredocDataWrappers.length === 0 && !readsPowerShellMembers && ![inputCommand, command].some((text) => text?.includes("<<")) ? facts : createSemanticFacts(invocation, [...import_transparent_wrappers2.EXEC_WRAPPERS, ...policy.heredocDataWrappers], readsPowerShellMembers), policy.secretProtection, options.environment, budget, {
     strict: isCommandInvocation(invocation) || inputCandidate?.program.dialect === "powershell" ? modes.strict : undefined
@@ -3905,8 +3925,7 @@ function evaluateGuard(hostInvocation, guardOptions, readingAutoRoute = false) {
           loadPolicySnapshot: () => snapshot,
           resolveGitMetadata: () => protectedGitMetadata
         }
-      }, true),
-      ...promoted
+      }, true)
     };
     return {
       decision: evaluation.decision,
@@ -3991,9 +4010,9 @@ function getConfigFallback(snapshot) {
 function getDeclaredCommandProgram(facts) {
   return getCommandSyntaxFact(facts, "declared-command")?.program;
 }
-function getInputCommandOrFail(invocation) {
+function readToolInputOrFail(invocation, read) {
   try {
-    return import_tool_input5.getCommandFromToolInput(invocation.input);
+    return read(invocation.input);
   } catch (cause) {
     const command = isCommandInvocation(invocation) ? invocation.command : undefined;
     throw new GuardEvaluationError("policy-protection", failedClosedEvaluation("policy-protection", cause instanceof import_tool_input5.ToolInputLimitError ? undefined : command, cause), cause);

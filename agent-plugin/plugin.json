@@ -1,7 +1,7 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "cc-safety-net",
-  "version": "2.12.2",
+  "version": "2.12.3",
   "description": "Block destructive commands and secret access",
   "author": {
     "name": "J Liew",

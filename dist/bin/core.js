@@ -115,6 +115,7 @@ __export(exports_core, {
   getAllowPathHomeConflictError: () => getAllowPathHomeConflictError,
   getCCSafetyNetEnvModes: () => getCCSafetyNetEnvModes,
   getCommandFromToolInput: () => getCommandFromToolInput,
+  getCommandsFromToolInput: () => getCommandsFromToolInput,
   getDestructiveAllowPathError: () => getDestructiveAllowPathError,
   getEffectiveTmpdirValue: () => getEffectiveTmpdirValue,
   getEnvAssignmentValues: () => getEnvAssignmentValues,
@@ -1347,6 +1348,9 @@ function commandToolIssues(tools) {
       ],
       ...tool.cwd === undefined || tool.cwd === false || isCommandToolName(tool.cwd) ? [] : [
         typed(["command_tools", index, "cwd"], `must be an argument name or false: ${COMMAND_TOOL_NAME_RULE}`)
+      ],
+      ...tool.command === undefined || isCommandToolName(tool.command) ? [] : [
+        typed(["command_tools", index, "command"], `must be an argument name: ${COMMAND_TOOL_NAME_RULE}`)
       ]
     ];
     return issues.length > 0 ? issues : firstClaim(tool.name, index);
@@ -2327,17 +2331,34 @@ function getNonCommandToolInputKind(toolName) {
 function getCommandFromToolInput(input) {
   if (!input || typeof input !== "object")
     return;
+  const command = readOwnToolInputValue(input, "command");
+  return isNonEmptyString(command) ? command : undefined;
+}
+function getCommandsFromToolInput(input, argument) {
+  if (!input || typeof input !== "object")
+    return [];
+  const value = readOwnToolInputValue(input, argument);
+  if (!Array.isArray(value))
+    return isNonEmptyString(value) ? [value] : [];
+  assertSafeToolInputObject(value);
+  if (value.length > TOOL_INPUT_LIMITS.maxNodes)
+    throwToolInputLimit();
+  return Array.from(value.keys(), (index) => readOwnToolInputValue(value, index)).filter(isNonEmptyString);
+}
+function readOwnToolInputValue(input, key) {
   assertSafeToolInputObject(input);
-  const descriptor = Object.getOwnPropertyDescriptor(input, "command");
+  const descriptor = Object.getOwnPropertyDescriptor(input, key);
   if (!descriptor) {
-    if ("command" in input)
+    if (key in input)
       throwToolInputLimit();
     return;
   }
   if (descriptor.get || descriptor.set)
     throwToolInputLimit();
-  const command = descriptor.value;
-  return typeof command === "string" && command !== "" ? command : undefined;
+  return descriptor.value;
+}
+function isNonEmptyString(value) {
+  return typeof value === "string" && value !== "";
 }
 function extractPathLikeToolValues(input, pathLikeKeys) {
   return collectToolInputStrings(input, pathLikeKeys, false);
@@ -3403,7 +3424,11 @@ function mergeCommandTools(userConfig, projectConfig) {
 function toCommandToolDeclaration(entry) {
   if (typeof entry === "string")
     return { name: entry };
-  return entry.cwd === undefined ? { name: entry.name } : { name: entry.name, cwd: entry.cwd };
+  return {
+    name: entry.name,
+    ...entry.cwd === undefined ? {} : { cwd: entry.cwd },
+    ...entry.command === undefined ? {} : { command: entry.command }
+  };
 }
 function applyOverrides(rules, overrides) {
   return rules.flatMap((rule) => {
