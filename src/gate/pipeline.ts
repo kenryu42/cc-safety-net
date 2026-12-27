@@ -148,7 +148,18 @@ export function evaluateGuard(
   if (declarationSnapshot && declaration && firstCommand) {
     const evaluateDeclaredCommand = (command: string): GuardEvaluation => {
       const promotion = promoteDeclaredCommandTool(
-        invocation,
+        commandArgument === undefined
+          ? invocation
+          : {
+              ...invocation,
+              input: Object.defineProperties(
+                {},
+                {
+                  ...Object.getOwnPropertyDescriptors(invocation.input),
+                  [commandArgument]: { value: command, enumerable: true },
+                },
+              ),
+            },
         command,
         declaration.cwd,
         options.environment.paths,

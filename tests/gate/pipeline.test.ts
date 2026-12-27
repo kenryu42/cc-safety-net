@@ -501,6 +501,16 @@ describe('a tool the user declared as a command tool', () => {
     expect(evaluation.promotedInvocation).toMatchObject({ command: 'git reset --hard' });
   });
 
+  test('each command of a declared array argument is evaluated without its sibling commands', () => {
+    const evaluation = evaluate(
+      unknown('ctx_batch', { commands: ['echo hi', 'git reset --hard'], queries: ['hi'] }),
+    );
+    expect(evaluation.promotedInvocation?.input).toEqual({
+      commands: 'git reset --hard',
+      queries: ['hi'],
+    });
+  });
+
   test('a directory change in one array command does not carry into the next', () => {
     expect(
       verdict(evaluate(unknown('ctx_batch', { commands: [`cd ${home}`, 'rm -rf build'] }))),
