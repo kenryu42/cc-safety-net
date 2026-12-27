@@ -2257,7 +2257,7 @@ function matchDangerousInterpreterCode(codeArg, options, trace) {
 }
 function isInterpreterShellParseNoise(nested, codeArg) {
   const textHitRescannedAsCode = nested.ruleId === "raw-text.dangerous-command";
-  const parseFailureOnBalancedQuotes = (nested.reason.startsWith(import_reasons.REASON_UNSUPPORTED_HEREDOC_SYNTAX) || nested.reason === import_reasons.REASON_STRICT_UNPARSEABLE) && !import_tokens5.hasUnclosedQuotes(codeArg);
+  const parseFailureOnBalancedQuotes = (nested.reason.startsWith(import_reasons.REASON_UNSUPPORTED_HEREDOC_SYNTAX) || nested.reason === import_reasons.REASON_STRICT_UNPARSEABLE) && (!import_tokens5.hasUnclosedQuotes(codeArg) || import_interpreters.stringLiteralsCloseWithoutExecSink(codeArg));
   return textHitRescannedAsCode || parseFailureOnBalancedQuotes;
 }
 function enabledBlockResult(match, policy) {
