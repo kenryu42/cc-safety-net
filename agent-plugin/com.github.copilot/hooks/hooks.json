@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "hooks": {
+    "preToolUse": [
+      {
+        "type": "command",
+        "bash": "node \"$CC_SAFETY_NET_PLUGIN_ROOT/dist/bin/cc-safety-net.js\" hook --copilot-cli",
+        "powershell": "node (Join-Path $env:CC_SAFETY_NET_PLUGIN_ROOT 'dist/bin/cc-safety-net.js') hook --copilot-cli",
+        "env": {
+          "CC_SAFETY_NET_PLUGIN_ROOT": "${PLUGIN_ROOT}"
+        },
+        "timeoutSec": 30
+      }
+    ]
+  }
+}
