@@ -13,6 +13,8 @@ export const ja: Messages = {
   navSettings: '設定',
   navUnsaved: '未保存',
   documentation: 'ドキュメント',
+  policyGuide: 'ポリシー設定ガイド',
+  troubleshootAgents: 'エージェントのトラブルシューティング',
   loading: '読み込み中…',
   dismissMessage: 'メッセージを閉じる',
   cancel: 'キャンセル',

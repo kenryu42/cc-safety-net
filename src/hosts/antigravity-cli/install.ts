@@ -22,8 +22,8 @@ export function planAntigravityCliInstall(environment: Environment) {
         ? [['agy', 'plugin', 'enable', ANTIGRAVITY_PLUGIN_NAME] as const]
         : []),
     ] satisfies NativeCommand[],
-    update: existsSync(getAntigravityPluginDir(environment.home)),
-  };
+    operation: existsSync(getAntigravityPluginDir(environment.home)) ? 'update' : 'install',
+  } as const;
 }
 
 export function planAntigravityCliUninstall(environment: Environment) {

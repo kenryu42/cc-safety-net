@@ -13,6 +13,8 @@ export const zhCN: Messages = {
   navSettings: '设置',
   navUnsaved: '未保存',
   documentation: '文档',
+  policyGuide: '策略配置指南',
+  troubleshootAgents: '排查智能体接入问题',
   loading: '加载中…',
   dismissMessage: '关闭消息',
   cancel: '取消',

@@ -28,6 +28,7 @@ type FlowOptions = Omit<
 type Invocation = 'install' | 'uninstall' | 'update';
 
 type FlowSpec = {
+  interactive?: boolean;
   seed?: TreeSpec;
   seedTmp?: TreeSpec;
   env?: Record<string, string>;
@@ -101,7 +102,9 @@ export async function runCommandFlow(spec: FlowSpec) {
     spec.extraCommands,
   );
 
-  const output = createFakeOutput({ isTTY: false });
+  const isTTY = spec.interactive ?? false;
+  const input = createFakeInput({ isTTY });
+  const output = createFakeOutput({ isTTY });
   const errors: string[] = [];
   const warnings: string[] = [];
   const reportedError = console.error;
@@ -113,7 +116,7 @@ export async function runCommandFlow(spec: FlowSpec) {
     warnings.push(args.map((arg) => String(arg)).join(' '));
   };
   const callOptions = {
-    input: createFakeInput({ isTTY: false }) as unknown as NodeJS.ReadStream,
+    input: input as unknown as NodeJS.ReadStream,
     output: output as unknown as NodeJS.WriteStream,
     ...spec.options?.(home),
   };
@@ -121,10 +124,14 @@ export async function runCommandFlow(spec: FlowSpec) {
   const previousCwd = process.cwd();
   process.chdir(root);
   const reportedCwd = process.cwd();
-  const run = (invoke: Invocation) =>
-    invoke === 'update'
-      ? runUpdateCommand(args, callOptions)
-      : runInstallCommand(invoke, args, callOptions);
+  const run = (invoke: Invocation) => {
+    const result =
+      invoke === 'update'
+        ? runUpdateCommand(args, callOptions)
+        : runInstallCommand(invoke, args, callOptions);
+    if (isTTY) queueMicrotask(() => input.press('return'));
+    return result;
+  };
   const exitCodes = await withProcessEnv(
     isolationEnv(home, {
       ...fakeBin.env,

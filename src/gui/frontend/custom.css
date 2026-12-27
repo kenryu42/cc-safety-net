@@ -604,6 +604,10 @@ button.icon-only {
   color: var(--ink);
 }
 
+.page-head .link-button {
+  white-space: normal;
+}
+
 input[type='search'],
 input[type='text'],
 input[type='number'],
@@ -1459,6 +1463,7 @@ details[open] > summary::before,
   border-radius: 0;
   font-weight: 600;
   text-align: left;
+  white-space: normal;
 }
 
 .group-toggle:hover:not(:disabled) {
@@ -2469,5 +2474,11 @@ button.chip:hover:not(:disabled) {
   .detail-rows div {
     grid-template-columns: minmax(0, 1fr);
     gap: 0;
+  }
+}
+
+@media (max-width: 344px) {
+  .sidenav a {
+    padding-inline: 6px;
   }
 }

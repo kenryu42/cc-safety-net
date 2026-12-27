@@ -89,7 +89,11 @@ import {
   verifyOpenClawPluginRuntime,
 } from '@/hosts/openclaw/install';
 import { getOpenCodeInstallPlan, uninstallOpenCode } from '@/hosts/opencode/install';
-import { getPiSettingsPath, isPiSafetyNetPackageSource } from '@/hosts/pi/detect';
+import {
+  detect as detectPi,
+  getPiSettingsPath,
+  isPiSafetyNetPackageSource,
+} from '@/hosts/pi/detect';
 import { installQwenCode, uninstallQwenCode } from '@/hosts/qwen-code/install';
 import { defaultVersionFetcher, type VersionFetcher } from '@/hosts/system-info';
 import { VSCODE_COPILOT_PLUGIN_METHOD } from '@/hosts/vscode/detect';
@@ -105,12 +109,12 @@ type NativeInstallTarget = Exclude<
   ConfigInstallTarget | ManagedArtifactTarget | 'vscode'
 >;
 type NativeInstallPlan = {
+  operation: 'install' | 'reinstall' | 'update';
   commands: readonly NativeCommand[];
   message?: string;
 
   cleanupCommands?: readonly NativeCommand[];
   afterInstall?: () => Promise<void>;
-  update?: boolean;
   timeoutMs?: number;
 };
 type InstallTargetSelection = readonly InstallTarget[] | null | 'update';
@@ -139,12 +143,10 @@ type UpdateCommandOptions = {
 };
 
 type NativeInstallDefinition = {
-  installCommands:
-    | readonly NativeCommand[]
-    | ((
-        environment: Environment,
-        codexPluginListOutput?: string | null,
-      ) => NativeInstallPlan | Promise<NativeInstallPlan>);
+  installCommands: (
+    environment: Environment,
+    codexPluginListOutput?: string | null,
+  ) => NativeInstallPlan | Promise<NativeInstallPlan>;
   uninstallCommands?:
     | readonly NativeCommand[]
     | ((environment: Environment) => {
@@ -226,7 +228,7 @@ const NATIVE_INSTALLS: Record<NativeInstallTarget, NativeInstallDefinition> = {
         cleanupCommands: hasClaudeInstalledPlugin(environment, CLAUDE_LEGACY_PLUGIN_ID)
           ? ([['claude', 'plugin', 'uninstall', CLAUDE_LEGACY_PLUGIN_ID]] as const)
           : [],
-        update,
+        operation: update ? 'update' : 'install',
       };
     },
     uninstallCommands: [
@@ -250,7 +252,7 @@ const NATIVE_INSTALLS: Record<NativeInstallTarget, NativeInstallDefinition> = {
         cleanupCommands: hasCodexLegacyPlugin(pluginList)
           ? ([['codex', 'plugin', 'remove', 'safety-net@cc-marketplace']] as const)
           : [],
-        update,
+        operation: update ? 'update' : 'install',
       };
     },
     uninstallCommands: [
@@ -277,7 +279,7 @@ const NATIVE_INSTALLS: Record<NativeInstallTarget, NativeInstallDefinition> = {
             ['copilot', 'plugin', 'update', COPILOT_PLUGIN_ID],
           ],
           cleanupCommands,
-          update: true,
+          operation: 'update',
         };
 
       return {
@@ -290,6 +292,7 @@ const NATIVE_INSTALLS: Record<NativeInstallTarget, NativeInstallDefinition> = {
           ['copilot', 'plugin', 'install', COPILOT_PLUGIN_ID],
         ],
         cleanupCommands,
+        operation: 'install',
       };
     },
     uninstallCommands: [
@@ -303,7 +306,7 @@ const NATIVE_INSTALLS: Record<NativeInstallTarget, NativeInstallDefinition> = {
       if (detection.status === 'configured')
         return {
           commands: [['gemini', 'extensions', 'update', 'gemini-safety-net']],
-          update: true,
+          operation: 'update',
         };
       if (detection.status === 'disabled')
         return {
@@ -311,9 +314,10 @@ const NATIVE_INSTALLS: Record<NativeInstallTarget, NativeInstallDefinition> = {
             ['gemini', 'extensions', 'update', 'gemini-safety-net'],
             ['gemini', 'extensions', 'enable', 'gemini-safety-net'],
           ],
-          update: true,
+          operation: 'update',
         };
       return {
+        operation: 'install',
         commands: [
           [
             'gemini',
@@ -334,6 +338,7 @@ const NATIVE_INSTALLS: Record<NativeInstallTarget, NativeInstallDefinition> = {
         join(getOpenClawPluginDir(environment), OPENCLAW_PLUGIN_ENTRY_FILE),
       );
       return {
+        operation: pluginWasAbsent ? 'install' : 'reinstall',
         commands: getOpenClawInstallCommands(),
         afterInstall: () => verifyOpenClawPluginRuntime(pluginWasAbsent),
       };
@@ -348,7 +353,11 @@ const NATIVE_INSTALLS: Record<NativeInstallTarget, NativeInstallDefinition> = {
     installCommands: getOpenCodeInstallPlan,
   },
   pi: {
-    installCommands: [['pi', 'install', 'npm:cc-safety-net']],
+    installCommands: (environment) => ({
+      operation:
+        detectPi({ environment, cwd: process.cwd() }).status === 'n/a' ? 'install' : 'reinstall',
+      commands: [['pi', 'install', 'npm:cc-safety-net']],
+    }),
     uninstallCommands: [['pi', 'uninstall', 'npm:cc-safety-net']],
   },
   'deepseek-harness': {
@@ -532,22 +541,20 @@ async function installNativeTarget(
   environment: Environment,
   updating = false,
   codexPluginListOutput?: string | null,
-): Promise<string> {
+) {
   const definition = NATIVE_INSTALLS[target];
   definition.beforeInstall?.(environment);
-  const plan =
-    typeof definition.installCommands === 'function'
-      ? await definition.installCommands(environment, codexPluginListOutput)
-      : { commands: definition.installCommands };
+  const plan = await definition.installCommands(environment, codexPluginListOutput);
   await runNativeCommands(plan.commands, { timeoutMs: plan.timeoutMs });
   await runNativeCleanupCommands(plan.cleanupCommands ?? []);
   await plan.afterInstall?.();
-  return [
-    `${plan.update || updating ? 'Updated' : 'Installed'} ${getIntegrationDisplayName(target)} integration`,
+  const message = [
+    `${plan.operation === 'update' || updating ? 'Updated' : 'Installed'} ${getIntegrationDisplayName(target)} integration`,
     plan.message ?? definition.postInstallMessage,
   ]
     .filter(Boolean)
     .join('\n');
+  return { message, installed: plan.operation === 'install' && !updating };
 }
 
 async function uninstallNativeTarget(
@@ -591,19 +598,21 @@ function runConfigInstallTarget(
   target: ConfigInstallTarget,
   environment: Environment,
   updating = false,
-): string {
+) {
   if (action === 'install' && !updating) clearNpxSafetyNetCache(environment);
   const result = CONFIG_INSTALLS[target][action](environment);
   const name = getIntegrationDisplayName(target);
   const pastTense = action !== 'install' ? 'Uninstalled' : updating ? 'Updated' : 'Installed';
 
-  return action === 'install' && result.alreadyInstalled
-    ? updating
-      ? `${name} hook up to date in ${result.path}`
-      : `${name} hook already installed in ${result.path}`
-    : action === 'uninstall' && !result.alreadyInstalled
-      ? `${name} hook not installed in ${result.path}`
-      : `${pastTense} ${name} hook ${action === 'install' ? 'in' : 'from'} ${result.path}`;
+  const message =
+    action === 'install' && result.alreadyInstalled
+      ? updating
+        ? `${name} hook up to date in ${result.path}`
+        : `${name} hook already installed in ${result.path}`
+      : action === 'uninstall' && !result.alreadyInstalled
+        ? `${name} hook not installed in ${result.path}`
+        : `${pastTense} ${name} hook ${action === 'install' ? 'in' : 'from'} ${result.path}`;
+  return { message, installed: action === 'install' && !updating && !result.alreadyInstalled };
 }
 
 const MANAGED_ARTIFACT_INSTALLS: Record<
@@ -658,7 +667,7 @@ async function runManagedArtifactInstallTarget(
   target: ManagedArtifactTarget,
   environment: Environment,
   updating = false,
-): Promise<string> {
+) {
   const definition = MANAGED_ARTIFACT_INSTALLS[target];
   if (action === 'uninstall') await definition.beforeUninstall?.(environment);
   const result =
@@ -678,7 +687,10 @@ async function runManagedArtifactInstallTarget(
       : `${name} plugin not installed at ${result.path}`
     : `${pastTense} ${name} plugin ${action === 'install' ? 'at' : 'from'} ${result.path}`;
 
-  return [message, noChange ? undefined : definition.restartNote].filter(Boolean).join('\n');
+  return {
+    message: [message, noChange ? undefined : definition.restartNote].filter(Boolean).join('\n'),
+    installed: action === 'install' && !updating && !noChange,
+  };
 }
 
 const INSTALL_EXTRAS: Partial<
@@ -809,31 +821,28 @@ async function runSingleInstallTarget(
   environment: Environment,
   updating = false,
   codexPluginListOutput?: string | null,
-): Promise<string> {
-  if (target === 'vscode') return VSCODE_STEPS[action];
+): Promise<{ message: string; installed?: boolean }> {
+  if (target === 'vscode') return { message: VSCODE_STEPS[action] };
   const extras = INSTALL_EXTRAS[target];
   if (action === 'install') extras?.beforeInstall?.(environment, updating);
   if (action === 'uninstall') extras?.beforeUninstall?.(environment);
-  if (isConfigInstallTarget(target))
-    return [
-      runConfigInstallTarget(action, target, environment, updating),
-      action === 'uninstall' ? await extras?.afterUninstall?.(environment) : undefined,
-    ]
-      .filter(Boolean)
-      .join('\n');
   if (isManagedArtifactTarget(target))
     return runManagedArtifactInstallTarget(action, target, environment, updating);
-  if (action === 'uninstall')
-    return target === 'opencode'
-      ? uninstallOpenCodeTarget(environment)
-      : uninstallNativeTarget(target, environment);
-
-  return [
-    await installNativeTarget(target, environment, updating, codexPluginListOutput),
-    await extras?.afterInstall?.(environment),
-  ]
-    .filter(Boolean)
-    .join('\n');
+  const result = isConfigInstallTarget(target)
+    ? runConfigInstallTarget(action, target, environment, updating)
+    : action === 'install'
+      ? await installNativeTarget(target, environment, updating, codexPluginListOutput)
+      : {
+          message:
+            target === 'opencode'
+              ? uninstallOpenCodeTarget(environment)
+              : await uninstallNativeTarget(target, environment),
+        };
+  const note =
+    action === 'install'
+      ? await extras?.afterInstall?.(environment)
+      : await extras?.afterUninstall?.(environment);
+  return note ? { ...result, message: `${result.message}\n${note}` } : result;
 }
 
 function parseUpdateArgs(args: readonly string[]): void {
@@ -976,7 +985,7 @@ async function updateInstalledIntegrations(options: UpdateCommandOptions): Promi
           true,
           detected.codexPluginListOutput,
         ).then(
-          (message) => ({ message, failed: false }),
+          (result) => ({ message: result.message, failed: false }),
           (error: unknown) => ({ message: formatInstallError(error), failed: true }),
         );
       }),
@@ -1051,6 +1060,7 @@ export async function runInstallCommand(
 
     const output = options.output ?? process.stdout;
 
+    let installed = false;
     await runInstallTargetsInOrder(targets, async (target) => {
       if (target === 'kimi-code' && action === 'install') {
         const method = await resolveKimiInstallMethod(options, environment);
@@ -1063,13 +1073,16 @@ export async function runInstallCommand(
           return;
         }
       }
-      const message = await awaitWithSpinner(runSingleInstallTarget(action, target, environment), {
+      const result = await awaitWithSpinner(runSingleInstallTarget(action, target, environment), {
         loadingMessage: `${action === 'install' ? 'Installing' : 'Uninstalling'} ${getIntegrationDisplayName(target)} integration…`,
         output,
       });
-      output.write(`${message}\n`);
+      output.write(`${result.message}\n`);
+      if (result.installed) installed = true;
     });
 
+    if (installed && canPromptInstallTargets(options.input, output))
+      output.write('Verify your setup in a new session at https://ccsafetynet.com/verify\n');
     return 0;
   } catch (e) {
     console.error(formatInstallError(e));

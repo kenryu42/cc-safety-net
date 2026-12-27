@@ -115,7 +115,13 @@ export async function planDeepSeekHarnessInstall(
     ...(desktop.cli ? [{ profile: 'desktop', label: 'Desktop', dsh: [desktop.cli] as const }] : []),
     ...(web ? [{ profile: 'web', label: 'web', dsh: NPX_DSH }] : []),
   ];
+  const installed = listInstalledDeepSeekHarnessProfiles(environment);
   return {
+    operation: targets.every((target) =>
+      installed.some((profile) => profile.name === target.profile),
+    )
+      ? 'reinstall'
+      : 'install',
     timeoutMs: DSH_DOWNLOAD_TIMEOUT_MS,
     commands: targets.map(
       (target) =>
@@ -145,7 +151,7 @@ export async function planDeepSeekHarnessInstall(
       `Added ${PACKAGE_NAME} to the DeepSeek Harness ${describeProfiles(targets)}.`,
       ...(desktop.profile && !desktop.cli ? [desktopNotFound('add')] : []),
     ].join('\n'),
-  };
+  } as const;
 }
 
 function describeProfiles(targets: readonly { label: string }[]): string {

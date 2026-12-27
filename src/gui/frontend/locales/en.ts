@@ -13,6 +13,8 @@ export const en = {
   navSettings: 'Settings',
   navUnsaved: 'Unsaved',
   documentation: 'Documentation',
+  policyGuide: 'Policy configuration guide',
+  troubleshootAgents: 'Troubleshoot an agent',
   loading: 'Loading…',
   dismissMessage: 'Dismiss message',
   cancel: 'Cancel',

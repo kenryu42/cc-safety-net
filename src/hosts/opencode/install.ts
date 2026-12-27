@@ -9,7 +9,7 @@ import {
   stripJsonComments,
   type TextRange,
 } from '@/core/io/jsonc';
-import { readRecord } from '@/hosts/detect/context';
+import { readRecord, readStateFile } from '@/hosts/detect/context';
 import { runNativeCommand } from '@/hosts/install/native';
 import type { InstallResult } from '@/hosts/install/types';
 
@@ -97,17 +97,15 @@ export async function getOpenCodeInstallPlan(environment: Environment) {
         );
       }
     }
+    const added = await runNativeCommand(['opencode', 'plugin', 'add', OPENCODE_CACHE_PACKAGE], {
+      stdoutOnly: true,
+    });
+    const update = added.includes('is already configured in');
+    if (update) await waitForOpenCodePluginRow();
     return {
-      commands: [],
+      operation: update ? 'update' : 'install',
+      commands: update ? ([['opencode', 'plugin', 'update', OPENCODE_CACHE_PACKAGE]] as const) : [],
       afterInstall: async () => {
-        const added = await runNativeCommand(
-          ['opencode', 'plugin', 'add', OPENCODE_CACHE_PACKAGE],
-          { stdoutOnly: true },
-        );
-        if (added.includes('is already configured in')) {
-          await waitForOpenCodePluginRow();
-          await runNativeCommand(['opencode', 'plugin', 'update', OPENCODE_CACHE_PACKAGE]);
-        }
         const output = await waitForOpenCodePluginRow();
         if (!/^cc-safety-net\s+\S+\s+cc-safety-net@latest\s*$/m.test(output)) {
           throw new Error(
@@ -127,13 +125,18 @@ export async function getOpenCodeInstallPlan(environment: Environment) {
           );
         }
       },
-    };
+    } as const;
   }
+  const installed = getOpenCodeConfigPaths(environment).some((path) => {
+    const config = readStateFile(path, stripJsonComments);
+    return config.kind === 'ok' && hasOpenCodePlugin(config.value);
+  });
   clearOpenCodeCache(environment);
   return {
-    commands: [['opencode', 'plugin', '-g', '-f', OPENCODE_CACHE_PACKAGE]] as const,
+    operation: installed ? 'reinstall' : 'install',
+    commands: [['opencode', 'plugin', '-g', '-f', OPENCODE_CACHE_PACKAGE]],
     afterInstall: () => verifyOpenCodePluginRuntime(environment),
-  };
+  } as const;
 }
 
 function readOpenCodePluginStates(pluginListOutput: string | null | undefined) {

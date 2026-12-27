@@ -26,6 +26,43 @@ const TARGET_FLAGS =
 
 afterEach(removeTempRoots);
 
+const selectCursorAndQwen = () => ({
+  probeTargets: () => true,
+  detectConfiguredTargets: async () => [],
+  selectTargets: async () => ['cursor', 'qwen-code'] as const,
+});
+
+const verificationUrl = 'https://ccsafetynet.com/verify';
+
+test('a terminal install links to verification once after new integrations, never on a repeat or removal', async () => {
+  const result = await flow({
+    invoke: ['install', 'install', 'uninstall'],
+    interactive: true,
+    options: selectCursorAndQwen,
+  });
+  expect(result.exitCode).toEqual([0, 0, 0]);
+  const output = result.lines.join('\n');
+  expect(output.match(/https:\/\/ccsafetynet\.com\/\S+/g)).toEqual([verificationUrl]);
+  expect(output.indexOf(verificationUrl)).toBeGreaterThan(output.indexOf('Installed Qwen Code'));
+  expect(output.indexOf(verificationUrl)).toBeLessThan(output.indexOf('already installed'));
+});
+
+test('instructions and partial failures do not send the user to verification', async () => {
+  const manual = await flow({ invoke: 'install', interactive: true, args: ['--vscode'] });
+  const failed = await flow({
+    invoke: 'install',
+    interactive: true,
+    seed: { '.qwen': 'not a directory' },
+    options: selectCursorAndQwen,
+  });
+  expect(manual.exitCode).toBe(0);
+  expect(failed.exitCode).toBe(1);
+  expect(failed.lines.join('\n')).toContain('Installed Cursor');
+  expect([...manual.lines, ...failed.lines].join('\n')).not.toMatch(
+    /ccsafetynet\.com\/(verify|docs\/quickstart)/,
+  );
+});
+
 test('a bare non-interactive install names every target flag', async () => {
   const result = await flow({ invoke: 'install' });
 
@@ -553,6 +590,33 @@ const installedPlugins = (...ids: readonly string[]) =>
   `${JSON.stringify({ plugins: Object.fromEntries(ids.map((id) => [id, ['kenryu42/cc-marketplace']])) })}\n`;
 const enabledPlugins = (enabled: boolean) =>
   `${JSON.stringify({ enabledPlugins: { [CLAUDE_PLUGIN]: enabled } })}\n`;
+
+test('terminal verification distinguishes native installs and managed files from updates', async () => {
+  const native = {
+    interactive: true,
+    invoke: 'install' as const,
+    args: ['--claude-code'],
+    script: [{ command: 'claude' }],
+  };
+  const added = await flow(native);
+  const updated = await flow({
+    ...native,
+    seed: { '.claude/plugins/installed_plugins.json': installedPlugins(CLAUDE_PLUGIN) },
+  });
+  const managed = await flow({
+    interactive: true,
+    invoke: ['install', 'install'],
+    args: ['--hermes-agent'],
+    script: [{ command: 'hermes', args: ['plugins', 'enable'] }],
+    seed: { [`${DEFAULT_HERMES_HOME}/config.yaml`]: 'plugins:\n  enabled:\n    - cc-safety-net\n' },
+  });
+  expect(added.exitCode).toBe(0);
+  expect(updated.exitCode).toBe(0);
+  expect(managed.exitCode).toEqual([0, 0]);
+  expect(added.lines.join('\n')).toContain(verificationUrl);
+  expect(updated.lines.join('\n')).not.toMatch(/ccsafetynet\.com\/(verify|docs\/quickstart)/);
+  expect(managed.lines.filter((line) => line.includes(verificationUrl))).toHaveLength(1);
+});
 
 test('Claude Code adds the marketplace, then updates and enables what is already there', async () => {
   const script = [{ command: 'claude' }];
@@ -1326,6 +1390,75 @@ const openclawCalls = [
   'openclaw plugins inspect cc-safety-net --runtime --json\t<root>',
 ].sort();
 
+const installedOpenClaw = {
+  '.openclaw/extensions/cc-safety-net/index.js': `${buildOpenClawArtifactHeader('dev')}export default {};\n`,
+  '.openclaw/extensions/cc-safety-net/openclaw.plugin.json': '{"id":"cc-safety-net"}\n',
+  '.openclaw/extensions/cc-safety-net/package.json': '{"name":"cc-safety-net"}\n',
+};
+
+test.each([
+  [
+    'OpenCode v2',
+    (existing: boolean) => ({
+      args: ['--opencode'],
+      script: existing
+        ? openCodeV2Script(
+            undefined,
+            'Plugin "cc-safety-net@latest" is already configured in <home>/.config/opencode/opencode.json\n',
+          )
+        : openCodeV2Script(),
+    }),
+  ],
+  [
+    'OpenCode v1',
+    (existing: boolean) => ({
+      args: ['--opencode'],
+      script: opencodeScript(opencodePackage('export const CCSafetyNetPlugin = () => ({});\n')),
+      seed: existing
+        ? { '.config/opencode/opencode.jsonc': '{"plugin":["cc-safety-net@latest"]}' }
+        : undefined,
+    }),
+  ],
+  [
+    'Pi',
+    (existing: boolean) => ({
+      args: ['--pi'],
+      script: [{ command: 'pi' }],
+      seed: existing
+        ? { '.pi/agent/settings.json': '{"packages":["npm:cc-safety-net"]}' }
+        : undefined,
+    }),
+  ],
+  [
+    'OpenClaw',
+    (existing: boolean) => ({
+      args: ['--openclaw'],
+      script: openclawScript('loaded'),
+      seed: existing ? installedOpenClaw : undefined,
+    }),
+  ],
+  [
+    'DeepSeek Harness',
+    (existing: boolean) => ({
+      args: ['--deepseek-harness'],
+      env: { DSH_HOME: '<home>/.dsh' },
+      seed: {
+        '.dsh/profiles/work/package.json': dshManifest(['cc-safety-net']),
+        [DSH_WEB_PROFILE]: existing ? dshManifest(['cc-safety-net']) : '{}',
+      },
+      seedTmp: { 'web-profile/package.json': dshManifest(['cc-safety-net']) },
+      script: dshWebAdd('<root>/tmp/web-profile'),
+    }),
+  ],
+] as const)('%s shows the verification link only for a fresh install', async (_, spec) => {
+  const fresh = await flow({ invoke: 'install', interactive: true, ...spec(false) });
+  const repeat = await flow({ invoke: 'install', interactive: true, ...spec(true) });
+  expect(fresh.exitCode).toBe(0);
+  expect(repeat.exitCode).toBe(0);
+  expect(fresh.lines.filter((line) => line.includes(verificationUrl))).toHaveLength(1);
+  expect(repeat.lines.filter((line) => line.includes(verificationUrl))).toHaveLength(0);
+});
+
 test('OpenClaw installs the packaged plugin and verifies that it loaded', async () => {
   const result = await flow({
     invoke: 'install',
@@ -1394,11 +1527,7 @@ test('an installed OpenClaw plugin the user disabled stays disabled', async () =
     invoke: 'install',
     args: ['--openclaw'],
     script: openclawScript('disabled'),
-    seed: {
-      '.openclaw/extensions/cc-safety-net/index.js': `${buildOpenClawArtifactHeader('dev')}export default {};\n`,
-      '.openclaw/extensions/cc-safety-net/openclaw.plugin.json': '{"id":"cc-safety-net"}\n',
-      '.openclaw/extensions/cc-safety-net/package.json': '{"name":"cc-safety-net"}\n',
-    },
+    seed: installedOpenClaw,
   });
 
   expect(result).toMatchObject({

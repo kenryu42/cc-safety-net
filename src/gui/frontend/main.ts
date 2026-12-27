@@ -21,6 +21,12 @@ type TextKey = {
 const translatedAttributes = ['title', 'aria-label', 'placeholder'];
 
 const translatePage = () => {
+  const docs = { en: '/docs', ja: '/docs/ja', 'zh-CN': '/docs/zh-Hans' }[locale];
+  document
+    .querySelectorAll<HTMLAnchorElement>('a[href^="https://ccsafetynet.com/docs"]')
+    .forEach((link) => {
+      link.pathname = link.pathname.replace('/docs', docs);
+    });
   document.querySelectorAll<HTMLElement>('[data-i18n]').forEach((element) => {
     element.textContent = t[element.dataset.i18n as TextKey];
   });
