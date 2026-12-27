@@ -47,7 +47,7 @@ import {
   containsDangerousCode,
   extractInterpreterCodeArg,
   extractInterpreterExecutableSources,
-  stringLiteralsCloseAndNoneSelfExecutes,
+  stringLiteralsCloseWithoutExecSink,
   isInterpreterDisplayOnly,
   isNodeOrPythonInterpreter,
   isInterpreterSyntaxCheck,
@@ -919,7 +919,7 @@ function isInterpreterShellParseNoise(nested: AnalyzeBlockResult, codeArg: strin
   const parseFailureOnBalancedQuotes =
     (nested.reason.startsWith(REASON_UNSUPPORTED_HEREDOC_SYNTAX) ||
       nested.reason === REASON_STRICT_UNPARSEABLE) &&
-    (!hasUnclosedQuotes(codeArg) || stringLiteralsCloseAndNoneSelfExecutes(codeArg));
+    (!hasUnclosedQuotes(codeArg) || stringLiteralsCloseWithoutExecSink(codeArg));
   return textHitRescannedAsCode || parseFailureOnBalancedQuotes;
 }
 

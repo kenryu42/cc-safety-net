@@ -554,9 +554,9 @@ function scanStringLiterals(code: string) {
 const SELF_EXECUTING_LITERAL = /`|%x|\bqx\b/;
 const SHELL_COMMAND_SUBSTITUTION = '$(';
 
-export function stringLiteralsCloseAndNoneSelfExecutes(code: string): boolean {
+export function stringLiteralsCloseWithoutExecSink(code: string): boolean {
   return (
-    !SELF_EXECUTING_LITERAL.test(code) &&
+    !INTERPRETER_EXEC_SINK.test(code) &&
     !code.includes(SHELL_COMMAND_SUBSTITUTION) &&
     !scanStringLiterals(code).unclosed
   );
