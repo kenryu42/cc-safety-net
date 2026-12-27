@@ -476,20 +476,10 @@ export function containsDangerousCode(
 function execCallReceivesDangerousLiteral(code: string, scanWork?: { units: number }): boolean {
   const hasSelfExecutingLiteral = /`|%x|\bqx\b/.test(code);
   if (hasSelfExecutingLiteral) return true;
+  const scan = scanStringLiterals(code);
+  if (scan.unclosed) return true;
   const masked = code.split('');
-  const literals: { start: number; text: string }[] = [];
-  for (let index = 0; index < code.length; index++) {
-    const quote = code[index];
-    if (quote !== "'" && quote !== '"') continue;
-    const delimiter = code.startsWith(quote.repeat(3), index) ? quote.repeat(3) : quote;
-    const start = index + delimiter.length;
-    let end = start;
-    while (end < code.length && !code.startsWith(delimiter, end)) end += code[end] === '\\' ? 2 : 1;
-    if (end >= code.length) return true;
-    literals.push({ start, text: code.slice(start, end) });
-    masked.fill(' ', index, end + delimiter.length);
-    index = end + delimiter.length - 1;
-  }
+  scan.literals.forEach((literal) => masked.fill(' ', literal.open, literal.close));
   const plain = masked.join('');
   const calls = Array.from(plain.matchAll(/([\w$]+(?:\s*\.\s*[\w$]+)*)\s*\(/g))
     .filter((call) => INTERPRETER_EXEC_SINK.test(call[1] ?? ''))
@@ -501,7 +491,7 @@ function execCallReceivesDangerousLiteral(code: string, scanWork?: { units: numb
     firstArgumentHasName(plain, call.start),
   );
   if (execCallMayReceiveAnyLiteral) return true;
-  return literals.some((literal) => {
+  return scan.literals.some((literal) => {
     const followsParenlessSink = /\b(?:system|exec|spawn|popen)\s*$/.test(
       plain.slice(0, literal.start),
     );
@@ -510,7 +500,7 @@ function execCallReceivesDangerousLiteral(code: string, scanWork?: { units: numb
     );
     return (
       (followsParenlessSink || insideExecCall) &&
-      interpreterCodeHasDangerousText(literal.text, scanWork)
+      interpreterCodeHasDangerousText(code.slice(literal.start, literal.end), scanWork)
     );
   });
 }
@@ -540,29 +530,41 @@ export function firstArgumentHasName(masked: string, start: number): boolean {
 const INTERPRETER_EXEC_SINK =
   /`|%x|\b(?:system|exec|spawn|popen|subprocess|child_process|open3|eval|fork|qx)/i;
 
-function stripStringLiterals(code: string): string {
-  const parts: string[] = [];
-  let plainStart = 0;
-  let i = 0;
-  while (i < code.length) {
-    const quote = code[i];
+function scanStringLiterals(code: string) {
+  const literals: { open: number; start: number; end: number; close: number }[] = [];
+  let index = 0;
+  while (index < code.length) {
+    const quote = code[index];
     if (quote !== "'" && quote !== '"') {
-      i++;
+      index++;
       continue;
     }
-    const delimiter = code.startsWith(quote.repeat(3), i) ? quote.repeat(3) : quote;
-    let end = i + delimiter.length;
+    const delimiter = code.startsWith(quote.repeat(3), index) ? quote.repeat(3) : quote;
+    const start = index + delimiter.length;
+    let end = start;
     while (end < code.length && !code.startsWith(delimiter, end)) {
       end += code[end] === '\\' ? 2 : 1;
     }
-
-    if (end >= code.length) break;
-    parts.push(code.slice(plainStart, i), ' ');
-    i = end + delimiter.length;
-    plainStart = i;
+    if (end >= code.length) return { literals, unclosed: true };
+    literals.push({ open: index, start, end, close: end + delimiter.length });
+    index = end + delimiter.length;
   }
-  parts.push(code.slice(plainStart));
-  return parts.join('');
+  return { literals, unclosed: false };
+}
+
+export function hasUnclosedStringLiteral(code: string): boolean {
+  return scanStringLiterals(code).unclosed;
+}
+
+function stripStringLiterals(code: string): string {
+  const literals = scanStringLiterals(code).literals;
+  return [
+    ...literals.flatMap((literal, position) => [
+      code.slice(literals[position - 1]?.close ?? 0, literal.open),
+      ' ',
+    ]),
+    code.slice(literals.at(-1)?.close ?? 0),
+  ].join('');
 }
 
 function interpreterCodeHasDangerousText(

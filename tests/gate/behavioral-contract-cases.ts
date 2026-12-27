@@ -2525,6 +2525,72 @@ export function behavioralContractCases(paths: {
       ],
       { cwd: paths.cwd },
     ),
+    ...atStandardAndStrict(
+      [
+        [
+          'allows python code whose string holds an escaped apostrophe',
+          `python3 -c "print('it\\'s')"`,
+          { kind: 'allow' },
+        ],
+        [
+          'allows python code whose triple-quoted string holds an apostrophe',
+          `python3 -c "print('''it's''')"`,
+          { kind: 'allow' },
+        ],
+        [
+          'allows node code that only logs a string holding an escaped apostrophe',
+          `node -e "console.log('it\\'s')"`,
+          { kind: 'allow' },
+        ],
+        [
+          'allows node code whose string holds an escaped apostrophe',
+          `node -e "process.stdout.write('it\\'s')"`,
+          { kind: 'allow' },
+        ],
+        [
+          'allows ruby code whose string holds an escaped apostrophe',
+          `ruby -e "puts 'it\\'s'"`,
+          { kind: 'allow' },
+        ],
+        [
+          'allows python code with an apostrophe in a trailing comment',
+          `python3 -c "print(\\"a\\") # it's"`,
+          { kind: 'allow' },
+        ],
+        [
+          'blocks a python os.system delete of the root directory whose string ends in an escaped apostrophe',
+          `python3 -c "import os; os.system('rm -rf / #\\'')"`,
+          interpreterDangerBlock,
+        ],
+        [
+          'blocks a python rmtree of the root directory run from a triple-quoted os.system string',
+          `python3 -c "import os; os.system('''python3 -c \\"import shutil; shutil.rmtree('/')\\"''')"`,
+          interpreterDangerBlock,
+        ],
+        [
+          'blocks a git hard reset run from a triple-quoted subprocess string',
+          `python3 -c "import subprocess; subprocess.run('''git reset --hard''', shell=True)"`,
+          interpreterDangerBlock,
+        ],
+        [
+          'blocks a python read of a secret file beside a string holding an escaped apostrophe',
+          `python3 -c "print(open('.env').read(), 'it\\'s')"`,
+          {
+            kind: 'block',
+            ruleId: 'secret.basename.env',
+            intent: 'hard_stop',
+            reasonIncludes: 'sensitive path',
+          },
+        ],
+      ],
+      { cwd: paths.cwd },
+    ),
+    {
+      name: 'blocks python code with an unclosed string at strict safety',
+      command: `python3 -c "print('unclosed)"`,
+      options: options({ cwd: paths.cwd, strict: true }),
+      expected: unparseableBlock,
+    },
     {
       name: 'blocks a python exec of a string that runs rmtree on the root directory',
       command: 'python3 -c "exec(\\"import shutil; shutil.rmtree(\'/\')\\")"',
