@@ -474,8 +474,7 @@ export function containsDangerousCode(
 }
 
 function execCallReceivesDangerousLiteral(code: string, scanWork?: { units: number }): boolean {
-  const hasSelfExecutingLiteral = /`|%x|\bqx\b/.test(code);
-  if (hasSelfExecutingLiteral) return true;
+  if (SELF_EXECUTING_LITERAL.test(code)) return true;
   const scan = scanStringLiterals(code);
   if (scan.unclosed) return true;
   const masked = code.split('');
@@ -552,8 +551,10 @@ function scanStringLiterals(code: string) {
   return { literals, unclosed: false };
 }
 
-export function hasUnclosedStringLiteral(code: string): boolean {
-  return scanStringLiterals(code).unclosed;
+const SELF_EXECUTING_LITERAL = /`|%x|\bqx\b/;
+
+export function stringLiteralsCloseAndNoneSelfExecutes(code: string): boolean {
+  return !SELF_EXECUTING_LITERAL.test(code) && !scanStringLiterals(code).unclosed;
 }
 
 function stripStringLiterals(code: string): string {
