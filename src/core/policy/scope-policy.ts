@@ -339,7 +339,11 @@ function mergeCommandTools(
 
 function toCommandToolDeclaration(entry: CommandToolEntry): CommandToolDeclaration {
   if (typeof entry === 'string') return { name: entry };
-  return entry.cwd === undefined ? { name: entry.name } : { name: entry.name, cwd: entry.cwd };
+  return {
+    name: entry.name,
+    ...(entry.cwd === undefined ? {} : { cwd: entry.cwd }),
+    ...(entry.command === undefined ? {} : { command: entry.command }),
+  };
 }
 
 function applyOverrides(

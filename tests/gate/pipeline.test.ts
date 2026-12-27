@@ -359,6 +359,8 @@ describe('a tool the user declared as a command tool', () => {
       { name: 'ops_explicit', cwd: 'dir' },
       { name: 'phone_shell', cwd: false },
       { name: 'Bash', cwd: 'dir' },
+      { name: 'ctx_execute', command: 'code' },
+      { name: 'ctx_batch', command: 'commands', cwd: false },
     ],
   });
   const unknown = (toolName: string, input: unknown) =>
@@ -461,6 +463,76 @@ describe('a tool the user declared as a command tool', () => {
     expect(
       verdict(evaluate(unknown('phone_shell', { command: 'rm -rf /sdcard/DCIM', cwd: home }))),
     ).toBe('rm.recursive-force-outside-cwd');
+  });
+
+  test('a declared command argument is the field analyzed', () => {
+    const evaluation = evaluate(
+      unknown('ctx_execute', { language: 'shell', code: 'git reset --hard' }),
+    );
+    expect(verdict(evaluation)).toBe('git.reset-hard');
+    expect(evaluation.promotedInvocation).toMatchObject({ command: 'git reset --hard' });
+  });
+
+  test('the same field without a declaration stays a non-command tool', () => {
+    const evaluation = evaluate(
+      unknown('ctx_execute', { language: 'shell', code: 'git reset --hard' }),
+      readySnapshot,
+    );
+    expect([evaluation.stage, verdict(evaluation)]).toEqual(['non-command', 'allow']);
+  });
+
+  test('a sensitive path in a declared command argument reaches the same verdict as bash', () => {
+    const viaBash = evaluate(bash('cat ~/.ssh/id_rsa', plain));
+    const viaDeclared = evaluate(unknown('ctx_execute', { code: 'cat ~/.ssh/id_rsa' }));
+    expect(verdict(viaBash)).not.toBe('allow');
+    expect([viaDeclared.stage, verdict(viaDeclared)]).toEqual([viaBash.stage, verdict(viaBash)]);
+  });
+
+  test('a declared command argument is the only command field read', () => {
+    const evaluation = evaluate(unknown('ctx_execute', { command: 'git reset --hard' }));
+    expect([evaluation.stage, verdict(evaluation)]).toEqual(['non-command', 'allow']);
+  });
+
+  test('each command of a declared array argument is analyzed, and the first denial wins', () => {
+    const evaluation = evaluate(
+      unknown('ctx_batch', { commands: ['echo hi', 'git reset --hard', 'git clean -fdx'] }),
+    );
+    expect(verdict(evaluation)).toBe('git.reset-hard');
+    expect(evaluation.promotedInvocation).toMatchObject({ command: 'git reset --hard' });
+  });
+
+  test('a directory change in one array command does not carry into the next', () => {
+    expect(
+      verdict(evaluate(unknown('ctx_batch', { commands: [`cd ${home}`, 'rm -rf build'] }))),
+    ).toBe('allow');
+    expect(
+      verdict(evaluate(unknown('ops_bash', { command: `cd ${home}\nrm -rf build` }))),
+    ).not.toBe('allow');
+  });
+
+  test('a declared array argument of everyday commands passes command analysis', () => {
+    const evaluation = evaluate(unknown('ctx_batch', { commands: ['echo hi', 'ls'] }));
+    expect([evaluation.stage, verdict(evaluation)]).toEqual(['command-analysis', 'allow']);
+    expect(evaluation.promotedInvocation).toMatchObject({ command: 'ls' });
+  });
+
+  test('a declared command argument that holds no command stays a non-command tool', () => {
+    expect(
+      [{ commands: '' }, { commands: 7 }, { commands: [] }, { commands: [7, ''] }, {}].map(
+        (input) => {
+          const evaluation = evaluate(unknown('ctx_batch', input));
+          return [evaluation.stage, verdict(evaluation)];
+        },
+      ),
+    ).toEqual(Array(5).fill(['non-command', 'allow']));
+  });
+
+  test('a declared array argument that cannot be read safely fails closed', () => {
+    const commands = ['echo hi'];
+    Object.defineProperty(commands, 1, { get: () => 'git reset --hard', enumerable: true });
+    expect(() => evaluate(unknown('ctx_batch', { commands }))).toThrow(
+      'CC Safety Net policy-protection dependency failed',
+    );
   });
 
   test('a declaration named like a built-in shell tool changes nothing', () => {

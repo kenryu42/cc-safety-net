@@ -39,7 +39,8 @@ describe('the published JSON Schema asset', () => {
       nameEntry.pattern,
       objectEntry.properties.name.pattern,
       objectEntry.properties.cwd.anyOf[0].pattern,
-    ]).toEqual(Array(3).fill(COMMAND_TOOL_NAME_PATTERN.source));
+      objectEntry.properties.command.pattern,
+    ]).toEqual(Array(4).fill(COMMAND_TOOL_NAME_PATTERN.source));
     expect(objectEntry.properties.cwd.anyOf[1].const).toBe(false);
   });
 });

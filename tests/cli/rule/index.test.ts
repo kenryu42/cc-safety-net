@@ -130,7 +130,7 @@ describe('help', () => {
     const outcome = await rule(['tool', '--help']);
     expect(outcome.exitCode).toBe(0);
     expect(outcome.stdout).toContain(
-      'tool add <name...> [--cwd-arg <name> | --no-cwd-arg] [--project]',
+      'tool add <name...> [--cwd-arg <name> | --no-cwd-arg] [--command-arg <name>] [--project]',
     );
     expect(outcome.stdout).toContain('tool remove <name...> [--project]');
     expect(outcome.stdout).toContain('tool list');
@@ -141,7 +141,7 @@ describe('help', () => {
     expect(outcome.exitCode).toBe(0);
     expect(outcome.stdout.split('\n')[0]).toBe('cc-safety-net rule tool');
     expect(outcome.stdout).toContain(
-      '  cc-safety-net rule tool add <name...> [--cwd-arg <name> | --no-cwd-arg] [--project]',
+      '  cc-safety-net rule tool add <name...> [--cwd-arg <name> | --no-cwd-arg] [--command-arg <name>] [--project]',
     );
   }, 60_000);
 
@@ -197,6 +197,16 @@ const usageErrors: [readonly string[], string][] = [
     'Unknown option for rule tool remove: --cwd-arg',
   ],
   [['tool', 'add', 'ops_bash', '--cwd-arg'], '--cwd-arg requires a value'],
+  [
+    ['tool', 'remove', 'ctx_execute', '--command-arg', 'code'],
+    'Unknown option for rule tool remove: --command-arg',
+  ],
+  [['tool', 'list', '--command-arg', 'code'], 'Unknown option for rule tool list: --command-arg'],
+  [['tool', 'add', 'ctx_execute', '--command-arg'], '--command-arg requires a value'],
+  [
+    ['tool', 'add', 'ctx_execute', '--command-arg', 'two words'],
+    `Error: "two words" is not an argument name: ${NAME_RULE}.`,
+  ],
   [
     ['tool', 'remove', 'ops_bash', '--no-cwd-arg'],
     'Unknown option for rule tool remove: --no-cwd-arg',
@@ -923,6 +933,34 @@ describe('tool', () => {
     );
   }, 60_000);
 
+  test('--command-arg records the argument that holds the command', async () => {
+    const outcome = await rule(['tool', 'add', 'ctx_execute', '--command-arg', 'code']);
+    expect(outcome.stderr).toBe('');
+    expect(outcome.exitCode).toBe(0);
+    expect(outcome.stdout).toBe(
+      `Added command tool: ctx_execute (command argument: code)\nScope: user (${USER_CONFIG})\n`,
+    );
+    expect(fileAt(outcome, `${U}/rule.json`)).toBe(
+      rulesConfig([], { command_tools: [{ name: 'ctx_execute', command: 'code' }] }),
+    );
+  }, 60_000);
+
+  test('--command-arg combines with a cwd flag and replaces an earlier entry', async () => {
+    const outcome = await rule(
+      ['tool', 'add', 'ctx_batch', '--no-cwd-arg', '--command-arg', 'commands'],
+      { [`${U}/rule.json`]: rulesConfig([], { command_tools: ['ctx_batch'] }) },
+    );
+    expect(outcome.exitCode).toBe(0);
+    expect(outcome.stdout).toBe(
+      `Added command tool: ctx_batch (no cwd argument, command argument: commands)\nScope: user (${USER_CONFIG})\n`,
+    );
+    expect(fileAt(outcome, `${U}/rule.json`)).toBe(
+      rulesConfig([], {
+        command_tools: [{ name: 'ctx_batch', cwd: false, command: 'commands' }],
+      }),
+    );
+  }, 60_000);
+
   test('add declares every tool named in one command', async () => {
     const outcome = await rule(['tool', 'add', 'ops_bash', 'ops_run_background', 'ops_bash']);
     expect(outcome.stderr).toBe('');
@@ -1014,20 +1052,25 @@ describe('tool', () => {
     expect(fileAt(outcome, `${U}/rule.json`)).toBe(rulesConfig([], { command_tools: [] }));
   }, 60_000);
 
-  test('list shows every entry of both scopes with its scope and cwd argument', async () => {
+  test('list shows every entry of both scopes with its scope and named arguments', async () => {
     const outcome = await rule(['tool', 'list'], {
       [`${U}/rule.json`]: rulesConfig([], {
         command_tools: ['ops_bash', { name: 'ops_run_background', cwd: 'cwd' }],
       }),
       [`${P}/rule.json`]: rulesConfig([], {
-        command_tools: ['team_shell', { name: 'team_run' }, { name: 'phone_shell', cwd: false }],
+        command_tools: [
+          'team_shell',
+          { name: 'team_run' },
+          { name: 'phone_shell', cwd: false },
+          { name: 'ctx_batch', cwd: false, command: 'commands' },
+        ],
       }),
     });
     expect(outcome.stderr).toBe('');
     expect(outcome.exitCode).toBe(0);
     expect(outcome.stdout).toBe(
       [
-        'Command tools (5):',
+        'Command tools (6):',
         '  - [user] ops_bash',
         '  - [user] ops_run_background',
         '      Cwd argument: cwd',
@@ -1035,6 +1078,9 @@ describe('tool', () => {
         '  - [project] team_run',
         '  - [project] phone_shell',
         '      Cwd argument: none',
+        '  - [project] ctx_batch',
+        '      Cwd argument: none',
+        '      Command argument: commands',
         '',
       ].join('\n'),
     );
