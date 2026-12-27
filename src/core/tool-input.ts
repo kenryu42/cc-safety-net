@@ -91,6 +91,8 @@ export function getCommandsFromToolInput(input: unknown, argument: string): stri
   if (!input || typeof input !== 'object') return [];
   const value = readOwnToolInputValue(input, argument);
   if (!Array.isArray(value)) return isNonEmptyString(value) ? [value] : [];
+  assertSafeToolInputObject(value);
+  if (value.length > TOOL_INPUT_LIMITS.maxNodes) throwToolInputLimit();
   return Array.from(value.keys(), (index) => readOwnToolInputValue(value, index)).filter(
     isNonEmptyString,
   );

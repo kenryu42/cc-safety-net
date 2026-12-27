@@ -538,11 +538,22 @@ describe('a tool the user declared as a command tool', () => {
   });
 
   test('a declared array argument that cannot be read safely fails closed', () => {
-    const commands = ['echo hi'];
-    Object.defineProperty(commands, 1, { get: () => 'git reset --hard', enumerable: true });
-    expect(() => evaluate(unknown('ctx_batch', { commands }))).toThrow(
-      'CC Safety Net policy-protection dependency failed',
-    );
+    const accessor = ['echo hi'];
+    Object.defineProperty(accessor, 1, { get: () => 'git reset --hard', enumerable: true });
+    const trapped: string[] = [];
+    const proxied = new Proxy(['echo hi'], {
+      get: (target, key, receiver) => {
+        trapped.push(String(key));
+        return Reflect.get(target, key, receiver);
+      },
+    });
+    const oversized = Array.from({ length: 10_001 }, () => 'echo hi');
+    for (const commands of [accessor, proxied, oversized]) {
+      expect(() => evaluate(unknown('ctx_batch', { commands }))).toThrow(
+        'CC Safety Net policy-protection dependency failed',
+      );
+    }
+    expect(trapped).toEqual([]);
   });
 
   test('a declaration named like a built-in shell tool changes nothing', () => {
