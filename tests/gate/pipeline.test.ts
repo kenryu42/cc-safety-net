@@ -501,6 +501,24 @@ describe('a tool the user declared as a command tool', () => {
     expect(evaluation.promotedInvocation).toMatchObject({ command: 'git reset --hard' });
   });
 
+  test('a denial the hook may ask about does not hide a later certain denial', () => {
+    const askable = evaluate(
+      unknown('ctx_batch', { commands: ["git reset --hard 'unterminated"] }),
+    );
+    expect(askable.decision).toMatchObject({ kind: 'deny', unverifiedByStandardMode: true });
+    const evaluation = evaluate(
+      unknown('ctx_batch', {
+        commands: ["git reset --hard 'unterminated", 'echo hi', 'git clean -fdx'],
+      }),
+    );
+    expect(evaluation.decision).not.toHaveProperty('unverifiedByStandardMode');
+    expect(evaluation.promotedInvocation).toMatchObject({ command: 'git clean -fdx' });
+    expect(
+      evaluate(unknown('ctx_batch', { commands: ["git reset --hard 'unterminated", 'echo hi'] }))
+        .decision,
+    ).toMatchObject({ kind: 'deny', unverifiedByStandardMode: true });
+  });
+
   test('each command of a declared array argument is evaluated without its sibling commands', () => {
     const evaluation = evaluate(
       unknown('ctx_batch', { commands: ['echo hi', 'git reset --hard'], queries: ['hi'] }),

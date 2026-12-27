@@ -173,11 +173,13 @@ export function evaluateGuard(
         promotedInvocation: promotion,
       };
     };
-    return laterCommands.reduce(
-      (evaluation, command) =>
-        evaluation.decision.kind === 'deny' ? evaluation : evaluateDeclaredCommand(command),
-      evaluateDeclaredCommand(firstCommand),
-    );
+    const isCertainDenial = (evaluation: GuardEvaluation) =>
+      evaluation.decision.kind === 'deny' && !evaluation.decision.unverifiedByStandardMode;
+    return laterCommands.reduce((evaluation, command) => {
+      if (isCertainDenial(evaluation)) return evaluation;
+      const next = evaluateDeclaredCommand(command);
+      return evaluation.decision.kind !== 'deny' || isCertainDenial(next) ? next : evaluation;
+    }, evaluateDeclaredCommand(firstCommand));
   }
   const command = isCommandInvocation(invocation) ? invocation.command : inputCommand;
 
