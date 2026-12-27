@@ -511,6 +511,7 @@ describe('a tool the user declared as a command tool', () => {
         commands: ["git reset --hard 'unterminated", 'echo hi', 'git clean -fdx'],
       }),
     );
+    expect(evaluation.decision).toMatchObject({ kind: 'deny' });
     expect(evaluation.decision).not.toHaveProperty('unverifiedByStandardMode');
     expect(evaluation.promotedInvocation).toMatchObject({ command: 'git clean -fdx' });
     expect(
