@@ -86,6 +86,12 @@ const ROWS: readonly Row[] = [
     ...hostOutcome.blockedAndLogged,
   },
   {
+    name: 'a compose config that would print an env file on an execution host',
+    execution: onHost({ command: 'docker compose config' }),
+    contains: 'Rule: secret.',
+    ...hostOutcome.blockedAndLogged,
+  },
+  {
     name: 'a write of a new env file on an execution host',
     execution: onHost({ command: 'echo A=1 > .env' }),
     ...hostOutcome.allowedAndLogged,

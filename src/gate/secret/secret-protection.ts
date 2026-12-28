@@ -1058,7 +1058,9 @@ function extractSegmentPathTargets(
     composeArgv.slice(1),
   );
   const composeEnvFileTargets =
-    composeEnvFile !== null && candidateExistsOnDisk(composeEnvFile, cwd, environment, budget)
+    composeEnvFile !== null &&
+    (environment.paths.unreadable === true ||
+      candidateExistsOnDisk(composeEnvFile, cwd, environment, budget))
       ? [here(composeEnvFile)]
       : [];
   const optionValue = (option: string, index: number) =>
