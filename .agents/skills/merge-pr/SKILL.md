@@ -115,11 +115,14 @@ Confirm `gh api repos/kenryu42/cc-safety-net/releases/tags/$TAG --jq .draft` is 
 ## 5. Watch the post-release workflows
 
 Each run must be created after the release was published. The docs sync can take up to 90 minutes.
+The publisher starts the docs notification independently. Release Notes calls the landing-page
+notification after generating the notes. If either notification fails, diagnose that run before
+waiting for the downstream sync it would have started.
 
 | Run | Find it with |
 |---|---|
-| Release Notes | `gh run list --workflow release-notes.yml` |
-| Notify Landing Page Release | `gh run list --workflow notify-landing-page-release.yml` |
+| Release Notes and landing-page notification | `gh run list --workflow release-notes.yml` |
+| Docs notification | `gh run list --workflow notify-landing-page-release.yml` |
 | Sync Releases | `gh run list -R kenryu42/cc-safety-net-landing-page --workflow sync-releases.yml` |
 | Sync Docs | `gh run list -R kenryu42/cc-safety-net-docs --workflow sync-docs.yml` |
 
@@ -128,8 +131,14 @@ Wait for all four with this loop, unchanged. Each `finished` call spells its fla
 ```sh
 PUBLISHED=$(gh api "repos/kenryu42/cc-safety-net/releases/tags/$TAG" --jq .published_at)
 finished() {
-  out=$(gh run list "$@" -L 5 --json status,createdAt --jq "[.[] | select(.createdAt >= \"$PUBLISHED\")] | length > 0 and all(.status == \"completed\")") || { echo "gh run list $* failed" >&2; exit 1; }
-  [ "$out" = true ]
+  out=$(gh run list "$@" -L 1 --json status,conclusion,createdAt --jq "
+    .[0] | select(.createdAt >= \"$PUBLISHED\" and .status == \"completed\") | .conclusion") ||
+    { echo "gh run list $* failed" >&2; exit 1; }
+  case "$out" in
+    success) return 0 ;;
+    "") return 1 ;;
+    *) echo "Check the latest run for $* ($out)" >&2; exit 1 ;;
+  esac
 }
 until finished --workflow release-notes.yml &&
   finished --workflow notify-landing-page-release.yml &&
@@ -148,10 +157,12 @@ A green run does not prove the content. Check each:
 - The body is not the `--generate-notes` default: no `## What's Changed` and no `**Full Changelog**`. If it is, the release-notes run did nothing; its `CLAUDE_CODE_OAUTH_TOKEN` in the `claude` environment may have expired.
 - Read `git log --merges --format='%h %s' "$PREV..$TAG"` and `git diff "$PREV..$TAG" -- src`. Every user-facing change is covered; every claim is backed by the diff; every `#n` points to a PR or issue in this range.
 
-**Landing page**: the tag appears in the landing page's release data.
+**Landing page** — Compare the latest entry with the published tag and final GitHub notes.
 
 ```sh
-gh api repos/kenryu42/cc-safety-net-landing-page/contents/app/_data/github-releases.json -H 'Accept: application/vnd.github.raw' | grep -c "\"$TAG\""
+NOTES=$(gh api "repos/kenryu42/cc-safety-net/releases/tags/$TAG" --jq .body)
+gh api repos/kenryu42/cc-safety-net-landing-page/contents/app/_data/github-releases.json -H 'Accept: application/vnd.github.raw' |
+  jq -e --arg tag "$TAG" --arg notes "$NOTES" '.[0].tagName == $tag and .[0].body == ($notes | gsub("\r\n?"; "\n") | gsub("^\\s+|\\s+$"; ""))'
 ```
 
 **Docs**: in `../cc-safety-net-docs`, run `git fetch origin` and read `origin/main` only; do not touch the user's checkout.
@@ -163,8 +174,9 @@ gh api repos/kenryu42/cc-safety-net-landing-page/contents/app/_data/github-relea
 
 For each problem, show the user the cause and the exact fix, and apply it only after approval:
 
-- Wrong or missing release notes: the corrected body as a diff, applied with `gh api -X PATCH repos/kenryu42/cc-safety-net/releases/<release-id> -F body=@<file>` (the id is `.id` of `releases/tags/$TAG`), or `gh workflow run release-notes.yml` when the cause was transient. An expired token needs the user to run `claude setup-token` and update the secret.
-- Notify failed: `gh workflow run notify-landing-page-release.yml -f tag="$TAG"`.
+- For a transient generation failure, retry `gh workflow run release-notes.yml -f tag="$TAG"`. A successful run also notifies the landing page. An expired token needs the user to run `claude setup-token` and update the secret.
+- For incorrect notes, show the corrected body as a diff and apply it with `gh api -X PATCH repos/kenryu42/cc-safety-net/releases/<release-id> -F body=@<file>` (the id is `.id` of `releases/tags/$TAG`). Verify the body before requesting a landing-page sync.
+- For a failed notification, retry only the affected site with `gh workflow run notify-landing-page-release.yml -f tag="$TAG" -f target=docs` or `-f target=landing-page` after verifying the release notes.
 - Landing page failed or stale: `gh workflow run sync-releases.yml -R kenryu42/cc-safety-net-landing-page`.
 - Docs failed or wrong: `gh workflow run sync-docs.yml -R kenryu42/cc-safety-net-docs`, or a docs commit in `../cc-safety-net-docs` shown before pushing.
 

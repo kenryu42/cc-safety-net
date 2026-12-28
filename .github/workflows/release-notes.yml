@@ -5,6 +5,10 @@ name: Release Notes
 # with GITHUB_TOKEN, which suppresses downstream workflow_run events).
 on:
   workflow_dispatch:
+    inputs:
+      tag:
+        description: Published tag expected to be the newest release
+        type: string
 
 concurrency:
   group: release-notes
@@ -20,6 +24,8 @@ jobs:
     timeout-minutes: 30
     permissions:
       contents: write
+    outputs:
+      tag: ${{ steps.release.outputs.tag }}
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
         with:
@@ -32,8 +38,31 @@ jobs:
         run: |
           npm install --global @anthropic-ai/claude-code@2.1.237
           test "$(claude --version)" = "2.1.237 (Claude Code)"
+      - name: Identify the release before generating notes
+        id: release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EXPECTED_TAG: ${{ inputs.tag }}
+        run: |
+          tag=$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=1" --jq '.[0] | select(.draft == false) | .tag_name')
+          if [[ -z "$tag" || ( -n "$EXPECTED_TAG" && "$tag" != "$EXPECTED_TAG" ) ]]; then
+            echo "::error::The newest release is not the expected published tag $EXPECTED_TAG"
+            exit 1
+          fi
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
       - name: Generate and publish release notes
         env:
           CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           GH_TOKEN: ${{ github.token }}
         run: claude -p "/release-notes" --model opus --effort high --allowedTools "Bash,Write,Edit"
+
+  sync-landing-page:
+    needs: generate
+    permissions:
+      contents: read
+    uses: ./.github/workflows/notify-landing-page-release.yml
+    with:
+      tag: ${{ needs.generate.outputs.tag }}
+      target: landing-page
+    secrets:
+      LANDING_PAGE_DISPATCH_TOKEN: ${{ secrets.LANDING_PAGE_DISPATCH_TOKEN }}

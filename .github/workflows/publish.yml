@@ -190,13 +190,8 @@ jobs:
           test "$(jq '.missing | length' release-plan.json)" = "0"
           if [ "$(jq -r .finalizeDraft release-plan.json)" = "true" ]; then
             gh release edit "$TAG" --draft=false
-            # GITHUB_TOKEN events do not start workflows, so the release event
-            # from the edit above is silent; dispatch the notify workflow directly.
-            gh workflow run notify-landing-page-release.yml --field tag="$TAG"
-            # Same GITHUB_TOKEN suppression applies to workflow_run listeners:
-            # this bot-dispatched run's completion emits no workflow_run event,
-            # so the release-notes workflow must be dispatched directly too.
-            gh workflow run release-notes.yml
+            gh workflow run release-notes.yml --field tag="$TAG"
+            gh workflow run notify-landing-page-release.yml --field tag="$TAG" --field target=docs
           fi
           release_state > release.json
           bun run scripts/release-assets.ts --state release.json --expected SHA256SUMS --expected "$TARBALL" > release-plan.json
