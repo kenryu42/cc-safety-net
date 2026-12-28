@@ -22,6 +22,8 @@ const HOME_DELETE_RULE = 'Rule: powershell.remove-item-recursive-force-root-or-h
 const HOME_CWD_DELETE_RULE = 'Rule: rm.recursive-force-home-cwd';
 const MALFORMED_RULE = 'Rule: tool-call.malformed';
 const FAILED_CLOSED_RULE = 'Rule: analysis.failed-closed';
+const OUTSIDE_CWD_RULE = 'Rule: rm.recursive-force-outside-cwd';
+const HOST_WORKSPACE = '/home/nobody/proj';
 const cwdReason = (directory: 'session' | 'requested') =>
   createCwdDenial({ directory, problem: 'unusable', cwd: '' }).reason;
 
@@ -39,7 +41,65 @@ const tool =
     agent: { session: { header: { id: SESSION, cwd: sessionCwd(fixture) } } },
   });
 
+const onHost =
+  (args: unknown, host: unknown = { id: 'wsl-Ubuntu', cwd: HOST_WORKSPACE }) =>
+  (fixture: HookFixture) => ({ ...tool('bash', args)(fixture), host });
+
 const ROWS: readonly Row[] = [
+  {
+    name: 'a deletion after cd into the execution host workspace',
+    execution: onHost({ command: `cd ${HOST_WORKSPACE} && rm -rf app/build/out` }),
+    ...hostOutcome.allowedAndLogged,
+  },
+  {
+    name: 'a deletion of an absolute path inside the execution host workspace',
+    execution: onHost({ command: `rm -rf ${HOST_WORKSPACE}/app/build/out` }),
+    ...hostOutcome.allowedAndLogged,
+  },
+  {
+    name: 'a deletion from a workdir inside the execution host workspace',
+    execution: onHost({ command: `rm -rf ${HOST_WORKSPACE}/app/build`, workdir: 'app' }),
+    ...hostOutcome.allowedAndLogged,
+  },
+  {
+    name: 'a deletion beside the execution host workspace',
+    execution: onHost({ command: 'rm -rf /home/nobody/other' }),
+    contains: OUTSIDE_CWD_RULE,
+    ...hostOutcome.blockedAndLogged,
+  },
+  {
+    name: 'a deletion after cd out of the execution host workspace',
+    execution: onHost({ command: 'cd .. && rm -rf other' }),
+    contains: OUTSIDE_CWD_RULE,
+    ...hostOutcome.blockedAndLogged,
+  },
+  {
+    name: 'a deletion of the execution host workspace itself',
+    execution: onHost({ command: 'rm -rf .' }),
+    contains: 'Rule: rm.recursive-force-cwd-self',
+    ...hostOutcome.blockedAndLogged,
+  },
+  {
+    name: 'a hard reset on an execution host',
+    execution: onHost({ command: 'git reset --hard' }),
+    contains: 'Rule: git.reset-hard',
+    ...hostOutcome.blockedAndLogged,
+  },
+  {
+    name: 'a deletion after cd to a directory this machine lacks, with no execution host',
+    execution: tool('bash', { command: `cd ${HOST_WORKSPACE} && rm -rf app/build/out` }),
+    contains: OUTSIDE_CWD_RULE,
+    ...hostOutcome.blockedAndLogged,
+  },
+  {
+    name: 'a deletion on an execution host that names no directory',
+    execution: onHost(
+      { command: `cd ${HOST_WORKSPACE} && rm -rf app/build/out` },
+      { id: 'wsl-Ubuntu' },
+    ),
+    contains: OUTSIDE_CWD_RULE,
+    ...hostOutcome.blockedAndLogged,
+  },
   {
     name: 'a destructive bash command',
     execution: tool('bash', { command: 'git push --force origin main', description: 'push' }),
@@ -209,6 +269,12 @@ describeHostCalls('one DeepSeek Harness tool execution', ROWS, runRow, (row, out
       command: 'git status',
       cwd: realpathSync(fixture.project),
       sessionId: SESSION,
+    });
+  }
+  if (row.name === 'a deletion from a workdir inside the execution host workspace') {
+    expect(outcome.entries[0]?.entry).toMatchObject({
+      decision: 'allow',
+      cwd: `${HOST_WORKSPACE}/app`,
     });
   }
   if (row.name === 'an execution without a tool name') {

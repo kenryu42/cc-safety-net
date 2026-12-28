@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { resolve } from 'node:path';
+import { posix, resolve } from 'node:path';
 import { formatDenial } from '@/core/denial';
 import { createProcessEnvironment, type PathResolver } from '@/core/environment';
 import { loadPolicySnapshot } from '@/core/policy/snapshot';
@@ -20,6 +20,7 @@ import {
 type DeepSeekHarnessToolExecution = {
   name: unknown;
   arguments: unknown;
+  host?: { cwd?: unknown };
   agent?: { session: { header: { id: string; cwd: string } } };
 };
 
@@ -169,6 +170,21 @@ function getDeepSeekHarnessToolCall(
   if (workdir !== undefined && (typeof workdir !== 'string' || workdir.trim() === '')) {
     return malformedToolCall(workspace, { command, toolName });
   }
+  const hostCwd = toolCall.host?.cwd;
+  if (shell === 'posix' && typeof hostCwd === 'string' && posix.isAbsolute(hostCwd)) {
+    return createToolInvocation(
+      toolName,
+      input,
+      { kind: 'command', shell },
+      {
+        configCwd: posix.normalize(hostCwd),
+        executionCwd: posix.resolve(hostCwd, workdir ?? '.'),
+        remoteFilesystem: true,
+      },
+      command,
+    );
+  }
+
   const executionCwd =
     workdir === undefined ? workspace : firstTrustedRoot([resolve(workspace, workdir)], paths);
   if (!executionCwd) {

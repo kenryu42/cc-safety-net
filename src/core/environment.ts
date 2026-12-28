@@ -111,6 +111,22 @@ export function createProcessEnvironment(): Environment {
   });
 }
 
+export function withoutLocalFilesystem(environment: Environment): Environment {
+  return {
+    ...environment,
+    paths: {
+      realpath: (path) => resolve(path),
+      entryKind: () => 'present',
+      isDirectory: () => true,
+    },
+    readShellScriptFile: () => null,
+    gitMetadata: () => null,
+    worktreeFacts: () => null,
+    isGitDirectory: () => false,
+    gitDirectoryRedirects: () => false,
+  };
+}
+
 export function withMemoizedRealpath(environment: Environment): Environment {
   const resolved = new Map<string, string | null>();
   return {

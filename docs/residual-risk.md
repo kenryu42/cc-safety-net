@@ -381,3 +381,19 @@ change that. The Cursor hook entry does not set `failClosed`, so Cursor runs the
 cases.
 
 Adjudicated 2026-12-14. Source: maintainer decision on the hook-failure fail-open change.
+
+### RR-18: Commands on a DeepSeek Harness Execution Host Are Checked by Path Text Only
+
+A DeepSeek Harness `bash` call that targets an execution host (a WSL distribution, an SSH machine)
+runs on a filesystem this process cannot read. CC Safety Net analyzes it in the directory the host
+names for the call, `execution.host.cwd`, and compares paths as text: every `cd` target counts as
+an existing directory and no symlink is followed. A recursive delete through a symlink inside the
+workspace that points outside it (`rm -rf link/`) is therefore allowed, git metadata on the host is
+not protected, a script the command runs is not read, and a project policy file on the host is not
+loaded. `~` and `$HOME` are this machine's home, not the host's, so only the spelled forms
+(`rm -rf ~`, `rm -rf $HOME`) are caught as home deletions. Before this entry the same calls were
+analyzed in an empty local placeholder directory, which checked none of these either and denied
+every `cd` to an absolute path and every absolute path inside the real workspace. Calls with no
+execution host, and a host that names no directory, are analyzed as before.
+
+Adjudicated 2026-12-28. Source: maintainer decision on issue #489.
