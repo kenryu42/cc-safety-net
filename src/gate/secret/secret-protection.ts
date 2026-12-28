@@ -1733,7 +1733,7 @@ function extractAwkGetlineRedirectTargets(code: string): string[] {
 }
 
 function extractAllPathCandidatesUnmasked(code: string): string[] {
-  const quoted = Array.from(code.matchAll(/(['"`])((?:\\.|(?!\1).)*)\1/g))
+  const quoted = Array.from(code.matchAll(/(['"`])((?:\\.|(?!\1|\\).)*\\?)\1/g))
     .map((match) => match[2])
     .filter((value): value is string => value !== undefined && value !== '');
   return [
