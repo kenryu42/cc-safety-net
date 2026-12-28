@@ -18,6 +18,10 @@ export function resolveChdirTarget(baseCwd: string, target: string, paths: PathR
     }
 
     const candidate = appendPathWithoutNormalizing(current, component);
+    if (paths.unreadable) {
+      current = candidate;
+      continue;
+    }
     const kind = paths.entryKind(candidate);
     const resolved = kind === 'symlink' ? paths.realpath(candidate) : candidate;
     if (kind === 'missing' || resolved === null) {

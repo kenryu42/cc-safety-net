@@ -2,7 +2,11 @@ import { spawnSync } from 'node:child_process';
 import { lstatSync, readFileSync, readlinkSync, realpathSync, statSync } from 'node:fs';
 import { isAbsolute, join, parse, resolve, sep } from 'node:path';
 import { homedir, tmpdir } from 'node:os';
-import { type ProtectedGitMetadata, resolveProtectedGitMetadata } from './git/metadata';
+import {
+  assumedGitMetadata,
+  type ProtectedGitMetadata,
+  resolveProtectedGitMetadata,
+} from './git/metadata';
 import {
   gitDirectoryRedirects,
   isGitDirectory,
@@ -118,12 +122,12 @@ export function withoutLocalFilesystem(environment: Environment): Environment {
     ...environment,
     paths: {
       realpath: (path) => resolve(path),
-      entryKind: () => 'present',
+      entryKind: () => 'missing',
       isDirectory: () => false,
       unreadable: true,
     },
     readShellScriptFile: () => null,
-    gitMetadata: () => null,
+    gitMetadata: assumedGitMetadata,
     worktreeFacts: () => null,
     isGitDirectory: () => false,
     gitDirectoryRedirects: () => false,

@@ -76,13 +76,36 @@ const ROWS: readonly Row[] = [
   {
     name: 'a deletion of the execution host workspace itself',
     execution: onHost({ command: 'rm -rf .' }),
-    contains: 'Rule: rm.recursive-force-cwd-self',
+    contains: 'Rule: rm.git-metadata',
     ...hostOutcome.blockedAndLogged,
   },
   {
     name: 'a read of an env file on an execution host',
     execution: onHost({ command: 'cat .env' }),
     contains: 'Rule: secret.',
+    ...hostOutcome.blockedAndLogged,
+  },
+  {
+    name: 'a write of a new env file on an execution host',
+    execution: onHost({ command: 'echo A=1 > .env' }),
+    ...hostOutcome.allowedAndLogged,
+  },
+  {
+    name: 'a deletion of the git directory by absolute path on an execution host',
+    execution: onHost({ command: `rm -rf ${HOST_WORKSPACE}/.git` }),
+    contains: 'Rule: rm.git-metadata',
+    ...hostOutcome.blockedAndLogged,
+  },
+  {
+    name: 'a deletion of the git directory after cd on an execution host',
+    execution: onHost({ command: `cd ${HOST_WORKSPACE} && rm -rf .git` }),
+    contains: 'Rule: rm.git-metadata',
+    ...hostOutcome.blockedAndLogged,
+  },
+  {
+    name: 'a move of the git directory on an execution host',
+    execution: onHost({ command: 'mv .git /tmp/stash' }),
+    contains: 'BLOCKED by CC Safety Net',
     ...hostOutcome.blockedAndLogged,
   },
   {
