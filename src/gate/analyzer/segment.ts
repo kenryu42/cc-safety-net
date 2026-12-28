@@ -1302,7 +1302,7 @@ function resolveKnownCwdTarget(
 
   try {
     const resolved = resolveChdirTarget(cwd, target, paths);
-    return paths.isDirectory(resolved) ? resolved : null;
+    return paths.unreadable || paths.isDirectory(resolved) ? resolved : null;
   } catch {
     return null;
   }

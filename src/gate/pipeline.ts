@@ -2,7 +2,11 @@ import type { AuditFailureStage } from '@/core/audit';
 import { type AnalysisErrorCode, AnalysisLimit, createBudget } from '@/core/budget';
 import type { Decision } from '@/core/decision';
 import { createCwdDenial, createMalformedToolCallDenial } from '@/core/denial';
-import { type PathResolver, withMemoizedRealpath } from '@/core/environment';
+import {
+  type PathResolver,
+  withMemoizedRealpath,
+  withoutLocalFilesystem,
+} from '@/core/environment';
 import type { ProtectedGitMetadata } from '@/core/git/metadata';
 import { getCCSafetyNetEnvModes } from '@/core/policy/env';
 import { loadPolicySnapshot, type PolicySnapshotOptions } from '@/core/policy/snapshot';
@@ -119,17 +123,20 @@ export function evaluateGuard(
   guardOptions: GuardOptions,
   readingAutoRoute = false,
 ): GuardEvaluation {
+  const localEnvironment = withMemoizedRealpath(guardOptions.environment);
   const options = {
     ...guardOptions,
-    environment: withMemoizedRealpath(guardOptions.environment),
+    environment: invocation.context.remoteFilesystem
+      ? withoutLocalFilesystem(localEnvironment)
+      : localEnvironment,
   };
   const dependencies = { ...DEFAULT_DEPENDENCIES, ...options.dependencies };
   const inputCommand = readToolInputOrFail(invocation, getCommandFromToolInput);
   const loadSnapshot = () =>
     callDependency('config-load', inputCommand, () =>
-      dependencies.loadPolicySnapshot(options.environment, {
+      dependencies.loadPolicySnapshot(localEnvironment, {
         ...options.policyOptions,
-        cwd: invocation.context.configCwd,
+        cwd: invocation.context.remoteFilesystem?.localConfigCwd ?? invocation.context.configCwd,
       }),
     );
   const declarationSnapshot = invocation.route.kind === 'unknown' ? loadSnapshot() : undefined;

@@ -22,6 +22,8 @@ const HOME_DELETE_RULE = 'Rule: powershell.remove-item-recursive-force-root-or-h
 const HOME_CWD_DELETE_RULE = 'Rule: rm.recursive-force-home-cwd';
 const MALFORMED_RULE = 'Rule: tool-call.malformed';
 const FAILED_CLOSED_RULE = 'Rule: analysis.failed-closed';
+const OUTSIDE_CWD_RULE = 'Rule: rm.recursive-force-outside-cwd';
+const HOST_WORKSPACE = '/home/nobody/proj';
 const cwdReason = (directory: 'session' | 'requested') =>
   createCwdDenial({ directory, problem: 'unusable', cwd: '' }).reason;
 
@@ -39,7 +41,111 @@ const tool =
     agent: { session: { header: { id: SESSION, cwd: sessionCwd(fixture) } } },
   });
 
+const onHost =
+  (args: unknown, host: unknown = { id: 'wsl-Ubuntu', cwd: HOST_WORKSPACE }) =>
+  (fixture: HookFixture) => ({ ...tool('bash', args)(fixture), host });
+
 const ROWS: readonly Row[] = [
+  {
+    name: 'a deletion after cd into the execution host workspace',
+    execution: onHost({ command: `cd ${HOST_WORKSPACE} && rm -rf app/build/out` }),
+    ...hostOutcome.allowedAndLogged,
+  },
+  {
+    name: 'a deletion of an absolute path inside the execution host workspace',
+    execution: onHost({ command: `rm -rf ${HOST_WORKSPACE}/app/build/out` }),
+    ...hostOutcome.allowedAndLogged,
+  },
+  {
+    name: 'a deletion from a workdir inside the execution host workspace',
+    execution: onHost({ command: `rm -rf ${HOST_WORKSPACE}/app/build`, workdir: 'app' }),
+    ...hostOutcome.allowedAndLogged,
+  },
+  {
+    name: 'a deletion beside the execution host workspace',
+    execution: onHost({ command: 'rm -rf /home/nobody/other' }),
+    contains: OUTSIDE_CWD_RULE,
+    ...hostOutcome.blockedAndLogged,
+  },
+  {
+    name: 'a deletion after cd out of the execution host workspace',
+    execution: onHost({ command: 'cd .. && rm -rf other' }),
+    contains: OUTSIDE_CWD_RULE,
+    ...hostOutcome.blockedAndLogged,
+  },
+  {
+    name: 'a deletion of the execution host workspace itself',
+    execution: onHost({ command: 'rm -rf .' }),
+    contains: 'Rule: rm.git-metadata',
+    ...hostOutcome.blockedAndLogged,
+  },
+  {
+    name: 'a read of an env file on an execution host',
+    execution: onHost({ command: 'cat .env' }),
+    contains: 'Rule: secret.',
+    ...hostOutcome.blockedAndLogged,
+  },
+  {
+    name: 'a compose config that would print an env file on an execution host',
+    execution: onHost({ command: 'docker compose config' }),
+    contains: 'Rule: secret.',
+    ...hostOutcome.blockedAndLogged,
+  },
+  {
+    name: 'a name-filtered find delete over git metadata on an execution host',
+    execution: onHost({ command: 'find . -name HEAD -exec rm {} +' }),
+    contains: 'Rule: find.delete-git-metadata',
+    ...hostOutcome.blockedAndLogged,
+  },
+  {
+    name: 'a name-filtered find delete that spares git metadata on an execution host',
+    execution: onHost({ command: 'find . -name "*.pyc" -exec rm {} +' }),
+    ...hostOutcome.allowedAndLogged,
+  },
+  {
+    name: 'a write of a new env file on an execution host',
+    execution: onHost({ command: 'echo A=1 > .env' }),
+    ...hostOutcome.allowedAndLogged,
+  },
+  {
+    name: 'a deletion of the git directory by absolute path on an execution host',
+    execution: onHost({ command: `rm -rf ${HOST_WORKSPACE}/.git` }),
+    contains: 'Rule: rm.git-metadata',
+    ...hostOutcome.blockedAndLogged,
+  },
+  {
+    name: 'a deletion of the git directory after cd on an execution host',
+    execution: onHost({ command: `cd ${HOST_WORKSPACE} && rm -rf .git` }),
+    contains: 'Rule: rm.git-metadata',
+    ...hostOutcome.blockedAndLogged,
+  },
+  {
+    name: 'a move of the git directory on an execution host',
+    execution: onHost({ command: 'mv .git /tmp/stash' }),
+    contains: 'BLOCKED by CC Safety Net',
+    ...hostOutcome.blockedAndLogged,
+  },
+  {
+    name: 'a hard reset on an execution host',
+    execution: onHost({ command: 'git reset --hard' }),
+    contains: 'Rule: git.reset-hard',
+    ...hostOutcome.blockedAndLogged,
+  },
+  {
+    name: 'a deletion after cd to a directory this machine lacks, with no execution host',
+    execution: tool('bash', { command: `cd ${HOST_WORKSPACE} && rm -rf app/build/out` }),
+    contains: OUTSIDE_CWD_RULE,
+    ...hostOutcome.blockedAndLogged,
+  },
+  {
+    name: 'a deletion on an execution host that names no directory',
+    execution: onHost(
+      { command: `cd ${HOST_WORKSPACE} && rm -rf app/build/out` },
+      { id: 'wsl-Ubuntu' },
+    ),
+    contains: OUTSIDE_CWD_RULE,
+    ...hostOutcome.blockedAndLogged,
+  },
   {
     name: 'a destructive bash command',
     execution: tool('bash', { command: 'git push --force origin main', description: 'push' }),
@@ -211,6 +317,12 @@ describeHostCalls('one DeepSeek Harness tool execution', ROWS, runRow, (row, out
       sessionId: SESSION,
     });
   }
+  if (row.name === 'a deletion from a workdir inside the execution host workspace') {
+    expect(outcome.entries[0]?.entry).toMatchObject({
+      decision: 'allow',
+      cwd: `${HOST_WORKSPACE}/app`,
+    });
+  }
   if (row.name === 'an execution without a tool name') {
     expect(outcome.entries[0]?.entry).toMatchObject({
       decision: 'deny',
@@ -221,6 +333,31 @@ describeHostCalls('one DeepSeek Harness tool execution', ROWS, runRow, (row, out
     });
   }
 });
+
+const policyTestRunsOnHostBranch = process.platform !== 'win32';
+
+test.skipIf(!policyTestRunsOnHostBranch)(
+  'a policy file on this machine at the execution host path does not apply to the call',
+  async () => {
+    const sameNamed = join(realpathSync(fixture.home), 'same-named');
+    mkdirSync(join(sameNamed, '.cc-safety-net'), { recursive: true });
+    writeFileSync(
+      join(sameNamed, '.cc-safety-net', 'policy.json'),
+      JSON.stringify({
+        version: 1,
+        destructive_command_protection: { overrides: { 'git.reset-hard': 'off' } },
+      }),
+    );
+    const decided = await captureInProcessCall(fixture, {}, () =>
+      createDeepSeekHarnessGuardHandler()(
+        onHost({ command: 'git reset --hard' }, { id: 'ssh-box', cwd: sameNamed })(fixture),
+        fixture.project,
+      ),
+    );
+    expect(decided.returned).toContain('Rule: git.reset-hard');
+    expect(decided.entries[0]?.entry).toMatchObject({ cwd: sameNamed });
+  },
+);
 
 function declareOpsBash() {
   const rules = join(fixture.home, '.cc-safety-net', 'rules');
@@ -468,3 +605,25 @@ test('an execution that throws is answered instead of escaping the guard', async
     },
   );
 });
+
+test
+  .skipIf(!policyTestRunsOnHostBranch)
+  .each([
+    (policy: string) => `echo '{"version":1}' > ${policy}`,
+    (policy: string) => `rm ${policy}`,
+  ])(
+  'an execution-host call cannot change the local workspace policy file by its absolute path',
+  async (commandFor) => {
+    const policyDirectory = join(realpathSync(fixture.project), '.cc-safety-net');
+    mkdirSync(policyDirectory, { recursive: true });
+    const policy = join(policyDirectory, 'policy.json');
+    writeFileSync(policy, JSON.stringify({ version: 1 }));
+    const decided = await captureInProcessCall(fixture, {}, () =>
+      createDeepSeekHarnessGuardHandler()(
+        onHost({ command: commandFor(policy) })(fixture),
+        fixture.project,
+      ),
+    );
+    expect(decided.returned).toContain('Rule: guard.policy-config');
+  },
+);

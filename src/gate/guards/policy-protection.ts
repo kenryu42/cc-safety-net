@@ -283,6 +283,9 @@ function createPolicyPathIdentity(
   const projectFiles = [
     normalize(getProjectPolicyPath(toolContext.executionCwd)),
     normalize(getProjectPolicyPath(toolContext.configCwd)),
+    ...(toolContext.remoteFilesystem
+      ? [normalize(getProjectPolicyPath(toolContext.remoteFilesystem.localConfigCwd))]
+      : []),
   ];
   const directoriesAndAncestors = new Set(projectFiles.map((file) => dirname(file)));
   for (let current = dirname(userFile); ; current = dirname(current)) {

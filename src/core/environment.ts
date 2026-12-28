@@ -2,7 +2,11 @@ import { spawnSync } from 'node:child_process';
 import { lstatSync, readFileSync, readlinkSync, realpathSync, statSync } from 'node:fs';
 import { isAbsolute, join, parse, resolve, sep } from 'node:path';
 import { homedir, tmpdir } from 'node:os';
-import { type ProtectedGitMetadata, resolveProtectedGitMetadata } from './git/metadata';
+import {
+  assumedGitMetadata,
+  type ProtectedGitMetadata,
+  resolveProtectedGitMetadata,
+} from './git/metadata';
 import {
   gitDirectoryRedirects,
   isGitDirectory,
@@ -17,6 +21,8 @@ export type PathResolver = Readonly<{
   entryKind: (path: string) => 'symlink' | 'present' | 'missing';
 
   isDirectory: (path: string) => boolean;
+
+  unreadable?: true;
 }>;
 
 export type Environment = Readonly<{
@@ -109,6 +115,23 @@ export function createProcessEnvironment(): Environment {
     darwinUserTempDir: () => memoized(darwinUserTempDir, '', readDarwinUserTempDir),
     paths: processPathResolver,
   });
+}
+
+export function withoutLocalFilesystem(environment: Environment): Environment {
+  return {
+    ...environment,
+    paths: {
+      realpath: (path) => resolve(path),
+      entryKind: () => 'missing',
+      isDirectory: () => false,
+      unreadable: true,
+    },
+    readShellScriptFile: () => null,
+    gitMetadata: assumedGitMetadata,
+    worktreeFacts: () => null,
+    isGitDirectory: () => false,
+    gitDirectoryRedirects: () => false,
+  };
 }
 
 export function withMemoizedRealpath(environment: Environment): Environment {

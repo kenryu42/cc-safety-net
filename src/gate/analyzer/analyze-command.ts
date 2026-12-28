@@ -1212,6 +1212,7 @@ function withCreatedDirectories(
     return [...created].some((leaf) => leaf === canonical || leaf.startsWith(`${canonical}${sep}`));
   };
   return {
+    ...paths,
     realpath: (path) =>
       paths.realpath(path) ?? (isCreated(path) ? resolveExistingPath(path, paths, budget) : null),
     entryKind: (path) => {

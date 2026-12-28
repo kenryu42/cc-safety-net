@@ -1,5 +1,5 @@
 import { statSync } from 'node:fs';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import { type Budget, createBudget } from '../budget';
 import type { Environment } from '../environment';
 import { normalizeProtectedPathCandidate } from '../paths/canonicalization';
@@ -82,6 +82,16 @@ function resolveGitMetadataAnchor(
   } catch {
     return null;
   }
+}
+
+export function assumedGitMetadata(cwd: string): ProtectedGitMetadata {
+  const entry = comparePath(resolve(cwd, '.git').replace(/\\/g, '/'));
+  return {
+    entries: [entry],
+    markerFiles: [],
+    directories: [entry],
+    hooksDirectories: [`${entry}/hooks`],
+  };
 }
 
 function comparePath(path: string): string {
