@@ -98,6 +98,11 @@ const ROWS: readonly Row[] = [
     ...hostOutcome.blockedAndLogged,
   },
   {
+    name: 'a name-filtered find delete that spares git metadata on an execution host',
+    execution: onHost({ command: 'find . -name "*.pyc" -exec rm {} +' }),
+    ...hostOutcome.allowedAndLogged,
+  },
+  {
     name: 'a write of a new env file on an execution host',
     execution: onHost({ command: 'echo A=1 > .env' }),
     ...hostOutcome.allowedAndLogged,

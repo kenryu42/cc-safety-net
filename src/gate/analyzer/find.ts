@@ -203,7 +203,7 @@ function nameFilterExcludesGitMetadata(
   metadata: ProtectedGitMetadata | null,
   environment: EnvironmentContext,
 ): boolean {
-  if (!metadata || environment.paths.unreadable) return false;
+  if (!metadata) return false;
   const tokens = words.map(analysisWordText);
   const patterns: RegExp[] = [];
   let actionSeen = false;
@@ -251,11 +251,28 @@ function nameFilterExcludesGitMetadata(
     if (!FIND_PRIMARIES_THAT_NEVER_WIDEN.has(token)) return false;
     index += 1 + getFindPrimaryArity(token);
   }
-  return (
-    patterns.length > 0 &&
-    !mayHaveGitMetadataEntryNamed(metadata, (name) => patterns.every((regex) => regex.test(name)))
-  );
+  if (patterns.length === 0) return false;
+  const matchesEveryPattern = (name: string) => patterns.every((regex) => regex.test(name));
+  if (environment.paths.unreadable)
+    return !GIT_DIRECTORY_FIXED_ENTRY_NAMES.some(matchesEveryPattern);
+  return !mayHaveGitMetadataEntryNamed(metadata, matchesEveryPattern);
 }
+
+const GIT_DIRECTORY_FIXED_ENTRY_NAMES = [
+  '.git',
+  'HEAD',
+  'ORIG_HEAD',
+  'FETCH_HEAD',
+  'config',
+  'description',
+  'index',
+  'packed-refs',
+  'hooks',
+  'info',
+  'logs',
+  'objects',
+  'refs',
+];
 
 export const FIND_PRIMARIES_THAT_NEVER_WIDEN = new Set([
   '-a',
