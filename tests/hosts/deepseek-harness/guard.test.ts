@@ -80,6 +80,12 @@ const ROWS: readonly Row[] = [
     ...hostOutcome.blockedAndLogged,
   },
   {
+    name: 'a read of an env file on an execution host',
+    execution: onHost({ command: 'cat .env' }),
+    contains: 'Rule: secret.',
+    ...hostOutcome.blockedAndLogged,
+  },
+  {
     name: 'a hard reset on an execution host',
     execution: onHost({ command: 'git reset --hard' }),
     contains: 'Rule: git.reset-hard',
@@ -286,6 +292,25 @@ describeHostCalls('one DeepSeek Harness tool execution', ROWS, runRow, (row, out
       sessionId: SESSION,
     });
   }
+});
+
+test('a policy file on this machine at the execution host path does not apply to the call', async () => {
+  const sameNamed = join(realpathSync(fixture.home), 'same-named');
+  mkdirSync(join(sameNamed, '.cc-safety-net'), { recursive: true });
+  writeFileSync(
+    join(sameNamed, '.cc-safety-net', 'policy.json'),
+    JSON.stringify({
+      version: 1,
+      destructive_command_protection: { overrides: { 'git.reset-hard': 'off' } },
+    }),
+  );
+  const decided = await captureInProcessCall(fixture, {}, () =>
+    createDeepSeekHarnessGuardHandler()(
+      onHost({ command: 'git reset --hard' }, { id: 'ssh-box', cwd: sameNamed })(fixture),
+      fixture.project,
+    ),
+  );
+  expect(decided.returned).toContain('Rule: git.reset-hard');
 });
 
 function declareOpsBash() {

@@ -136,7 +136,7 @@ export function evaluateGuard(
     callDependency('config-load', inputCommand, () =>
       dependencies.loadPolicySnapshot(localEnvironment, {
         ...options.policyOptions,
-        cwd: invocation.context.configCwd,
+        cwd: invocation.context.remoteFilesystem?.localConfigCwd ?? invocation.context.configCwd,
       }),
     );
   const declarationSnapshot = invocation.route.kind === 'unknown' ? loadSnapshot() : undefined;

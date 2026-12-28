@@ -12,7 +12,7 @@ export type ToolRoute = { kind: 'command'; shell: CommandToolKind } | NonCommand
 export type ToolCallContext = {
   configCwd: string;
   executionCwd: string;
-  remoteFilesystem?: true;
+  remoteFilesystem?: { localConfigCwd: string };
 };
 
 type ToolInvocationBase = {

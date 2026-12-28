@@ -179,7 +179,7 @@ function getDeepSeekHarnessToolCall(
       {
         configCwd: posix.normalize(hostCwd),
         executionCwd: posix.resolve(hostCwd, workdir ?? '.'),
-        remoteFilesystem: true,
+        remoteFilesystem: { localConfigCwd: workspace },
       },
       command,
     );

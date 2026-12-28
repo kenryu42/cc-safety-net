@@ -17,6 +17,8 @@ export type PathResolver = Readonly<{
   entryKind: (path: string) => 'symlink' | 'present' | 'missing';
 
   isDirectory: (path: string) => boolean;
+
+  unreadable?: true;
 }>;
 
 export type Environment = Readonly<{
@@ -117,7 +119,8 @@ export function withoutLocalFilesystem(environment: Environment): Environment {
     paths: {
       realpath: (path) => resolve(path),
       entryKind: () => 'present',
-      isDirectory: () => true,
+      isDirectory: () => false,
+      unreadable: true,
     },
     readShellScriptFile: () => null,
     gitMetadata: () => null,
