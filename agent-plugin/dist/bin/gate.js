@@ -2642,7 +2642,7 @@ function extractAwkGetlineRedirectTargets(code) {
   return Array.from(code.matchAll(/\bgetline(?:\s+[A-Za-z_][A-Za-z0-9_]*)?\s*<\s*"((?:\\.|[^"\\])*)"/g)).map((match) => match[1]).filter((value) => value !== undefined && value !== "");
 }
 function extractAllPathCandidatesUnmasked(code) {
-  const quoted = Array.from(code.matchAll(/(['"`])((?:\\.|(?!\1).)*)\1/g)).map((match) => match[2]).filter((value) => value !== undefined && value !== "");
+  const quoted = Array.from(code.matchAll(/(['"`])((?:\\.|(?!\1|\\).)*\\?)\1/g)).map((match) => match[2]).filter((value) => value !== undefined && value !== "");
   return [
     ...quoted,
     ...quoted.flatMap(decodeBase64PathCandidate),
