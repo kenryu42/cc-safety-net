@@ -92,6 +92,12 @@ const ROWS: readonly Row[] = [
     ...hostOutcome.blockedAndLogged,
   },
   {
+    name: 'a name-filtered find delete over git metadata on an execution host',
+    execution: onHost({ command: 'find . -name HEAD -exec rm {} +' }),
+    contains: 'Rule: find.delete-git-metadata',
+    ...hostOutcome.blockedAndLogged,
+  },
+  {
     name: 'a write of a new env file on an execution host',
     execution: onHost({ command: 'echo A=1 > .env' }),
     ...hostOutcome.allowedAndLogged,
@@ -323,24 +329,30 @@ describeHostCalls('one DeepSeek Harness tool execution', ROWS, runRow, (row, out
   }
 });
 
-test('a policy file on this machine at the execution host path does not apply to the call', async () => {
-  const sameNamed = join(realpathSync(fixture.home), 'same-named');
-  mkdirSync(join(sameNamed, '.cc-safety-net'), { recursive: true });
-  writeFileSync(
-    join(sameNamed, '.cc-safety-net', 'policy.json'),
-    JSON.stringify({
-      version: 1,
-      destructive_command_protection: { overrides: { 'git.reset-hard': 'off' } },
-    }),
-  );
-  const decided = await captureInProcessCall(fixture, {}, () =>
-    createDeepSeekHarnessGuardHandler()(
-      onHost({ command: 'git reset --hard' }, { id: 'ssh-box', cwd: sameNamed })(fixture),
-      fixture.project,
-    ),
-  );
-  expect(decided.returned).toContain('Rule: git.reset-hard');
-});
+const policyTestRunsOnHostBranch = process.platform !== 'win32';
+
+test.skipIf(!policyTestRunsOnHostBranch)(
+  'a policy file on this machine at the execution host path does not apply to the call',
+  async () => {
+    const sameNamed = join(realpathSync(fixture.home), 'same-named');
+    mkdirSync(join(sameNamed, '.cc-safety-net'), { recursive: true });
+    writeFileSync(
+      join(sameNamed, '.cc-safety-net', 'policy.json'),
+      JSON.stringify({
+        version: 1,
+        destructive_command_protection: { overrides: { 'git.reset-hard': 'off' } },
+      }),
+    );
+    const decided = await captureInProcessCall(fixture, {}, () =>
+      createDeepSeekHarnessGuardHandler()(
+        onHost({ command: 'git reset --hard' }, { id: 'ssh-box', cwd: sameNamed })(fixture),
+        fixture.project,
+      ),
+    );
+    expect(decided.returned).toContain('Rule: git.reset-hard');
+    expect(decided.entries[0]?.entry).toMatchObject({ cwd: sameNamed });
+  },
+);
 
 function declareOpsBash() {
   const rules = join(fixture.home, '.cc-safety-net', 'rules');

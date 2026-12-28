@@ -203,7 +203,7 @@ function nameFilterExcludesGitMetadata(
   metadata: ProtectedGitMetadata | null,
   environment: EnvironmentContext,
 ): boolean {
-  if (!metadata) return false;
+  if (!metadata || environment.paths.unreadable) return false;
   const tokens = words.map(analysisWordText);
   const patterns: RegExp[] = [];
   let actionSeen = false;
