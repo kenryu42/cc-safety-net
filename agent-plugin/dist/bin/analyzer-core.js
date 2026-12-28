@@ -2497,7 +2497,7 @@ function resolveKnownCwdTarget(target, cwd, paths) {
   }
   try {
     const resolved = import_chdir2.resolveChdirTarget(cwd, target, paths);
-    return paths.isDirectory(resolved) ? resolved : null;
+    return paths.unreadable || paths.isDirectory(resolved) ? resolved : null;
   } catch {
     return null;
   }
@@ -3232,6 +3232,7 @@ function withCreatedDirectories(paths, created, budget) {
     return [...created].some((leaf) => leaf === canonical || leaf.startsWith(`${canonical}${import_node_path5.sep}`));
   };
   return {
+    ...paths,
     realpath: (path) => paths.realpath(path) ?? (isCreated(path) ? import_canonicalization2.resolveExistingPath(path, paths, budget) : null),
     entryKind: (path) => {
       const kind = paths.entryKind(path);

@@ -1407,7 +1407,8 @@ function createPolicyPathIdentity(toolContext, environment, budget) {
   const userFile = normalize(import_paths.getUserPolicyPath(environment));
   const projectFiles = [
     normalize(import_paths.getProjectPolicyPath(toolContext.executionCwd)),
-    normalize(import_paths.getProjectPolicyPath(toolContext.configCwd))
+    normalize(import_paths.getProjectPolicyPath(toolContext.configCwd)),
+    ...toolContext.remoteFilesystem ? [normalize(import_paths.getProjectPolicyPath(toolContext.remoteFilesystem.localConfigCwd))] : []
   ];
   const directoriesAndAncestors = new Set(projectFiles.map((file) => import_node_path2.dirname(file)));
   for (let current = import_node_path2.dirname(userFile);; current = import_node_path2.dirname(current)) {
@@ -2204,7 +2205,7 @@ function extractSegmentPathTargets(tokens, store, options, environment, segmentC
   }
   const composeArgv = withoutTimeout(stripped);
   const composeEnvFile = composeConfigEnvFile(basename2(composeArgv[0] ?? "").toLowerCase(), composeArgv.slice(1));
-  const composeEnvFileTargets = composeEnvFile !== null && candidateExistsOnDisk(composeEnvFile, cwd, environment, budget) ? [here(composeEnvFile)] : [];
+  const composeEnvFileTargets = composeEnvFile !== null && (environment.paths.unreadable === true || candidateExistsOnDisk(composeEnvFile, cwd, environment, budget)) ? [here(composeEnvFile)] : [];
   const optionValue = (option, index) => new RegExp(`^--?${option}=`).test(post[index] ?? "") || new RegExp(`^--?${option}$`).test(post[index - 1] ?? "");
   const writesTailscaleCertFiles = runsTailscaleCert(stripped);
   const readsOnlyCertificate = command === "openssl" && post[0] === "x509";
@@ -3778,15 +3779,16 @@ var DEFAULT_DEPENDENCIES = {
 var BARE_SHELL_READING_STDIN = /^(?:\S*\/)?(?:ba|da|z|k)?sh(?:\s+-[A-Za-z-]*)*$/;
 var WORKING_DIRECTORY_ARGUMENTS = ["workdir", "cwd", "working_directory"];
 function evaluateGuard(invocation, guardOptions, readingAutoRoute = false) {
+  const localEnvironment = import_environment.withMemoizedRealpath(guardOptions.environment);
   const options = {
     ...guardOptions,
-    environment: import_environment.withMemoizedRealpath(guardOptions.environment)
+    environment: invocation.context.remoteFilesystem ? import_environment.withoutLocalFilesystem(localEnvironment) : localEnvironment
   };
   const dependencies = { ...DEFAULT_DEPENDENCIES, ...options.dependencies };
   const inputCommand = readToolInputOrFail(invocation, import_tool_input5.getCommandFromToolInput);
-  const loadSnapshot = () => callDependency("config-load", inputCommand, () => dependencies.loadPolicySnapshot(options.environment, {
+  const loadSnapshot = () => callDependency("config-load", inputCommand, () => dependencies.loadPolicySnapshot(localEnvironment, {
     ...options.policyOptions,
-    cwd: invocation.context.configCwd
+    cwd: invocation.context.remoteFilesystem?.localConfigCwd ?? invocation.context.configCwd
   }));
   const declarationSnapshot = invocation.route.kind === "unknown" ? loadSnapshot() : undefined;
   const declaration = declarationSnapshot?.policy.commandTools.find((tool) => tool.name === invocation.toolName);

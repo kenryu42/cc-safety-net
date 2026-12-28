@@ -78,6 +78,7 @@ __export(exports_core, {
   USER_POLICY_FIELDS: () => USER_POLICY_FIELDS,
   assertBareRulebookName: () => assertBareRulebookName,
   assertValidRulebook: () => assertValidRulebook,
+  assumedGitMetadata: () => assumedGitMetadata,
   blocksOnHookFailure: () => blocksOnHookFailure,
   clampAuditRetentionDays: () => clampAuditRetentionDays,
   collectCustomRuleNames: () => collectCustomRuleNames,
@@ -207,7 +208,8 @@ __export(exports_core, {
   validateRulebook: () => validateRulebook,
   validateRulebookContent: () => validateRulebookContent,
   validateUserPolicy: () => validateUserPolicy,
-  withMemoizedRealpath: () => withMemoizedRealpath
+  withMemoizedRealpath: () => withMemoizedRealpath,
+  withoutLocalFilesystem: () => withoutLocalFilesystem
 });
 module.exports = __toCommonJS(exports_core);
 
@@ -2235,6 +2237,10 @@ function resolveChdirTarget(baseCwd, target, paths) {
       continue;
     }
     const candidate = appendPathWithoutNormalizing(current, component);
+    if (paths.unreadable) {
+      current = candidate;
+      continue;
+    }
     const kind = paths.entryKind(candidate);
     const resolved = kind === "symlink" ? paths.realpath(candidate) : candidate;
     if (kind === "missing" || resolved === null) {
@@ -3629,6 +3635,15 @@ function resolveGitMetadataAnchor(dotGitPath, cwd, environment, budget) {
     return null;
   }
 }
+function assumedGitMetadata(cwd) {
+  const entry = comparePath(import_node_path8.resolve(cwd, ".git").replace(/\\/g, "/"));
+  return {
+    entries: [entry],
+    markerFiles: [],
+    directories: [entry],
+    hooksDirectories: [`${entry}/hooks`]
+  };
+}
 function comparePath(path) {
   return process.platform === "win32" ? path.toLowerCase() : path;
 }
@@ -3700,6 +3715,22 @@ function createProcessEnvironment() {
     darwinUserTempDir: () => memoized(darwinUserTempDir, "", readDarwinUserTempDir),
     paths: processPathResolver
   });
+}
+function withoutLocalFilesystem(environment) {
+  return {
+    ...environment,
+    paths: {
+      realpath: (path) => import_node_path9.resolve(path),
+      entryKind: () => "missing",
+      isDirectory: () => false,
+      unreadable: true
+    },
+    readShellScriptFile: () => null,
+    gitMetadata: assumedGitMetadata,
+    worktreeFacts: () => null,
+    isGitDirectory: () => false,
+    gitDirectoryRedirects: () => false
+  };
 }
 function withMemoizedRealpath(environment) {
   const resolved = new Map;

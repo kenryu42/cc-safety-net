@@ -2767,8 +2767,28 @@ function nameFilterExcludesGitMetadata(words, metadata, environment) {
       return false;
     index += 1 + getFindPrimaryArity(token);
   }
-  return patterns.length > 0 && !import_git_metadata_protection2.mayHaveGitMetadataEntryNamed(metadata, (name) => patterns.every((regex) => regex.test(name)));
+  if (patterns.length === 0)
+    return false;
+  const matchesEveryPattern = (name) => patterns.every((regex) => regex.test(name));
+  if (environment.paths.unreadable)
+    return !GIT_DIRECTORY_FIXED_ENTRY_NAMES.some(matchesEveryPattern);
+  return !import_git_metadata_protection2.mayHaveGitMetadataEntryNamed(metadata, matchesEveryPattern);
 }
+var GIT_DIRECTORY_FIXED_ENTRY_NAMES = [
+  ".git",
+  "HEAD",
+  "ORIG_HEAD",
+  "FETCH_HEAD",
+  "config",
+  "description",
+  "index",
+  "packed-refs",
+  "hooks",
+  "info",
+  "logs",
+  "objects",
+  "refs"
+];
 var FIND_PRIMARIES_THAT_NEVER_WIDEN = new Set([
   "-a",
   "-and",
