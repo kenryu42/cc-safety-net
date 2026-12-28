@@ -600,3 +600,25 @@ test('an execution that throws is answered instead of escaping the guard', async
     },
   );
 });
+
+test
+  .skipIf(!policyTestRunsOnHostBranch)
+  .each([
+    (policy: string) => `echo '{"version":1}' > ${policy}`,
+    (policy: string) => `rm ${policy}`,
+  ])(
+  'an execution-host call cannot change the local workspace policy file by its absolute path',
+  async (commandFor) => {
+    const policyDirectory = join(realpathSync(fixture.project), '.cc-safety-net');
+    mkdirSync(policyDirectory, { recursive: true });
+    const policy = join(policyDirectory, 'policy.json');
+    writeFileSync(policy, JSON.stringify({ version: 1 }));
+    const decided = await captureInProcessCall(fixture, {}, () =>
+      createDeepSeekHarnessGuardHandler()(
+        onHost({ command: commandFor(policy) })(fixture),
+        fixture.project,
+      ),
+    );
+    expect(decided.returned).toContain('Rule: guard.policy-config');
+  },
+);
