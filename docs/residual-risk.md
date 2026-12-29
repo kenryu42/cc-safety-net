@@ -130,10 +130,14 @@ Flags or operands that materialize from substitution output at runtime, such as
 `rm $(printf -- '-rf') dir`. Standard allows guarded structure-via-substitution; the bounded
 conservative rules that already catch dynamic input, such as the xargs and GNU Parallel
 dynamic-input rules and the linear dangerous-text scans, stay active. Strict fails closed on
-unverifiable forms.
+substitution output in these positions, but not on a plain variable: `git clean $f`, `git $c`, and
+`rm $f dir` are allowed in every mode, even when the same command assigns the variable. Refusing
+variables there would block ordinary commands such as `git worktree add "$W" HEAD` and
+`rm -f $S/x.log`: a replay of 9,485 logged commands at strict newly denied 48 (0.51%), all of them
+ordinary work, and found no command that kept an option in a variable.
 
-Adjudicated 2026-07-22. Sources: `SECURITY.md` safety-preset contract;
-`tests/gate/behavioral-contract-cases.ts`.
+Adjudicated 2026-07-22; plain variables added 2026-12-29. Sources: `SECURITY.md` safety-preset
+contract; `tests/gate/behavioral-contract-cases.ts`.
 
 ### RR-3: Unverifiable Recursive-Delete Targets
 
