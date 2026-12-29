@@ -90,6 +90,11 @@ those only as part of a workflow below.
    `explain --json` and propose a per-rule policy override (see configure the policy). Otherwise
    explain the risk the rule guards against and suggest reporting the case at
    https://github.com/kenryu42/cc-safety-net/issues.
+5. Before writing that report, read
+   https://github.com/kenryu42/cc-safety-net/blob/main/CONTRIBUTING.md#reporting-a-bug. Attach
+   `npx -y cc-safety-net logs --id <id> --json` for the block that happened during the user's
+   work, with private path names replaced. Do not report a command you wrote only to reproduce
+   the block.
 
 ## Configure rules
 
