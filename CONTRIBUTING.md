@@ -37,6 +37,11 @@ pull request. Reproduction steps and technical analysis are especially useful.
 
 ## Reporting a bug
 
+CC Safety Net judges a command by reading it, without running it. No analyzer
+of that kind gets every command right, and there is no end to the commands that
+can be written to slip past it or to trip it. So fixes go to the mistakes that
+coding agents make during real work, and reports need to show that work.
+
 Most issues are written by coding agents. Whether you are an agent or a person,
 follow these rules:
 
@@ -78,6 +83,30 @@ find commands CC Safety Net misses, is not a bug report. That covers bypass
 research, evasion benchmarks, and GTFOBins-style surveys, at every safety level
 and for every target, including root and home. Such issues are closed as not
 planned.
+
+For a safe command that was blocked, also show that the block happened while a
+coding agent was doing real work:
+
+- The log entry of that block, not of a reproduction you ran afterwards. If the
+  entry is gone, say so and say how you know the block happened.
+- If you report how often it happens, a few of those entries.
+
+A minimal example you wrote to reproduce the block is welcome beside the real
+entry, not in place of it. An issue that holds only a constructed example is
+closed as not planned when the real entry does not follow.
+
+The strict and paranoid levels fail closed on purpose, so they block more safe
+commands than the standard level does. Report a block at those levels when it
+kept an agent from finishing its work, not because the command looks safe.
+
+Three kinds of report need no evidence of real work:
+
+- The tool itself fails: a crash, a hang, a failed install or update, or a
+  damaged configuration file.
+- A regression: the previous release decided the same command differently. Name
+  both versions.
+- The standard level blocks an everyday command used for its normal purpose,
+  such as `git status` or `npm test`.
 
 A missed destructive command or an allowed read of a protected secret file is a
 public bug, not a vulnerability, at every safety level. See

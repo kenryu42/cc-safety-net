@@ -12,6 +12,8 @@ body:
         - Allowed something destructive or a read of a protected secret file → use the [Bug Report](https://github.com/kenryu42/cc-safety-net/issues/new?template=bug_report.yml) form instead. Missed detections are public bugs, see [SECURITY.md](https://github.com/kenryu42/cc-safety-net/blob/main/SECURITY.md).
         - The tool leaked a secret or wrote outside its own directory → that is a vulnerability, please report it privately per [SECURITY.md](https://github.com/kenryu42/cc-safety-net/blob/main/SECURITY.md).
 
+        **Report a block from real work.** Fixes go to commands a coding agent ran while doing real work. Paste the log entry of that block, not of a reproduction you ran afterwards. An example you wrote yourself is welcome beside it, not in place of it. See [CONTRIBUTING.md](https://github.com/kenryu42/cc-safety-net/blob/main/CONTRIBUTING.md#reporting-a-bug) for the three kinds of report that need no such entry.
+
         **Finding the block.** Agents usually run unattended, so the block has probably already scrolled past. Browse what was recorded:
 
         ```
@@ -47,8 +49,8 @@ body:
     attributes:
       label: Audit log entry
       description: |
-        Output of `npx cc-safety-net logs --id <id> --json`. This carries the rule, the matched segment, the safety level, and the version, so it saves a round trip.
-        If audit logging was off or the entry is gone, say so here instead.
+        Output of `npx cc-safety-net logs --id <id> --json` for the block that happened during real work, not for a reproduction. This carries the rule, the matched segment, the safety level, and the version, so it saves a round trip.
+        If audit logging was off or the entry is gone, say so here instead, and say how you know the block happened.
       render: json
     validations:
       required: true
