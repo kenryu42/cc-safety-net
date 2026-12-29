@@ -68,6 +68,11 @@ Sponsors fund development. A listing isn't an endorsement.
   <img src="https://ccsafetynet.com/go/moss/view?from=readme" alt="" width="1" height="1">
 </p>
 
+<p>
+  <a href="https://ccsafetynet.com/go/cogfoundry?from=readme"><img alt="CogFoundry: Use DeepSeek, Claude &amp; GPT. $1 to start, 5% first top-up bonus, 0% platform fees for a limited time." src="./.github/assets/cogfoundry-banner.png" width="720"></a>
+  <img src="https://ccsafetynet.com/go/cogfoundry/view?from=readme" alt="" width="1" height="1">
+</p>
+
 </details>
 
 ## How it works
