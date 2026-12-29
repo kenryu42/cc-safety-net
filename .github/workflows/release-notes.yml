@@ -36,8 +36,8 @@ jobs:
           node-version: 24
       - name: Install pinned Claude Code
         run: |
-          npm install --global @anthropic-ai/claude-code@2.1.237
-          test "$(claude --version)" = "2.1.237 (Claude Code)"
+          npm install --global @anthropic-ai/claude-code@2.1.358
+          test "$(claude --version)" = "2.1.358 (Claude Code)"
       - name: Identify the release before generating notes
         id: release
         env:
@@ -54,7 +54,7 @@ jobs:
         env:
           CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           GH_TOKEN: ${{ github.token }}
-        run: claude -p "/release-notes" --model opus --effort high --allowedTools "Bash,Write,Edit"
+        run: claude -p "/release-notes" --model opus --effort medium --allowedTools "Bash,Write,Edit"
 
   sync-landing-page:
     needs: generate
