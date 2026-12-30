@@ -567,6 +567,7 @@ const PYTHON_FORMATTED_STRING_OR_COMMENT = /#|(?:^|[^\w])(?:[fFtT][rR]?|[rR][fFt
 export function pythonCodeWithShellQuoting(command: string, code: string): string {
   if (normalizeInterpreter(command) !== 'python') return code;
   if (PYTHON_FORMATTED_STRING_OR_COMMENT.test(code)) return code;
+  if (INTERPRETER_EXEC_SINK.test(stripStringLiterals(code))) return code;
   const scan = scanStringLiterals(code);
   if (scan.unclosed) return code;
   return [
