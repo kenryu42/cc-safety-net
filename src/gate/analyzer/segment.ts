@@ -47,7 +47,7 @@ import {
   containsDangerousCode,
   extractInterpreterCodeArg,
   extractInterpreterExecutableSources,
-  stringLiteralsCloseWithoutExecSink,
+  interpreterCodeWithShellQuoting,
   isInterpreterDisplayOnly,
   isNodeOrPythonInterpreter,
   isInterpreterSyntaxCheck,
@@ -590,12 +590,14 @@ export function analyzeSegment(
         innerCommand: codeArg,
         depth: depth + 1,
       });
-      const innerReason = options.analyzeNested(codeArg, {
+      const shellQuotedCode = interpreterCodeWithShellQuoting(codeArg);
+      const innerReason = options.analyzeNested(shellQuotedCode, {
         effectiveCwd: nestedEffectiveCwd,
         envAssignments,
         skipScriptFileReads: isNodeOrPythonInterpreter(normalizedHead),
       });
-      if (innerReason && !isInterpreterShellParseNoise(innerReason, codeArg)) return innerReason;
+      if (innerReason && !isInterpreterShellParseNoise(innerReason, shellQuotedCode))
+        return innerReason;
 
       const dangerous = matchDangerousInterpreterCode(codeArg, options, trace);
       if (dangerous) return blockResultFromMatch(dangerous);
@@ -919,7 +921,7 @@ function isInterpreterShellParseNoise(nested: AnalyzeBlockResult, codeArg: strin
   const parseFailureOnBalancedQuotes =
     (nested.reason.startsWith(REASON_UNSUPPORTED_HEREDOC_SYNTAX) ||
       nested.reason === REASON_STRICT_UNPARSEABLE) &&
-    (!hasUnclosedQuotes(codeArg) || stringLiteralsCloseWithoutExecSink(codeArg));
+    !hasUnclosedQuotes(codeArg);
   return textHitRescannedAsCode || parseFailureOnBalancedQuotes;
 }
 

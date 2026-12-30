@@ -552,14 +552,30 @@ function scanStringLiterals(code: string) {
 }
 
 const SELF_EXECUTING_LITERAL = /`|%x|\bqx\b/;
-const SHELL_COMMAND_SUBSTITUTION = '$(';
 
-export function stringLiteralsCloseWithoutExecSink(code: string): boolean {
-  return (
-    !INTERPRETER_EXEC_SINK.test(code) &&
-    !code.includes(SHELL_COMMAND_SUBSTITUTION) &&
-    !scanStringLiterals(code).unclosed
-  );
+export function interpreterCodeWithShellQuoting(code: string): string {
+  const scan = scanStringLiterals(code);
+  if (scan.unclosed) return code;
+  return [
+    ...scan.literals.flatMap((literal, position) => {
+      const quote = code[literal.open] ?? '';
+      return [
+        code.slice(scan.literals[position - 1]?.close ?? 0, literal.open),
+        quote,
+        ...(code.slice(literal.start, literal.end).match(/\\[\s\S]|[^\\]/g) ?? []).map((unit) =>
+          shellQuotedLiteralUnit(quote, unit),
+        ),
+        quote,
+      ];
+    }),
+    code.slice(scan.literals.at(-1)?.close ?? 0),
+  ].join('');
+}
+
+function shellQuotedLiteralUnit(quote: string, unit: string): string {
+  if (quote === "'" && (unit === "'" || unit === "\\'")) return "'\\''";
+  if (quote === '"' && unit === '"') return '\\"';
+  return unit;
 }
 
 function stripStringLiterals(code: string): string {
