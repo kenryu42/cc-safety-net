@@ -552,8 +552,18 @@ function scanStringLiterals(code: string) {
 }
 
 const SELF_EXECUTING_LITERAL = /`|%x|\bqx\b/;
+const SHELL_COMMAND_SUBSTITUTION = '$(';
 
-export function interpreterCodeWithShellQuoting(code: string): string {
+export function stringLiteralsCloseWithoutExecSink(code: string): boolean {
+  return (
+    !INTERPRETER_EXEC_SINK.test(code) &&
+    !code.includes(SHELL_COMMAND_SUBSTITUTION) &&
+    !scanStringLiterals(code).unclosed
+  );
+}
+
+export function pythonCodeWithShellQuoting(command: string, code: string): string {
+  if (normalizeInterpreter(command) !== 'python') return code;
   const scan = scanStringLiterals(code);
   if (scan.unclosed) return code;
   return [
