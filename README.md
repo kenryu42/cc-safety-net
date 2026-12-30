@@ -44,11 +44,6 @@ Sponsors fund development. A listing isn't an endorsement.
 </p>
 
 <p>
-  <a href="https://ccsafetynet.com/go/ohmygpt?from=readme"><img alt="OhMyGPT: Official relay API since 2023. Zero data collection." src="./.github/assets/ohmygpt-banner.png" width="720"></a>
-  <img src="https://ccsafetynet.com/go/ohmygpt/view?from=readme" alt="" width="1" height="1">
-</p>
-
-<p>
   <a href="https://ccsafetynet.com/go/sidrune?from=readme"><img alt="Sidrune AI: Production-grade Claude at 15% of list price." src="./.github/assets/sidrune-banner.png" width="720"></a>
   <img src="https://ccsafetynet.com/go/sidrune/view?from=readme" alt="" width="1" height="1">
 </p>
