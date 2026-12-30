@@ -591,16 +591,21 @@ export function analyzeSegment(
         innerCommand: codeArg,
         depth: depth + 1,
       });
-      const shellQuotedCode = hasUnclosedQuotes(codeArg)
-        ? pythonCodeWithShellQuoting(normalizedHead, codeArg)
-        : codeArg;
-      const innerReason = options.analyzeNested(shellQuotedCode, {
+      const nestedContext = {
         effectiveCwd: nestedEffectiveCwd,
         envAssignments,
         skipScriptFileReads: isNodeOrPythonInterpreter(normalizedHead),
-      });
-      if (innerReason && !isInterpreterShellParseNoise(innerReason, codeArg, shellQuotedCode))
-        return innerReason;
+      };
+      const innerReason = options.analyzeNested(codeArg, nestedContext);
+      if (innerReason && !isInterpreterShellParseNoise(innerReason, codeArg)) {
+        const shellQuotedCode = pythonCodeWithShellQuoting(normalizedHead, codeArg);
+        const requotedReason =
+          isShellParseFailure(innerReason) && shellQuotedCode !== codeArg
+            ? options.analyzeNested(shellQuotedCode, nestedContext)
+            : innerReason;
+        if (requotedReason && !isInterpreterShellParseNoise(requotedReason, shellQuotedCode))
+          return innerReason;
+      }
 
       const dangerous = matchDangerousInterpreterCode(codeArg, options, trace);
       if (dangerous) return blockResultFromMatch(dangerous);
@@ -919,16 +924,18 @@ export function matchDangerousInterpreterCode(
   return match;
 }
 
-function isInterpreterShellParseNoise(
-  nested: AnalyzeBlockResult,
-  codeArg: string,
-  shellQuotedCode: string,
-): boolean {
+function isShellParseFailure(nested: AnalyzeBlockResult): boolean {
+  return (
+    nested.reason.startsWith(REASON_UNSUPPORTED_HEREDOC_SYNTAX) ||
+    nested.reason === REASON_STRICT_UNPARSEABLE
+  );
+}
+
+function isInterpreterShellParseNoise(nested: AnalyzeBlockResult, codeArg: string): boolean {
   const textHitRescannedAsCode = nested.ruleId === 'raw-text.dangerous-command';
   const parseFailureOnBalancedQuotes =
-    (nested.reason.startsWith(REASON_UNSUPPORTED_HEREDOC_SYNTAX) ||
-      nested.reason === REASON_STRICT_UNPARSEABLE) &&
-    (!hasUnclosedQuotes(shellQuotedCode) || stringLiteralsCloseWithoutExecSink(codeArg));
+    isShellParseFailure(nested) &&
+    (!hasUnclosedQuotes(codeArg) || stringLiteralsCloseWithoutExecSink(codeArg));
   return textHitRescannedAsCode || parseFailureOnBalancedQuotes;
 }
 

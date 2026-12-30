@@ -2633,6 +2633,18 @@ export function behavioralContractCases(paths: {
       { cwd: paths.cwd },
     ),
     {
+      name: 'fails closed on a python f-string field that runs a shell command beside an apostrophe at strict safety',
+      command: `python3 -c "print(f'''{__import__(\\"os\\").system(\\"rm -rf /\\")} it's''')"`,
+      options: options({ cwd: paths.cwd, strict: true }),
+      expected: unparseableBlock,
+    },
+    {
+      name: 'allows a python print whose triple-quoted text holds a double quote and a backticked git reset',
+      command: `python3 -c 'print("""it'\\''s a "quote with \`git reset --hard\`""")'`,
+      options: options({ cwd: paths.cwd }),
+      expected: { kind: 'allow' },
+    },
+    {
       name: 'blocks python code with an unclosed string at strict safety',
       command: `python3 -c "print('unclosed)"`,
       options: options({ cwd: paths.cwd, strict: true }),
