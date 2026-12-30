@@ -562,13 +562,20 @@ export function stringLiteralsCloseWithoutExecSink(code: string): boolean {
   );
 }
 
+const PYTHON_PREFIX_LOOKBEHIND = 3;
 const PYTHON_FORMATTED_PREFIX = /(?:^|[^\w])(?:[fFtT][rR]?|[rR][fFtT])$/;
 
 export function pythonCodeWithShellQuoting(command: string, code: string): string {
   if (normalizeInterpreter(command) !== 'python') return code;
   const scan = scanStringLiterals(code);
   if (scan.unclosed) return code;
-  if (scan.literals.some((literal) => PYTHON_FORMATTED_PREFIX.test(code.slice(0, literal.open))))
+  if (
+    scan.literals.some((literal) =>
+      PYTHON_FORMATTED_PREFIX.test(
+        code.slice(Math.max(0, literal.open - PYTHON_PREFIX_LOOKBEHIND), literal.open),
+      ),
+    )
+  )
     return code;
   return [
     ...scan.literals.flatMap((literal, position) => {

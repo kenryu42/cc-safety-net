@@ -155,6 +155,20 @@ describe('analyzeCommand', () => {
       );
     expect(fastest(256) / fastest(32)).toBeLessThan(24);
   });
+  test('python code with many strings beside an escaped apostrophe is requoted without a blow-up', () => {
+    const fastest = (strings: number) =>
+      Math.min(
+        ...[0, 1].map(() => {
+          const started = performance.now();
+          decision(
+            `python3 -c "${"a='x';".repeat(strings)}print('it\\'s time to evaluate')"`,
+            strict,
+          );
+          return performance.now() - started;
+        }),
+      );
+    expect(fastest(16_000) / fastest(2_000)).toBeLessThan(24);
+  });
   test('parallel command lists are analyzed one command at a time', () => {
     expect(decision(`parallel ::: ${Array(1025).fill('true').join(' ')}`, standard)).toBeNull();
     expect(decision('parallel ::: true true', standard)).toBeNull();
