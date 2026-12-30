@@ -590,7 +590,9 @@ export function analyzeSegment(
         innerCommand: codeArg,
         depth: depth + 1,
       });
-      const shellQuotedCode = interpreterCodeWithShellQuoting(codeArg);
+      const shellQuotedCode = hasUnclosedQuotes(codeArg)
+        ? interpreterCodeWithShellQuoting(codeArg)
+        : codeArg;
       const innerReason = options.analyzeNested(shellQuotedCode, {
         effectiveCwd: nestedEffectiveCwd,
         envAssignments,
