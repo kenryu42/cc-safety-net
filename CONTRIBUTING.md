@@ -99,6 +99,13 @@ The strict and paranoid levels fail closed on purpose, so they block more safe
 commands than the standard level does. Report a block at those levels when it
 kept an agent from finishing its work, not because the command looks safe.
 
+Even with a real log entry, a strict or paranoid block is fixed only when it is
+a regression or stops an everyday command used for its normal purpose. A block
+that comes from a command the analyzer cannot fully read, such as inline code
+passed to an interpreter, or from an argument that might name a protected file,
+is those levels working as designed. Such issues are closed as not planned;
+write the script to a file, or use the standard level.
+
 Three kinds of report need no evidence of real work:
 
 - The tool itself fails: a crash, a hang, a failed install or update, or a
