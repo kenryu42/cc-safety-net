@@ -19,6 +19,7 @@ import {
 import type { AnalyzeInput, EnvironmentContext } from '@/gate/analysis';
 import { analyzeCommandWithProgram, analyzeOrCapBreach } from '@/gate/analyzer';
 import { dangerousInTextMatch } from '@/gate/analyzer/dangerous-text';
+import { quoteShellWord } from '@/gate/analyzer/shell-execution';
 import { EXEC_WRAPPERS } from '@/gate/analyzer/transparent-wrappers';
 import {
   REASON_COMMAND_ANALYSIS_LIMIT,
@@ -117,6 +118,7 @@ const DEFAULT_DEPENDENCIES: GuardDependencies = {
 
 const BARE_SHELL_READING_STDIN = /^(?:\S*\/)?(?:ba|da|z|k)?sh(?:\s+-[A-Za-z-]*)*$/;
 const WORKING_DIRECTORY_ARGUMENTS = ['workdir', 'cwd', 'working_directory'];
+const SCRIPT_PATH_ARGUMENT = 'script_path';
 
 export function evaluateGuard(
   invocation: ToolInvocation,
@@ -143,15 +145,24 @@ export function evaluateGuard(
   const declaration = declarationSnapshot?.policy.commandTools.find(
     (tool) => tool.name === invocation.toolName,
   );
-  const commandArgument = declaration?.command;
+  const scriptCommands =
+    declaration && declaration.command === undefined && !inputCommand
+      ? readToolInputOrFail(invocation, (input) =>
+          getCommandsFromToolInput(input, SCRIPT_PATH_ARGUMENT),
+        ).map((scriptPath) => `bash ${quoteShellWord(scriptPath)}`)
+      : [];
+  const commandArgument =
+    declaration?.command ?? (scriptCommands.length > 0 ? 'command' : undefined);
   const [firstCommand, ...laterCommands] =
     commandArgument === undefined
       ? inputCommand
         ? [inputCommand]
         : []
-      : readToolInputOrFail(invocation, (input) =>
-          getCommandsFromToolInput(input, commandArgument),
-        );
+      : scriptCommands.length > 0
+        ? scriptCommands
+        : readToolInputOrFail(invocation, (input) =>
+            getCommandsFromToolInput(input, commandArgument),
+          );
   if (declarationSnapshot && declaration && firstCommand) {
     const evaluateDeclaredCommand = (command: string): GuardEvaluation => {
       const promotion = promoteDeclaredCommandTool(

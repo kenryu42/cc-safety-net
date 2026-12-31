@@ -393,8 +393,51 @@ describe('a tool the user declared as a command tool', () => {
   });
 
   test('a call without a command stays a non-command tool', () => {
-    const evaluation = evaluate(unknown('ops_bash', { script_path: 'deploy.sh' }));
+    const evaluation = evaluate(unknown('ops_bash', { description: 'deploy' }));
     expect([evaluation.stage, verdict(evaluation)]).toEqual(['non-command', 'allow']);
+  });
+
+  describe('called with script_path in place of a command', () => {
+    writeTree(plain, {
+      'deploy.sh': 'echo deploying\ngit reset --hard\n',
+      'list.sh': 'echo listing\nls\n',
+      "release steps/it's.sh": 'git reset --hard\n',
+    });
+
+    test('a destructive script is blocked like bash running that file', () => {
+      expect(verdict(evaluate(unknown('ops_bash', { script_path: 'deploy.sh' })))).toBe(
+        verdict(evaluate(unknown('ops_bash', { command: 'bash deploy.sh' }))),
+      );
+      expect(verdict(evaluate(unknown('ops_bash', { script_path: 'deploy.sh' })))).toBe(
+        'git.reset-hard',
+      );
+    });
+
+    test('a harmless script passes command analysis', () => {
+      const evaluation = evaluate(unknown('ops_bash', { script_path: 'list.sh' }));
+      expect([evaluation.stage, verdict(evaluation)]).toEqual(['command-analysis', 'allow']);
+    });
+
+    test('an absolute path with a space and a quote is read', () => {
+      expect(
+        verdict(
+          evaluate(unknown('ops_bash', { script_path: join(plain, 'release steps', "it's.sh") })),
+        ),
+      ).toBe('git.reset-hard');
+    });
+
+    test('a relative path is resolved from the working directory argument', () => {
+      expect(
+        verdict(
+          evaluate(unknown('ops_bash', { script_path: "it's.sh", workdir: 'release steps' })),
+        ),
+      ).toBe('git.reset-hard');
+    });
+
+    test('a tool that names its command argument keeps reading only that argument', () => {
+      const evaluation = evaluate(unknown('ctx_execute', { script_path: 'deploy.sh' }));
+      expect([evaluation.stage, verdict(evaluation)]).toEqual(['non-command', 'allow']);
+    });
   });
 
   test('standard mode reaches the same verdict on metadata of a sensitive path as bash', () => {
