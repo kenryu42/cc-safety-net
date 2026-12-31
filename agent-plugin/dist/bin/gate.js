@@ -99,6 +99,7 @@ var import_snapshot = require("./core.js");
 var import_tool_input5 = require("./core.js");
 var import_analyzer = require("./analyzer.js");
 var import_dangerous_text = require("./analyzer.js");
+var import_shell_execution = require("./analyzer-core.js");
 var import_transparent_wrappers2 = require("./analyzer.js");
 var import_reasons2 = require("./analyzer.js");
 
@@ -3778,6 +3779,7 @@ var DEFAULT_DEPENDENCIES = {
 };
 var BARE_SHELL_READING_STDIN = /^(?:\S*\/)?(?:ba|da|z|k)?sh(?:\s+-[A-Za-z-]*)*$/;
 var WORKING_DIRECTORY_ARGUMENTS = ["workdir", "cwd", "working_directory"];
+var SCRIPT_PATH_ARGUMENT = "script_path";
 function evaluateGuard(invocation, guardOptions, readingAutoRoute = false) {
   const localEnvironment = import_environment.withMemoizedRealpath(guardOptions.environment);
   const options = {
@@ -3792,8 +3794,9 @@ function evaluateGuard(invocation, guardOptions, readingAutoRoute = false) {
   }));
   const declarationSnapshot = invocation.route.kind === "unknown" ? loadSnapshot() : undefined;
   const declaration = declarationSnapshot?.policy.commandTools.find((tool) => tool.name === invocation.toolName);
-  const commandArgument = declaration?.command;
-  const [firstCommand, ...laterCommands] = commandArgument === undefined ? inputCommand ? [inputCommand] : [] : readToolInputOrFail(invocation, (input) => import_tool_input5.getCommandsFromToolInput(input, commandArgument));
+  const scriptCommands = declaration && declaration.command === undefined && !inputCommand ? readToolInputOrFail(invocation, (input) => import_tool_input5.getCommandsFromToolInput(input, SCRIPT_PATH_ARGUMENT)).map((scriptPath) => `bash ${import_shell_execution.quoteShellWord(scriptPath)}`) : [];
+  const commandArgument = declaration?.command ?? (scriptCommands.length > 0 ? "command" : undefined);
+  const [firstCommand, ...laterCommands] = commandArgument === undefined ? inputCommand ? [inputCommand] : [] : scriptCommands.length > 0 ? scriptCommands : readToolInputOrFail(invocation, (input) => import_tool_input5.getCommandsFromToolInput(input, commandArgument));
   if (declarationSnapshot && declaration && firstCommand) {
     const evaluateDeclaredCommand = (command) => {
       const promotion = promoteDeclaredCommandTool(commandArgument === undefined ? invocation : {
