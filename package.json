@@ -145,6 +145,7 @@
   "pi": {
     "extensions": [
       "./dist/pi/index.js"
-    ]
+    ],
+    "messages": "read-only"
   }
 }
