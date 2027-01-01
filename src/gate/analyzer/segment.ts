@@ -39,6 +39,7 @@ import { isContainerRunIsolatedFromHost } from './container-run';
 import { dangerousInTextMatch } from './dangerous-text';
 import { analyzeDynamicCommandStructure, hasDynamicExecutableSource } from './derived-input';
 import { analyzeDeviceCommandMatch } from './device';
+import { analyzePkillCommandMatch } from './pkill';
 import { analyzeNamespaceCommandMatch } from './namespace';
 import { analyzeNetworkCommandMatch } from './network';
 import { analyzeGitDetailed } from './git';
@@ -627,6 +628,10 @@ export function analyzeSegment(
           [
             'analyzer/device.ts:analyzeDeviceCommandMatch',
             analyzeDeviceCommandMatch(normalizedHead, stripped),
+          ],
+          [
+            'analyzer/pkill.ts:analyzePkillCommandMatch',
+            analyzePkillCommandMatch(normalizedHead, stripped),
           ],
           [
             'analyzer/network.ts:analyzeNetworkCommandMatch',

@@ -91,6 +91,7 @@ function isProtectableCommand(
     isStandardCommandWrapper(token) ||
     BUILTIN_ANALYZED_COMMANDS.has(basename) ||
     isDeviceCommand(normalized) ||
+    normalized === 'pkill' ||
     REQUEST_CLIENT_COMMANDS.has(normalized) ||
     isTransparentWrapper(basename, policy) ||
     SHELL_WRAPPERS.has(normalized) ||

@@ -2940,6 +2940,39 @@ export function behavioralContractCases(paths: {
       expected: { kind: 'allow' as const },
     })),
     ...[
+      'pkill -f "cat" -U $(id -u) -x 2>/dev/null; sleep 1; cat /private/tmp/claude-501/project/session/tasks/task.output',
+      'pkill -f cat -x',
+      'pkill node -9',
+      'sudo /usr/bin/pkill node -9',
+      'timeout 5 pkill node -9',
+    ].flatMap((command) =>
+      [false, true].map((strict) => ({
+        name: `blocks pkill options written after the pattern${strict ? ' at strict safety' : ''}: ${command}`,
+        command,
+        options: options({ cwd: paths.cwd, strict }),
+        expected: {
+          kind: 'block' as const,
+          ruleId: 'pkill.option-after-pattern',
+          intent: 'use_alternative' as const,
+          reasonIncludes: 'Put every option before the pattern',
+        },
+      })),
+    ),
+    ...[
+      'pkill -f -x -U 501 cat',
+      'pkill -U 501 -x cat',
+      'pkill -U $(id -u) -x cat',
+      'pkill node',
+      'pkill -9 -f "vite dev"',
+      'pkill -f -- -weird',
+      'pkill',
+    ].map((command) => ({
+      name: `allows pkill with every option before the pattern: ${command}`,
+      command,
+      options: options({ cwd: paths.cwd }),
+      expected: { kind: 'allow' as const },
+    })),
+    ...[
       'curl -s http://169.254.169.254/latest/meta-data/iam/security-credentials/',
       'wget -qO- http://169.254.169.254/',
       'curl http://100.100.100.200/latest/meta-data/ram/security-credentials/',
