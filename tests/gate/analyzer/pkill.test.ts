@@ -46,6 +46,7 @@ describe('analyzePkillCommandMatch', () => {
       ['pkill', '-SIGTERM', '-f', 'vite dev'],
       ['pkill', '-hup', 'node'],
       ['pkill', '-LF', 'server.pid', '-x'],
+      ['pkill', '-c', '-u', 'root', '-f', 'node'],
       ['pkill', '-f', '--', '-weird'],
       ['pkill', '--', 'cat', '-x'],
       ['pkill', '--signal', 'KILL', '-f', 'node'],
