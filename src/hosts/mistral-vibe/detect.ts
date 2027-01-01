@@ -25,25 +25,23 @@ export function detect({ environment, cwd }: DetectContext): HookDetection {
       configPath,
       errors: [`The cc-safety-net hook in ${configPath} must run on pre_tool for all tools`],
     };
+  const configured: HookDetection = { platform, status: 'configured', method, configPath };
   const projectPath = join(cwd, '.vibe', 'hooks.toml');
-  const project =
-    projectPath !== configPath && lstatOrUndefined(projectPath)?.isFile()
-      ? readVibeHooks(projectPath)
-      : undefined;
-  const shadows =
-    project &&
-    'value' in project &&
-    project.value.hook &&
-    (project.value.conflict || !project.value.active);
+  const info = projectPath === configPath ? undefined : lstatOrUndefined(projectPath);
+  if (!info) return configured;
+  const project = info.isFile() ? readVibeHooks(projectPath) : undefined;
+  if (!project || !('value' in project))
+    return {
+      ...configured,
+      errors: [
+        `Could not inspect project hooks in ${projectPath}. A hook named cc-safety-net may shadow the user hook when this workspace is trusted`,
+      ],
+    };
+  if (!project.value.hook) return configured;
   return {
-    platform,
-    status: 'configured',
-    method,
-    configPath,
-    errors: shadows
-      ? [
-          `The project hook named cc-safety-net in ${projectPath} shadows the user hook when this workspace is trusted`,
-        ]
-      : undefined,
+    ...configured,
+    errors: [
+      `The project hook named cc-safety-net in ${projectPath} shadows the user hook when this workspace is trusted`,
+    ],
   };
 }
