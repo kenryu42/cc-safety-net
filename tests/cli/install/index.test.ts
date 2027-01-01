@@ -22,7 +22,7 @@ import {
 } from '../../helpers/temp-home';
 
 const TARGET_FLAGS =
-  '--amp, --agy-cli, --claude-code, --codex, --cursor, --deepseek-harness, --devin, --droid, --gemini-cli, --copilot-cli, --grok-build, --hermes-agent, --kimi-code, --omp, --openclaw, --opencode, --pi, --qwen-code, --vscode';
+  '--amp, --agy-cli, --claude-code, --codex, --cursor, --deepseek-harness, --devin, --droid, --gemini-cli, --copilot-cli, --grok-build, --hermes-agent, --kimi-code, --mistral-vibe, --omp, --openclaw, --opencode, --pi, --qwen-code, --vscode';
 
 afterEach(removeTempRoots);
 
@@ -99,6 +99,7 @@ const CONFIG_HOSTS = [
   { flag: '--droid', name: 'Factory Droid', file: '.factory/hooks.json' },
   { flag: '--grok-build', name: 'Grok Build', file: '.grok/hooks/cc-safety-net.json' },
   { flag: '--kimi-code', name: 'Kimi Code', file: '.kimi-code/config.toml' },
+  { flag: '--mistral-vibe', name: 'Mistral Vibe', file: '.vibe/hooks.toml' },
   { flag: '--qwen-code', name: 'Qwen Code', file: '.qwen/settings.json' },
 ] as const;
 
@@ -141,6 +142,90 @@ for (const host of CONFIG_HOSTS) {
     expect(nothing.exitCode).toBe(0);
   });
 }
+
+test('Mistral Vibe Desktop can install without a standalone CLI in an initialized VIBE_HOME', async () => {
+  const result = await flow({
+    invoke: 'install',
+    env: { VIBE_HOME: '~/vibe-profile' },
+    seed: { 'vibe-profile/config.toml': '' },
+    options: () => ({
+      probeTargets: () => false,
+      fetchVersion: async () => null,
+      selectTargets: async (_action, choices) =>
+        choices.filter((choice) => choice.available).map((choice) => choice.target),
+    }),
+  });
+  expect(result.exitCode).toBe(0);
+  expect(result.lines).toContain('Installed Mistral Vibe hook in <home>/vibe-profile/hooks.toml');
+  expect(fileAt(result.tree, '.vibe/hooks.toml')).toBeUndefined();
+});
+
+const vibeHooks = '.vibe/hooks.toml';
+const vibeArgs = ['--mistral-vibe'];
+test.each([
+  '# Keep logging\n[[hooks]]\nname = "log"\ntype = "pre_tool"\ncommand = "logger"\n',
+  'hooks = [{ name = "log", type = "pre_tool", command = "logger" }] # Keep logging\n',
+])('Mistral Vibe preserves independent hooks and comments through removal %#', async (hooks) => {
+  const result = await flow({
+    invoke: ['install', 'install', 'uninstall'],
+    args: vibeArgs,
+    seed: { [vibeHooks]: hooks },
+  });
+  expect(result.exitCode).toEqual([0, 0, 0]);
+  const remaining = fileAt(result.tree, vibeHooks) ?? '';
+  expect(Bun.TOML.parse(remaining)).toEqual(Bun.TOML.parse(hooks));
+  expect(remaining).toContain('# Keep logging');
+});
+
+test.each([
+  '[[hooks]]\nname = "broken',
+  'hooks = "broken"\n',
+  '[[hooks]]\nname = "cc-safety-net"\ntype = "pre_tool"\ncommand = "my-hooks"\n',
+  '[[hooks]]\nname = "cc-safety-net"\ntype = "pre_tool"\ncommand = "npx -y cc-safety-net hook --mistral-vibe"\nstrict = 45\n',
+])('Mistral Vibe refuses to overwrite damaged or conflicting hooks %#', async (hooks) => {
+  const result = await flow({ invoke: 'install', args: vibeArgs, seed: { [vibeHooks]: hooks } });
+  expect(result.exitCode).toBe(1);
+  expect(result.errors.join('\n')).toContain('hooks.toml');
+  expect(fileAt(result.tree, vibeHooks)).toBe(hooks);
+});
+
+test('Mistral Vibe removal keeps the next hook and its comments intact', async () => {
+  const retained =
+    '# Keep this hook\n[[hooks]]\nname = "log"\ntype = "pre_tool"\ncommand = \'logger "# audit"\'\n';
+  const result = await flow({
+    invoke: 'uninstall',
+    args: vibeArgs,
+    seed: {
+      [vibeHooks]: `[[hooks]]
+name = 'cc-safety-net'
+type = 'pre_tool'
+strict = false
+command = 'npx -y cc-safety-net hook --mistral-vibe'
+${retained}`,
+    },
+  });
+  expect(result.exitCode).toBe(0);
+  expect(fileAt(result.tree, vibeHooks)).toBe(retained);
+});
+
+test('Mistral Vibe removal skips commas in comments before an inline hook separator', async () => {
+  const result = await flow({
+    invoke: 'uninstall',
+    args: vibeArgs,
+    seed: {
+      [vibeHooks]: `hooks = [
+  { name = "cc-safety-net", type = "pre_tool", command = "npx -y cc-safety-net hook --mistral-vibe" } # Keep logging, too
+  , { name = "log", type = "pre_tool", command = "logger" }
+]`,
+    },
+  });
+  expect(result.exitCode).toBe(0);
+  const remaining = fileAt(result.tree, vibeHooks) ?? '';
+  expect(Bun.TOML.parse(remaining)).toEqual({
+    hooks: [{ name: 'log', type: 'pre_tool', command: 'logger' }],
+  });
+  expect(remaining).toContain('# Keep logging, too');
+});
 
 test('a file where the config directory belongs stops the install', async () => {
   const result = await flow({

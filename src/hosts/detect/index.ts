@@ -15,6 +15,7 @@ import { detect as detectGeminiCli } from '@/hosts/gemini-cli/detect';
 import { detect as detectGrokBuild } from '@/hosts/grok-build/detect';
 import { detect as detectHermesAgent } from '@/hosts/hermes-agent/detect';
 import { detect as detectKimiCode } from '@/hosts/kimi-code/detect';
+import { detect as detectMistralVibe } from '@/hosts/mistral-vibe/detect';
 import { detect as detectOhMyPi } from '@/hosts/oh-my-pi/detect';
 import { detect as detectOpenClaw } from '@/hosts/openclaw/detect';
 import { detect as detectOpenCode } from '@/hosts/opencode/detect';
@@ -36,6 +37,7 @@ const detectors = {
   'grok-build': detectGrokBuild,
   'hermes-agent': detectHermesAgent,
   'kimi-code': detectKimiCode,
+  'mistral-vibe': detectMistralVibe,
   'oh-my-pi': detectOhMyPi,
   openclaw: detectOpenClaw,
   opencode: detectOpenCode,

@@ -17,6 +17,7 @@ import { runGeminiCLIHook as portedGeminiCLIHook } from '@/hosts/gemini-cli/hook
 import { runGrokBuildHook as portedGrokBuildHook } from '@/hosts/grok-build/hook';
 import { runHermesAgentHook as portedHermesAgentHook } from '@/hosts/hermes-agent/hook';
 import { runKimiCodeHook as portedKimiCodeHook } from '@/hosts/kimi-code/hook';
+import { runMistralVibeHook as portedMistralVibeHook } from '@/hosts/mistral-vibe/hook';
 import { runQwenCodeHook as portedQwenCodeHook } from '@/hosts/qwen-code/hook';
 import { withEnv } from '../helpers';
 
@@ -682,6 +683,32 @@ const HOST_SPECS: readonly HostSpec[] = [
       {
         name: 'a tool cwd that is not a string',
         stdin: kimiPayload(fixture, 5),
+      },
+    ],
+  },
+  {
+    id: 'mistral-vibe',
+    flag: '--mistral-vibe',
+    ported: portedMistralVibeHook,
+    commandTool: 'file_system.bash',
+    unsupportedEvent: 'post_tool',
+    build: claudeShaped('pre_tool'),
+    extraRows: (fixture) => [
+      {
+        name: 'a destructive line written to a process',
+        stdin: claudePayload(fixture, {
+          hook_event_name: 'pre_tool',
+          tool_name: 'process.write',
+          tool_input: { processId: 'process-1', text: 'git reset --hard\n' },
+        }),
+      },
+      {
+        name: 'a keypress written to a process',
+        stdin: claudePayload(fixture, {
+          hook_event_name: 'pre_tool',
+          tool_name: 'process.write',
+          tool_input: { processId: 'process-1', control: ['ctrl_c'] },
+        }),
       },
     ],
   },

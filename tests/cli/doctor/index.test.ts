@@ -20,6 +20,49 @@ import { environmentFor, removeTempRoots } from '../../helpers/temp-home';
 
 afterEach(removeTempRoots);
 
+const vibeHook = '[[hooks]]\nname = "cc-safety-net"\ntype = "pre_tool"\n';
+const managedVibeHook = `${vibeHook}command = "npx -y cc-safety-net hook --mistral-vibe"\n`;
+
+function doctorVibeHook(project: string | { symlink: string }) {
+  const result = runCliDifferential({
+    args: ['doctor', '--json', '--skip-update-check'],
+    seed: (side) =>
+      seedFiles(side, {
+        'home/.vibe/hooks.toml': `${managedVibeHook}strict = true\n`,
+        'project/.vibe/hooks.toml': project,
+        'project/.vibe/shared.toml': managedVibeHook,
+      }),
+  });
+  const report = JSON.parse(result.stdout) as DoctorReport;
+  return report.hooks.find((hook) => hook.platform === 'mistral-vibe');
+}
+
+test.each([`${vibeHook}command = "true"\n`, managedVibeHook])(
+  'Mistral Vibe reports a project hook that can shadow the user command or strict policy %#',
+  (project) => {
+    expect(doctorVibeHook(project)).toMatchObject({
+      configured: true,
+      errors: [expect.stringMatching(/project.*shadow.*trusted/i)],
+    });
+  },
+);
+
+test.each([`${vibeHook}command = """true"""\n`, { symlink: 'shared.toml' }])(
+  'Mistral Vibe warns about possible shadowing when project hooks cannot be inspected %#',
+  (project) => {
+    expect(doctorVibeHook(project)).toMatchObject({
+      configured: true,
+      errors: [expect.stringMatching(/inspect.*project.*may shadow.*trusted/i)],
+    });
+  },
+);
+
+test('Mistral Vibe ignores unrelated project hooks', () => {
+  const hook = doctorVibeHook('[[hooks]]\nname = "log"\ntype = "pre_tool"\ncommand = "logger"\n');
+  expect(hook?.configured).toBe(true);
+  expect(hook?.errors).toBeUndefined();
+});
+
 async function runDoctorJson(slug: string, row: Omit<CliRow, 'args'>) {
   const result = await runCliCommand(
     {
