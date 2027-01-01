@@ -1363,6 +1363,7 @@ var import_container_run = require("./analyzer.js");
 var import_dangerous_text = require("./analyzer.js");
 var import_derived_input = require("./analyzer.js");
 var import_device = require("./analyzer.js");
+var import_pkill = require("./analyzer.js");
 var import_namespace = require("./analyzer.js");
 var import_network = require("./analyzer.js");
 
@@ -2083,6 +2084,10 @@ function analyzeSegment(commandWords, depth, options) {
     [
       "analyzer/device.ts:analyzeDeviceCommandMatch",
       import_device.analyzeDeviceCommandMatch(normalizedHead, stripped)
+    ],
+    [
+      "analyzer/pkill.ts:analyzePkillCommandMatch",
+      import_pkill.analyzePkillCommandMatch(normalizedHead, stripped)
     ],
     [
       "analyzer/network.ts:analyzeNetworkCommandMatch",

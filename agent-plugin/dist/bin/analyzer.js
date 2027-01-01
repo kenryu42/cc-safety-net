@@ -68,6 +68,7 @@ __export(exports_analyzer, {
   analyzeNamespaceCommandMatch: () => analyzeNamespaceCommandMatch,
   analyzeNetworkCommandMatch: () => analyzeNetworkCommandMatch,
   analyzeOrCapBreach: () => analyzeOrCapBreach,
+  analyzePkillCommandMatch: () => analyzePkillCommandMatch,
   analyzePowerShellCommandViewMatch: () => analyzePowerShellCommandViewMatch,
   analyzePowerShellWrapperMatch: () => analyzePowerShellWrapperMatch,
   analyzeRmMatch: () => analyzeRmMatch,
@@ -4926,10 +4927,52 @@ function analyzeNamespaceCommandMatch(head, tokens) {
   const programIndex = operands.findIndex((token, index) => !isOptionValue(index) && (token === "--" || !token.startsWith("-")));
   return operands.slice(0, programIndex === -1 ? undefined : programIndex).some((token, index) => !isOptionValue(index) && createsUserNamespace(token)) ? import_destructive13.destructiveCommandMatch("unshare.user-namespace", REASON_USER_NAMESPACE) : null;
 }
+// src/gate/analyzer/pkill.ts
+var import_destructive14 = require("./core-shell.js");
+var REASON_PKILL_OPTION_AFTER_PATTERN = "On macOS and BSD, pkill treats every option written after the pattern as another pattern, which widens the match to unrelated processes. Put every option before the pattern.";
+var LEADING_SIGNAL = /^-(?:\d+|(?:SIG)?(?:HUP|INT|QUIT|ILL|TRAP|ABRT|EMT|FPE|KILL|BUS|SEGV|SYS|PIPE|ALRM|TERM|URG|STOP|TSTP|CONT|CHLD|TTIN|TTOU|IO|XCPU|XFSZ|VTALRM|PROF|WINCH|INFO|USR1|USR2))$/i;
+var OPTION = /^-./;
+var SHORT_VALUE_FLAG2 = /[FGMNOPUdgjpqrstu]/;
+var LONG_VALUE_OPTIONS2 = new Set([
+  "--signal",
+  "--queue",
+  "--pgroup",
+  "--group",
+  "--older",
+  "--pid",
+  "--parent",
+  "--session",
+  "--terminal",
+  "--euid",
+  "--uid",
+  "--pidfile",
+  "--runstates",
+  "--cgroup",
+  "--ns",
+  "--nslist",
+  "--env"
+]);
+function takesNextValue2(option) {
+  return option.startsWith("--") ? LONG_VALUE_OPTIONS2.has(option) : option.slice(1).search(SHORT_VALUE_FLAG2) === option.length - 2;
+}
+function patternIndex(words) {
+  let index = 0;
+  while (OPTION.test(words[index] ?? "") && words[index] !== "--") {
+    index += takesNextValue2(words[index] ?? "") ? 2 : 1;
+  }
+  return index;
+}
+function analyzePkillCommandMatch(head, tokens) {
+  if (head !== "pkill")
+    return null;
+  const words = tokens.slice(LEADING_SIGNAL.test(tokens[1] ?? "") ? 2 : 1);
+  const pattern = patternIndex(words);
+  return words[pattern] !== "--" && words.slice(pattern + 1).some((word) => word.startsWith("-")) ? import_destructive14.destructiveCommandMatch("pkill.option-after-pattern", REASON_PKILL_OPTION_AFTER_PATTERN) : null;
+}
 // src/gate/analyzer/derived-input.ts
 var import_effective_rules7 = require("./core.js");
 var import_constants7 = require("./core-shell.js");
-var import_destructive14 = require("./core-shell.js");
+var import_destructive15 = require("./core-shell.js");
 var import_model2 = require("./core-shell.js");
 var import_tokens9 = require("./core-shell.js");
 var import_git2 = require("./analyzer-core.js");
@@ -4945,7 +4988,7 @@ function hasOptionLiteralPart(word) {
 }
 function analyzeDynamicCommandStructure(dialect, words, environment, topLevel, strict = false, policy) {
   const dynamicHead = import_model2.isDynamicExecutable(dialect, words) || topLevel && dialect !== "powershell" && words[0]?.provenance === "variable";
-  const dynamicExecutableMatch = dynamicHead && import_effective_rules7.destructiveCommandRuleIsEnabled(policy, "shell.dynamic-executable", strict) ? import_destructive14.destructiveCommandMatch("shell.dynamic-executable", REASON_DYNAMIC_EXECUTABLE) : null;
+  const dynamicExecutableMatch = dynamicHead && import_effective_rules7.destructiveCommandRuleIsEnabled(policy, "shell.dynamic-executable", strict) ? import_destructive15.destructiveCommandMatch("shell.dynamic-executable", REASON_DYNAMIC_EXECUTABLE) : null;
   return import_effective_rules7.filterDestructiveCommandMatch(dynamicExecutableMatch, policy) ?? analyzeDynamicStructure(dialect, words, environment, strict, policy);
 }
 function analyzeDynamicStructure(dialect, words, environment, strict, policy) {
@@ -4961,7 +5004,7 @@ function analyzeDynamicStructure(dialect, words, environment, strict, policy) {
     return analyzeDynamicChildStructure(dialect, words.slice(childStart), head, environment, strict, policy);
   }
   const structureEnabled = () => import_effective_rules7.destructiveCommandRuleIsEnabled(policy, "shell.dynamic-structure", strict);
-  const structureMatch = () => import_effective_rules7.filterDestructiveCommandMatch(import_destructive14.destructiveCommandMatch("shell.dynamic-structure", REASON_DYNAMIC_STRUCTURE), policy);
+  const structureMatch = () => import_effective_rules7.filterDestructiveCommandMatch(import_destructive15.destructiveCommandMatch("shell.dynamic-structure", REASON_DYNAMIC_STRUCTURE), policy);
   if (head === "git") {
     const gitWords = analyzedViewWords(dialect, words);
     const subcommandIndex = findGitSubcommandIndex(gitWords);
@@ -4992,7 +5035,7 @@ function analyzeDynamicChildStructure(dialect, childWords, kind, environment, st
     return null;
   const child = normalizeChildCommandWords(childWords, environment);
   if (import_model2.isDynamicExecutable(dialect, child)) {
-    const match = import_effective_rules7.filterDestructiveCommandMatch(import_destructive14.destructiveCommandMatch(`${kind}.shell-dynamic`, kind === "xargs" ? REASON_XARGS_SHELL : import_parallel2.REASON_PARALLEL_SHELL), policy);
+    const match = import_effective_rules7.filterDestructiveCommandMatch(import_destructive15.destructiveCommandMatch(`${kind}.shell-dynamic`, kind === "xargs" ? REASON_XARGS_SHELL : import_parallel2.REASON_PARALLEL_SHELL), policy);
     if (match)
       return match;
   }
@@ -5000,7 +5043,7 @@ function analyzeDynamicChildStructure(dialect, childWords, kind, environment, st
   if (nestedStructure)
     return nestedStructure;
   if (child[0]?.text === "rm" && child.slice(1).some((word) => hasCommandSubstitutionPart(word) && hasOptionLiteralPart(word))) {
-    return import_effective_rules7.filterDestructiveCommandMatch(import_destructive14.destructiveCommandMatch(`${kind}.rm-recursive-force-dynamic`, kind === "xargs" ? REASON_XARGS_RM : import_parallel2.REASON_PARALLEL_RM), policy);
+    return import_effective_rules7.filterDestructiveCommandMatch(import_destructive15.destructiveCommandMatch(`${kind}.rm-recursive-force-dynamic`, kind === "xargs" ? REASON_XARGS_RM : import_parallel2.REASON_PARALLEL_RM), policy);
   }
   return null;
 }

@@ -1515,6 +1515,13 @@ var DESTRUCTIVE_COMMAND_RULE_DEFINITIONS = [
       intent: "manual_only"
     },
     {
+      id: "pkill.option-after-pattern",
+      label: "pkill option after the pattern",
+      description: "Blocks pkill with an option written after the pattern: macOS and BSD pkill read it as another pattern and kill every process matching either.",
+      example: "pkill -f node -x",
+      intent: "use_alternative"
+    },
+    {
       id: "interpreter.dangerous-command",
       label: "Interpreter dangerous command",
       description: "Blocks interpreter one-liners containing dangerous commands.",
