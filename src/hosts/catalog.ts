@@ -146,6 +146,11 @@ const catalog = [
     install: installWithVersionProbe('--pi', 'package', 'pi'),
   },
   {
+    id: 'oh-my-pi',
+    displayName: 'Oh My Pi',
+    install: installWithVersionProbe('--omp', 'package', 'omp'),
+  },
+  {
     id: 'cursor',
     displayName: 'Cursor',
     runtime: {

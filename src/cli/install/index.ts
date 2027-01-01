@@ -81,6 +81,7 @@ import {
 import type { InstallResult } from '@/hosts/install/types';
 import { detect as detectKimiCodeHook, KIMI_PLUGIN_METHOD } from '@/hosts/kimi-code/detect';
 import { installKimiCode, uninstallKimiCode } from '@/hosts/kimi-code/install';
+import { detect as detectOhMyPi } from '@/hosts/oh-my-pi/detect';
 import { OPENCLAW_PLUGIN_ENTRY_FILE, OPENCLAW_PLUGIN_ID } from '@/hosts/openclaw/artifact';
 import {
   assertOpenClawPluginDirIsOurs,
@@ -174,6 +175,7 @@ const NATIVE_UPDATE_TARGETS = new Set<InstallTarget>([
   'openclaw',
   'opencode',
   'pi',
+  'oh-my-pi',
 ]);
 
 const NPX_CACHE_TARGETS = new Set<InstallTarget>([
@@ -359,6 +361,16 @@ const NATIVE_INSTALLS: Record<NativeInstallTarget, NativeInstallDefinition> = {
       commands: [['pi', 'install', 'npm:cc-safety-net']],
     }),
     uninstallCommands: [['pi', 'uninstall', 'npm:cc-safety-net']],
+  },
+  'oh-my-pi': {
+    installCommands: (environment) => ({
+      operation:
+        detectOhMyPi({ environment, cwd: process.cwd() }).status === 'n/a'
+          ? 'install'
+          : 'reinstall',
+      commands: [['omp', 'plugin', 'install', 'cc-safety-net']],
+    }),
+    uninstallCommands: [['omp', 'plugin', 'uninstall', 'cc-safety-net']],
   },
   'deepseek-harness': {
     installCommands: (environment) => planDeepSeekHarnessInstall(environment),

@@ -41,6 +41,16 @@ const PI_COMMAND_TOOL_ADAPTERS = new Map<string, CommandToolKind>([
   ['powershell', 'powershell'],
 ]);
 
+const READ_SELECTOR_CHUNK = String.raw`(?:raw|conflicts|img|L?\d+(?:(?:\.\.|[-+])L?(?:\d+)?)?(?<=[\d.-])|-\d+)`;
+const READ_SELECTOR = new RegExp(`^${READ_SELECTOR_CHUNK}(?:,${READ_SELECTOR_CHUNK})*,?$`, 'i');
+
+/** @internal */
+export function withoutReadSelector(path: string): string {
+  const colon = path.lastIndexOf(':');
+  if (colon <= 0 || !READ_SELECTOR.test(path.slice(colon + 1))) return path;
+  return withoutReadSelector(path.slice(0, colon));
+}
+
 const PI_HOST: PluginToolCallHost<unknown, PiToolCallContext, PiToolCallResult> = {
   agent: 'pi',
   debugLabel: 'pi tool_call',
@@ -98,7 +108,9 @@ function getPiToolCall(
   if (!shell) {
     return createToolInvocation(
       toolCall.toolName,
-      toolCall.input,
+      toolCall.toolName === 'read' && typeof toolCall.input.path === 'string'
+        ? { ...toolCall.input, path: withoutReadSelector(toolCall.input.path) }
+        : toolCall.input,
       { kind: getNonCommandToolInputKind(toolCall.toolName) },
       { configCwd: validContextCwd, executionCwd: validContextCwd },
       null,

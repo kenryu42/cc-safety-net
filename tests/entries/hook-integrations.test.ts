@@ -247,6 +247,12 @@ describe('the host catalog', () => {
         probeCommand: ['kimi', '--version'],
       },
       {
+        id: 'oh-my-pi',
+        flag: '--omp',
+        artifactKind: 'package',
+        probeCommand: ['omp', '--version'],
+      },
+      {
         id: 'openclaw',
         flag: '--openclaw',
         artifactKind: 'plugin',
@@ -292,6 +298,7 @@ describe('the host catalog', () => {
       openclaw: 'OpenClaw',
       opencode: 'OpenCode',
       pi: 'Pi',
+      'oh-my-pi': 'Oh My Pi',
       'qwen-code': 'Qwen Code',
       vscode: 'VS Code',
     });

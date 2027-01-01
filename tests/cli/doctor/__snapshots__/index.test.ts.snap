@@ -89,6 +89,12 @@ exports[`doctor --json a fresh home reports no configured integration and exits 
       "configPath": "<root>/home/.kimi-code/config.toml"
     },
     {
+      "platform": "oh-my-pi",
+      "detected": false,
+      "configured": false,
+      "inspectionStatus": "not-applicable"
+    },
+    {
       "platform": "openclaw",
       "detected": false,
       "configured": false,
@@ -330,6 +336,7 @@ exports[`doctor --json a fresh home reports no configured integration and exits 
       "grok-build": null,
       "hermes-agent": null,
       "kimi-code": null,
+      "oh-my-pi": null,
       "openclaw": null,
       "opencode": null,
       "pi": null,
@@ -447,6 +454,12 @@ exports[`doctor --json an installed Cursor hook clears the none-configured findi
       "configPath": "<root>/home/.kimi-code/config.toml"
     },
     {
+      "platform": "oh-my-pi",
+      "detected": false,
+      "configured": false,
+      "inspectionStatus": "not-applicable"
+    },
+    {
       "platform": "openclaw",
       "detected": false,
       "configured": false,
@@ -688,6 +701,7 @@ exports[`doctor --json an installed Cursor hook clears the none-configured findi
       "grok-build": null,
       "hermes-agent": null,
       "kimi-code": null,
+      "oh-my-pi": null,
       "openclaw": null,
       "opencode": null,
       "pi": null,
@@ -794,6 +808,12 @@ exports[`doctor --json both scopes report their own invalid rule config: invalid
       "configured": false,
       "inspectionStatus": "not-applicable",
       "configPath": "<root>/home/.kimi-code/config.toml"
+    },
+    {
+      "platform": "oh-my-pi",
+      "detected": false,
+      "configured": false,
+      "inspectionStatus": "not-applicable"
     },
     {
       "platform": "openclaw",
@@ -1044,6 +1064,7 @@ exports[`doctor --json both scopes report their own invalid rule config: invalid
       "grok-build": null,
       "hermes-agent": null,
       "kimi-code": null,
+      "oh-my-pi": null,
       "openclaw": null,
       "opencode": null,
       "pi": null,
@@ -1181,6 +1202,12 @@ exports[`doctor --json a v2 lock and cache are reported once, naming both scopes
       "configured": false,
       "inspectionStatus": "not-applicable",
       "configPath": "<root>/home/.kimi-code/config.toml"
+    },
+    {
+      "platform": "oh-my-pi",
+      "detected": false,
+      "configured": false,
+      "inspectionStatus": "not-applicable"
     },
     {
       "platform": "openclaw",
@@ -1428,6 +1455,7 @@ exports[`doctor --json a v2 lock and cache are reported once, naming both scopes
       "grok-build": null,
       "hermes-agent": null,
       "kimi-code": null,
+      "oh-my-pi": null,
       "openclaw": null,
       "opencode": null,
       "pi": null,
@@ -1549,6 +1577,12 @@ exports[`doctor --json legacy inline rule configs are reported once as ignored, 
       "configured": false,
       "inspectionStatus": "not-applicable",
       "configPath": "<root>/home/.kimi-code/config.toml"
+    },
+    {
+      "platform": "oh-my-pi",
+      "detected": false,
+      "configured": false,
+      "inspectionStatus": "not-applicable"
     },
     {
       "platform": "openclaw",
@@ -1796,6 +1830,7 @@ exports[`doctor --json legacy inline rule configs are reported once as ignored, 
       "grok-build": null,
       "hermes-agent": null,
       "kimi-code": null,
+      "oh-my-pi": null,
       "openclaw": null,
       "opencode": null,
       "pi": null,
@@ -1917,6 +1952,12 @@ exports[`doctor --json a regular file where the config directory belongs is an u
       "configured": false,
       "inspectionStatus": "not-applicable",
       "configPath": "<root>/home/.kimi-code/config.toml"
+    },
+    {
+      "platform": "oh-my-pi",
+      "detected": false,
+      "configured": false,
+      "inspectionStatus": "not-applicable"
     },
     {
       "platform": "openclaw",
@@ -2166,6 +2207,7 @@ exports[`doctor --json a regular file where the config directory belongs is an u
       "grok-build": null,
       "hermes-agent": null,
       "kimi-code": null,
+      "oh-my-pi": null,
       "openclaw": null,
       "opencode": null,
       "pi": null,
@@ -2303,6 +2345,12 @@ exports[`doctor --json a seeded audit tree is summarised over the denials alone:
       "configured": false,
       "inspectionStatus": "not-applicable",
       "configPath": "<root>/home/.kimi-code/config.toml"
+    },
+    {
+      "platform": "oh-my-pi",
+      "detected": false,
+      "configured": false,
+      "inspectionStatus": "not-applicable"
     },
     {
       "platform": "openclaw",
@@ -2567,6 +2615,7 @@ exports[`doctor --json a seeded audit tree is summarised over the denials alone:
       "grok-build": null,
       "hermes-agent": null,
       "kimi-code": null,
+      "oh-my-pi": null,
       "openclaw": null,
       "opencode": null,
       "pi": null,
@@ -2681,6 +2730,12 @@ exports[`doctor --json an invalid audit scope and a legacy flag are both reporte
       "configured": false,
       "inspectionStatus": "not-applicable",
       "configPath": "<root>/home/.kimi-code/config.toml"
+    },
+    {
+      "platform": "oh-my-pi",
+      "detected": false,
+      "configured": false,
+      "inspectionStatus": "not-applicable"
     },
     {
       "platform": "openclaw",
@@ -2928,6 +2983,7 @@ exports[`doctor --json an invalid audit scope and a legacy flag are both reporte
       "grok-build": null,
       "hermes-agent": null,
       "kimi-code": null,
+      "oh-my-pi": null,
       "openclaw": null,
       "opencode": null,
       "pi": null,

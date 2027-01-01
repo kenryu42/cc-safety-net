@@ -224,6 +224,33 @@ test.each([
   },
 );
 
+test.each([
+  [
+    'reinstalled through omp',
+    [{ command: 'omp' }],
+    'Updated Oh My Pi integration',
+    ['omp plugin install cc-safety-net\t<root>'],
+  ],
+  ['skipped when omp is not on PATH', [], 'Oh My Pi not found; skipped', []],
+])('an Oh My Pi plugin install is %s', async (_case, script, report, log) => {
+  const result = await flow({
+    invoke: 'update',
+    seed: {
+      '.omp/plugins/omp-plugins.lock.json':
+        '{"plugins":{"cc-safety-net":{"version":"2.13.0","enabledFeatures":null,"enabled":true}},"settings":{}}',
+    },
+    script,
+    options: () => versions(),
+  });
+
+  expect(result).toMatchObject({
+    exitCode: 0,
+    lines: [report, '', NUDGE, ''],
+    errors: [],
+    log,
+  });
+});
+
 test('every installed integration is updated in catalog order behind one cache clear', async () => {
   const result = await flow({
     invoke: 'update',
