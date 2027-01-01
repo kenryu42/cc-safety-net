@@ -79,6 +79,7 @@ __export(exports_hook, {
   runGrokBuildHook: () => runGrokBuildHook,
   runHermesAgentHook: () => runHermesAgentHook,
   runKimiCodeHook: () => runKimiCodeHook,
+  runMistralVibeHook: () => runMistralVibeHook,
   runPreToolUseHook: () => runPreToolUseHook,
   runQwenCodeHook: () => runQwenCodeHook,
   runtimeHookIntegrationMetadata: () => runtimeHookIntegrationMetadata,
@@ -291,7 +292,7 @@ function rmdirQuietly(dir) {
 }
 
 // src/audit/writer.ts
-var AUDIT_LOG_VERSION = "2.13.0";
+var AUDIT_LOG_VERSION = "2.14.0";
 var COMMAND_MAX_LENGTH = 1e4;
 var SEGMENT_MAX_LENGTH = 2000;
 var TOOL_NAME_MAX_LENGTH = 256;
@@ -958,6 +959,16 @@ var catalog = [
     install: installWithVersionProbe("--kimi-code", "hook config", "kimi")
   },
   {
+    id: "mistral-vibe",
+    displayName: "Mistral Vibe",
+    runtime: {
+      flags: ["-mv", "--mistral-vibe"],
+      description: "Run as Mistral Vibe pre_tool hook",
+      legacyTopLevelFlags: []
+    },
+    install: installWithVersionProbe("--mistral-vibe", "hook config", "vibe")
+  },
+  {
     id: "openclaw",
     displayName: "OpenClaw",
     install: installWithVersionProbe("--openclaw", "plugin", "openclaw")
@@ -971,6 +982,11 @@ var catalog = [
     id: "pi",
     displayName: "Pi",
     install: installWithVersionProbe("--pi", "package", "pi")
+  },
+  {
+    id: "oh-my-pi",
+    displayName: "Oh My Pi",
+    install: installWithVersionProbe("--omp", "package", "omp")
   },
   {
     id: "cursor",
@@ -1554,8 +1570,35 @@ async function runKimiCodeHook() {
   });
 }
 
-// src/hosts/qwen-code/hook.ts
+// src/hosts/mistral-vibe/hook.ts
 var import_intake14 = require("./gate.js");
+var COMMAND_TOOLS = new Map([
+  ["bash", "auto"],
+  ["process.start", "auto"]
+]);
+async function runMistralVibeHook() {
+  await runConfiguredHookAdapter({
+    agent: "mistral-vibe",
+    createDenyOutput: (reason) => ({ decision: "deny", reason }),
+    isSupported: (input) => input.hook_event_name === "pre_tool",
+    getToolName: (input) => typeof input.tool_name === "string" ? input.tool_name.replace(/^file_system\./, "") : undefined,
+    getToolInput: (input, toolName) => {
+      const text = input.tool_input?.text;
+      if (toolName === "process.write" && typeof text === "string" && text.trim())
+        return { ok: true, input: { command: text }, route: { kind: "command", shell: "auto" } };
+      return { ok: true, input: input.tool_input, route: import_intake14.getToolRoute(toolName, COMMAND_TOOLS) };
+    },
+    getContext: getToolCwdHookContext("cwd", COMMAND_TOOLS, {
+      emptyMeansSessionCwd: true,
+      nullMeansSessionCwd: false,
+      allowOutsideSessionCwd: true
+    }),
+    getSessionId: (input) => input.session_id
+  });
+}
+
+// src/hosts/qwen-code/hook.ts
+var import_intake15 = require("./gate.js");
 var QWEN_CODE_COMMAND_TOOLS = new Map([
   ["run_shell_command", "auto"],
   ["monitor", "auto"]
@@ -1563,7 +1606,7 @@ var QWEN_CODE_COMMAND_TOOLS = new Map([
 async function runQwenCodeHook() {
   await runPreToolUseHook({
     agent: "qwen-code",
-    getToolRoute: (toolName) => import_intake14.getToolRoute(toolName, QWEN_CODE_COMMAND_TOOLS),
+    getToolRoute: (toolName) => import_intake15.getToolRoute(toolName, QWEN_CODE_COMMAND_TOOLS),
     getContext: getToolCwdHookContext("directory", QWEN_CODE_COMMAND_TOOLS, {
       emptyMeansSessionCwd: false,
       nullMeansSessionCwd: false,
@@ -1585,6 +1628,7 @@ var hookRunners = {
   "grok-build": runGrokBuildHook,
   "hermes-agent": runHermesAgentHook,
   "kimi-code": runKimiCodeHook,
+  "mistral-vibe": runMistralVibeHook,
   "qwen-code": runQwenCodeHook
 };
 var hookIntegrations = runtimeHookIntegrationMetadata.map((integration) => ({
