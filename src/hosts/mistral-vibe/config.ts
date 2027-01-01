@@ -78,13 +78,12 @@ export function parseHooks(content: string) {
     if (inline) {
       consume(/[\t ]*\}/y);
       end = offset;
-    }
-    entries.push({ start, end, fields });
-    if (inline) {
-      skip();
-      if (!take(/,/y)) break;
       skip();
     }
+    const comma = inline ? take(/,/y)?.index : undefined;
+    entries.push({ start, end, fields, comma });
+    if (inline && comma === undefined) break;
+    if (inline) skip();
   }
   if (inline) {
     consume(/]/y);

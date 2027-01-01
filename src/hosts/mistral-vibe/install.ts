@@ -2,16 +2,18 @@ import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Environment } from '@/core/environment';
 import { atomicWriteFile } from '@/core/io/atomic-write';
-import { removeArrayRangeItem } from '@/core/io/jsonc';
 import { lstatOrUndefined } from '@/hosts/detect/context';
 import { getVibeHome, parseHooks, readVibeHooks, VIBE_HOOK } from './config';
 
 function editHooks(file: ReturnType<typeof parseHooks>, remove: boolean) {
   const { content, inline, hook } = file;
-  if (hook && remove)
-    return inline
-      ? removeArrayRangeItem(content, hook)
-      : content.slice(0, hook.start) + content.slice(hook.end);
+  if (hook && remove) {
+    const after =
+      hook.comma === undefined
+        ? content.slice(hook.end)
+        : content.slice(hook.end, hook.comma) + content.slice(hook.comma + 1);
+    return content.slice(0, hook.start) + after;
+  }
   if (hook) {
     return [...hook.fields]
       .reverse()

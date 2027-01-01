@@ -50,9 +50,11 @@ timeout = 45
   });
   expect(result.exitCode).toBe(0);
   expect(result.lines).toContain('Updated Mistral Vibe hook in <home>/.vibe/hooks.toml');
-  expect(Bun.TOML.parse(fileAt(result.tree, file) ?? '')).toMatchObject({
-    hooks: [{ strict: true, timeout: 45 }],
-  });
+  const updated = Bun.TOML.parse(fileAt(result.tree, file) ?? '') as {
+    hooks: { match?: string }[];
+  };
+  expect(updated.hooks).toMatchObject([{ strict: true, timeout: 45 }]);
+  expect([undefined, '*']).toContain(updated.hooks[0]?.match);
 });
 
 test('an empty home has nothing to update and still gets the nudge', async () => {

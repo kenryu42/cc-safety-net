@@ -208,6 +208,25 @@ ${retained}`,
   expect(fileAt(result.tree, vibeHooks)).toBe(retained);
 });
 
+test('Mistral Vibe removal skips commas in comments before an inline hook separator', async () => {
+  const result = await flow({
+    invoke: 'uninstall',
+    args: vibeArgs,
+    seed: {
+      [vibeHooks]: `hooks = [
+  { name = "cc-safety-net", type = "pre_tool", command = "npx -y cc-safety-net hook --mistral-vibe" } # Keep logging, too
+  , { name = "log", type = "pre_tool", command = "logger" }
+]`,
+    },
+  });
+  expect(result.exitCode).toBe(0);
+  const remaining = fileAt(result.tree, vibeHooks) ?? '';
+  expect(Bun.TOML.parse(remaining)).toEqual({
+    hooks: [{ name: 'log', type: 'pre_tool', command: 'logger' }],
+  });
+  expect(remaining).toContain('# Keep logging, too');
+});
+
 test('a file where the config directory belongs stops the install', async () => {
   const result = await flow({
     invoke: 'install',
