@@ -100,11 +100,12 @@ CC Safety Net supports these coding agents on Windows, macOS, and Linux.
   </tr>
   <tr>
     <td align="center"><a href="https://ccsafetynet.com/docs/installation/kimi-code"><img alt="Kimi Code" src="./.github/assets/kimi-cli.png" height="32"><br>Kimi Code</a></td>
+    <td align="center"><a href="https://ccsafetynet.com/docs/installation/mistral-vibe"><img alt="Mistral Vibe" src="./.github/assets/mistral-vibe.svg" height="32"><br>Mistral Vibe</a></td>
     <td align="center"><a href="https://ccsafetynet.com/docs/installation/openclaw"><img alt="OpenClaw" src="./.github/assets/openclaw.png" height="32"><br>OpenClaw</a></td>
     <td align="center"><a href="https://ccsafetynet.com/docs/installation/opencode"><picture><source media="(prefers-color-scheme: dark)" srcset="./.github/assets/opencode-dark.svg"><img alt="OpenCode" src="./.github/assets/opencode-light.svg" height="32"></picture><br>OpenCode</a></td>
-    <td align="center"><a href="https://ccsafetynet.com/docs/installation/pi"><img alt="Pi" src="./.github/assets/pi.svg" height="32"><br>Pi</a></td>
   </tr>
   <tr>
+    <td align="center"><a href="https://ccsafetynet.com/docs/installation/pi"><img alt="Pi" src="./.github/assets/pi.svg" height="32"><br>Pi</a></td>
     <td align="center"><a href="https://ccsafetynet.com/docs/installation/qwen-code"><img alt="Qwen Code" src="./.github/assets/qwen-code.svg" height="32"><br>Qwen Code</a></td>
     <td align="center"><a href="https://ccsafetynet.com/docs/installation/vscode"><img alt="VS Code" src="./.github/assets/vscode.svg" height="32"><br>VS Code (Copilot agent)</a></td>
   </tr>

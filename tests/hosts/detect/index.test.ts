@@ -33,6 +33,8 @@ const copilotPlugin = {
   '.copilot/installed-plugins/cc-marketplace/cc-safety-net/plugin.json': '{}',
 };
 const geminiExtension = { '.gemini/extensions/gemini-safety-net': null };
+const vibeHook =
+  '[[hooks]]\nname = "cc-safety-net"\ntype = "pre_tool"\ncommand = "npx -y cc-safety-net hook --mistral-vibe"\n';
 
 const CONFIGURED: TreeSpec = {
   ...claudeInstalled,
@@ -55,6 +57,7 @@ const CONFIGURED: TreeSpec = {
     '{"hooks":{"PreToolUse":[{"hooks":[{"type":"command","command":"npx -y cc-safety-net hook --grok-build","timeout":30}]}]}}',
   '.kimi-code/config.toml':
     '[[hooks]]\nevent = "PreToolUse"\ncommand = "npx -y cc-safety-net hook --kimi-code"\n',
+  '.vibe/hooks.toml': vibeHook,
   '.config/opencode/opencode.json': '{"plugin":["cc-safety-net"]}',
   '.pi/agent/settings.json': '{"packages":["npm:cc-safety-net"]}',
   '.omp/plugins/omp-plugins.lock.json':
@@ -67,6 +70,7 @@ const CONFIGURED: TreeSpec = {
 };
 
 const DISABLED: TreeSpec = {
+  '.vibe/hooks.toml': `${vibeHook}match = "bash"\n`,
   ...claudeInstalled,
   '.claude/settings.json': '{"enabledPlugins":{"cc-safety-net@cc-marketplace":false}}',
   ...copilotPlugin,
@@ -85,6 +89,7 @@ const DISABLED: TreeSpec = {
 };
 
 const UNREADABLE: TreeSpec = {
+  '.vibe/hooks.toml': '[[hooks]',
   '.claude/plugins/installed_plugins.json': null,
   ...copilotPlugin,
   '.copilot/settings.json': null,
@@ -140,6 +145,7 @@ const PLATFORMS = [
   'grok-build',
   'hermes-agent',
   'kimi-code',
+  'mistral-vibe',
   'oh-my-pi',
   'openclaw',
   'opencode',
@@ -159,7 +165,7 @@ test('an untouched home reports every host as not applicable, in doctor order', 
   );
 });
 
-test('a home with every host configured reports all nineteen as verified', async () => {
+test('a home with every host configured reports all integrations as verified', async () => {
   const outcome = await all(CONFIGURED, {
     ampPluginListOutput: AMP_ACTIVE,
     codexPluginListOutput: codexRow('installed, enabled'),
@@ -192,6 +198,7 @@ test('a home where every host that can be switched off is switched off', async (
     'grok-build absent inactive not-applicable',
     'hermes-agent detected inactive verified',
     'kimi-code absent inactive not-applicable',
+    'mistral-vibe detected inactive verified',
     'oh-my-pi detected inactive verified',
     'openclaw detected inactive verified',
     'opencode absent inactive not-applicable',
@@ -218,6 +225,7 @@ test('a home whose state files cannot be read reports uninspected, never absent'
     'grok-build absent inactive not-applicable',
     'hermes-agent absent inactive not-applicable',
     'kimi-code absent inactive not-applicable',
+    'mistral-vibe absent inactive failed',
     'oh-my-pi absent inactive not-inspected',
     'openclaw absent inactive not-applicable',
     'opencode absent inactive not-applicable',

@@ -131,6 +131,16 @@ const catalog = [
     install: installWithVersionProbe('--kimi-code', 'hook config', 'kimi'),
   },
   {
+    id: 'mistral-vibe',
+    displayName: 'Mistral Vibe',
+    runtime: {
+      flags: ['-mv', '--mistral-vibe'],
+      description: 'Run as Mistral Vibe pre_tool hook',
+      legacyTopLevelFlags: [],
+    },
+    install: installWithVersionProbe('--mistral-vibe', 'hook config', 'vibe'),
+  },
+  {
     id: 'openclaw',
     displayName: 'OpenClaw',
     install: installWithVersionProbe('--openclaw', 'plugin', 'openclaw'),
