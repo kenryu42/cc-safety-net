@@ -57,6 +57,8 @@ const CONFIGURED: TreeSpec = {
     '[[hooks]]\nevent = "PreToolUse"\ncommand = "npx -y cc-safety-net hook --kimi-code"\n',
   '.config/opencode/opencode.json': '{"plugin":["cc-safety-net"]}',
   '.pi/agent/settings.json': '{"packages":["npm:cc-safety-net"]}',
+  '.omp/plugins/omp-plugins.lock.json':
+    '{"plugins":{"cc-safety-net":{"version":"2.13.0","enabledFeatures":null,"enabled":true}},"settings":{}}',
   '.qwen/settings.json':
     '{"hooks":{"PreToolUse":[{"hooks":[{"type":"command","command":"npx -y cc-safety-net hook --qwen-code","timeout":30}]}]}}',
   '.dsh/profiles/web/package.json':
@@ -77,6 +79,7 @@ const DISABLED: TreeSpec = {
     '{"cc-safety-net":{"enabled":false,"PreToolUse":[{"hooks":[{"command":"npx -y cc-safety-net hook --agy-cli"}]}]}}',
   '.pi/agent/settings.json':
     '{"packages":[{"source":"npm:cc-safety-net","extensions":["-dist/pi/index.js"]}]}',
+  '.omp/plugins/omp-plugins.lock.json': '{"plugins":{"cc-safety-net":{"enabled":false}}}',
   '.dsh/profiles/web/package.json':
     '{"dependencies":{"cc-safety-net":"^2"},"dsh":{"profile":{"bundles":[]}}}',
 };
@@ -88,6 +91,7 @@ const UNREADABLE: TreeSpec = {
   ...geminiExtension,
   '.gemini/extensions/extension-enablement.json': null,
   '.pi/agent/settings.json': null,
+  '.omp/plugins/omp-plugins.lock.json': null,
   '.dsh/profiles/web/package.json': null,
   '.vscode/agent-plugins/installed.json': null,
 };
@@ -136,6 +140,7 @@ const PLATFORMS = [
   'grok-build',
   'hermes-agent',
   'kimi-code',
+  'oh-my-pi',
   'openclaw',
   'opencode',
   'pi',
@@ -154,7 +159,7 @@ test('an untouched home reports every host as not applicable, in doctor order', 
   );
 });
 
-test('a home with every host configured reports all eighteen as verified', async () => {
+test('a home with every host configured reports all nineteen as verified', async () => {
   const outcome = await all(CONFIGURED, {
     ampPluginListOutput: AMP_ACTIVE,
     codexPluginListOutput: codexRow('installed, enabled'),
@@ -187,6 +192,7 @@ test('a home where every host that can be switched off is switched off', async (
     'grok-build absent inactive not-applicable',
     'hermes-agent detected inactive verified',
     'kimi-code absent inactive not-applicable',
+    'oh-my-pi detected inactive verified',
     'openclaw detected inactive verified',
     'opencode absent inactive not-applicable',
     'pi detected inactive verified',
@@ -212,6 +218,7 @@ test('a home whose state files cannot be read reports uninspected, never absent'
     'grok-build absent inactive not-applicable',
     'hermes-agent absent inactive not-applicable',
     'kimi-code absent inactive not-applicable',
+    'oh-my-pi absent inactive not-inspected',
     'openclaw absent inactive not-applicable',
     'opencode absent inactive not-applicable',
     'pi absent inactive not-inspected',

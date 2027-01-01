@@ -22,7 +22,7 @@ import {
 } from '../../helpers/temp-home';
 
 const TARGET_FLAGS =
-  '--amp, --agy-cli, --claude-code, --codex, --cursor, --deepseek-harness, --devin, --droid, --gemini-cli, --copilot-cli, --grok-build, --hermes-agent, --kimi-code, --openclaw, --opencode, --pi, --qwen-code, --vscode';
+  '--amp, --agy-cli, --claude-code, --codex, --cursor, --deepseek-harness, --devin, --droid, --gemini-cli, --copilot-cli, --grok-build, --hermes-agent, --kimi-code, --omp, --openclaw, --opencode, --pi, --qwen-code, --vscode';
 
 afterEach(removeTempRoots);
 
@@ -1031,6 +1031,20 @@ test('Pi drops the extensions filter from the settings under PI_CODING_AGENT_DIR
   );
 });
 
+test('Oh My Pi installs and uninstalls through the omp plugin manager', async () => {
+  const result = await flow({
+    invoke: ['install', 'uninstall'],
+    args: ['--omp'],
+    script: [{ command: 'omp' }],
+  });
+
+  expect(result).toMatchObject({
+    exitCode: [0, 0],
+    lines: ['Installed Oh My Pi integration', 'Uninstalled Oh My Pi integration', ''],
+    log: ['omp plugin install cc-safety-net\t<root>', 'omp plugin uninstall cc-safety-net\t<root>'],
+  });
+});
+
 function fixtureDir(spec: TreeSpec): string {
   const dir = join(createTempRoot('cc-safety-net-fixture-'), 'fixture');
   mkdirSync(dir, { recursive: true });
@@ -1426,6 +1440,16 @@ test.each([
       script: [{ command: 'pi' }],
       seed: existing
         ? { '.pi/agent/settings.json': '{"packages":["npm:cc-safety-net"]}' }
+        : undefined,
+    }),
+  ],
+  [
+    'Oh My Pi',
+    (existing: boolean) => ({
+      args: ['--omp'],
+      script: [{ command: 'omp' }],
+      seed: existing
+        ? { '.omp/plugins/omp-plugins.lock.json': '{"plugins":{"cc-safety-net":{"enabled":true}}}' }
         : undefined,
     }),
   ],

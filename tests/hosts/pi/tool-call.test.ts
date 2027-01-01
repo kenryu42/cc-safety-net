@@ -1,10 +1,13 @@
 import { afterEach, beforeEach, expect, test } from 'bun:test';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { createCwdDenial, createFailedClosedDenial, formatDenial } from '@/core/denial';
 import { createProcessEnvironment } from '@/core/environment';
 import { getUserPolicyPath } from '@/core/policy/paths';
-import { createPiToolCallHandler as portedHandler } from '@/hosts/pi/tool-call';
+import {
+  createPiToolCallHandler as portedHandler,
+  withoutReadSelector,
+} from '@/hosts/pi/tool-call';
 import { createHookFixture, type HookFixture } from '../../helpers/hook-hosts';
 import {
   captureInProcessCall,
@@ -94,6 +97,17 @@ const ROWS: readonly Row[] = [
     event: (fixture) => read(join(fixture.home, '.ssh', 'id_rsa')),
     contains: 'Rule: secret.home.ssh',
     ...hostOutcome.blockedAndLogged,
+  },
+  ...['.env:1-3', '.env:raw', '.env:raw:1-3'].map((path) => ({
+    name: `a read of ${path}`,
+    event: () => read(path),
+    contains: 'Rule: secret.basename.env',
+    ...hostOutcome.blockedAndLogged,
+  })),
+  {
+    name: 'a read of a line range in a project file',
+    event: () => read('notes.md:1-3'),
+    ...hostOutcome.allowedWithoutLog,
   },
   {
     name: 'a read call without a tool input',
@@ -250,4 +264,61 @@ test('a context that throws is answered in Pi form instead of escaping the handl
       audited: true,
     },
   );
+});
+
+test.each([
+  ['.env:5', '.env'],
+  ['.env:1-3', '.env'],
+  ['.env:L1-L3', '.env'],
+  ['.env:1..3', '.env'],
+  ['.env:5+10', '.env'],
+  ['.env:5-', '.env'],
+  ['.env:-20', '.env'],
+  ['.env:1-3,9,-5', '.env'],
+  ['.env:raw', '.env'],
+  ['.env:RAW', '.env'],
+  ['.env:conflicts', '.env'],
+  ['.env:img', '.env'],
+  ['.env:raw:1-3', '.env'],
+  ['.env:1-3:raw', '.env'],
+  ['.env:1-3:raw,9:raw', '.env'],
+  ['.env:1-30,:-30', '.env'],
+  ['.env:20:40,85:100', '.env'],
+  ['sub/.env:1-3', 'sub/.env'],
+  ['C:\\proj\\.env:1-3', 'C:\\proj\\.env'],
+  ['C:\\proj\\a.ts', 'C:\\proj\\a.ts'],
+  ['notes.md', 'notes.md'],
+  ['.env:5+', '.env:5+'],
+  ['.env:rawr', '.env:rawr'],
+  ['.env:', '.env:'],
+  [':raw', ':raw'],
+])('the read selector of %s leaves %s', (path, file) => {
+  expect(withoutReadSelector(path)).toBe(file);
+});
+
+test.skipIf(process.platform === 'win32')(
+  'a read of an existing file whose name ends like a selector checks that file',
+  async () => {
+    writeFileSync(join(fixture.project, '.env'), 'SECRET=1\n');
+    symlinkSync('.env', join(fixture.project, 'link:1'));
+    const result = await captureInProcessCall(fixture, {}, () =>
+      portedHandler({})(read('link:1'), {
+        cwd: fixture.project,
+        sessionManager: { getSessionId: () => SESSION },
+      }),
+    );
+    expect(result.returned?.reason).toContain('Rule: secret.basename.env');
+  },
+);
+
+test('a read of an existing secret file with a selector is blocked as that file', async () => {
+  writeFileSync(join(fixture.project, '.env'), 'SECRET=1\n');
+  const result = await captureInProcessCall(fixture, {}, () =>
+    portedHandler({})(read('.env:1-3'), {
+      cwd: fixture.project,
+      sessionManager: { getSessionId: () => SESSION },
+    }),
+  );
+  expect(result.returned?.reason).toContain('Rule: secret.basename.env');
+  expect(result.returned?.reason).toContain('Command: .env');
 });
