@@ -1,3 +1,4 @@
+import { resolve } from 'node:path';
 import { formatDenial, type IntegrationDenial } from '@/core/denial';
 import type { PathResolver } from '@/core/environment';
 import { getNonCommandToolInputKind } from '@/core/tool-input';
@@ -46,9 +47,19 @@ const READ_SELECTOR = new RegExp(`^${READ_SELECTOR_CHUNK}(?:,${READ_SELECTOR_CHU
 
 /** @internal */
 export function withoutReadSelector(path: string): string {
-  const colon = path.lastIndexOf(':');
-  if (colon <= 0 || !READ_SELECTOR.test(path.slice(colon + 1))) return path;
-  return withoutReadSelector(path.slice(0, colon));
+  let end = path.length;
+  for (
+    let colon = path.lastIndexOf(':');
+    colon > 0 && READ_SELECTOR.test(path.slice(colon + 1, end));
+    colon = path.lastIndexOf(':', end - 1)
+  ) {
+    end = colon;
+  }
+  return path.slice(0, end);
+}
+
+function readPathWithoutSelector(path: string, cwd: string, paths: PathResolver): string {
+  return paths.entryKind(resolve(cwd, path)) === 'missing' ? withoutReadSelector(path) : path;
 }
 
 const PI_HOST: PluginToolCallHost<unknown, PiToolCallContext, PiToolCallResult> = {
@@ -109,7 +120,10 @@ function getPiToolCall(
     return createToolInvocation(
       toolCall.toolName,
       toolCall.toolName === 'read' && typeof toolCall.input.path === 'string'
-        ? { ...toolCall.input, path: withoutReadSelector(toolCall.input.path) }
+        ? {
+            ...toolCall.input,
+            path: readPathWithoutSelector(toolCall.input.path, validContextCwd, paths),
+          }
         : toolCall.input,
       { kind: getNonCommandToolInputKind(toolCall.toolName) },
       { configCwd: validContextCwd, executionCwd: validContextCwd },

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, test } from 'bun:test';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { createCwdDenial, createFailedClosedDenial, formatDenial } from '@/core/denial';
 import { createProcessEnvironment } from '@/core/environment';
@@ -295,3 +295,18 @@ test.each([
 ])('the read selector of %s leaves %s', (path, file) => {
   expect(withoutReadSelector(path)).toBe(file);
 });
+
+test.skipIf(process.platform === 'win32')(
+  'a read of an existing file whose name ends like a selector checks that file',
+  async () => {
+    writeFileSync(join(fixture.project, '.env'), 'SECRET=1\n');
+    symlinkSync('.env', join(fixture.project, 'link:1'));
+    const result = await captureInProcessCall(fixture, {}, () =>
+      portedHandler({})(read('link:1'), {
+        cwd: fixture.project,
+        sessionManager: { getSessionId: () => SESSION },
+      }),
+    );
+    expect(result.returned?.reason).toContain('Rule: secret.basename.env');
+  },
+);
