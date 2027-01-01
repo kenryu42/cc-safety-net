@@ -32,6 +32,29 @@ const versions = (canned: Record<string, string> = {}) => ({
 
 afterEach(removeTempRoots);
 
+test('Mistral Vibe update repairs restricted coverage without resetting user settings', async () => {
+  const file = '.vibe/hooks.toml';
+  const result = await flow({
+    invoke: 'update',
+    seed: {
+      [file]: `[[hooks]]
+name = 'cc-safety-net'
+type = 'pre_tool'
+command = 'npx -y cc-safety-net hook --mistral-vibe'
+match = 'bash'
+strict = true
+timeout = 45
+`,
+    },
+    options: () => versions(),
+  });
+  expect(result.exitCode).toBe(0);
+  expect(result.lines).toContain('Updated Mistral Vibe hook in <home>/.vibe/hooks.toml');
+  expect(Bun.TOML.parse(fileAt(result.tree, file) ?? '')).toMatchObject({
+    hooks: [{ strict: true, timeout: 45 }],
+  });
+});
+
 test('an empty home has nothing to update and still gets the nudge', async () => {
   const result = await flow({ invoke: 'update', options: () => versions() });
 

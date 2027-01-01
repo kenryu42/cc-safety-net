@@ -81,6 +81,8 @@ import {
 import type { InstallResult } from '@/hosts/install/types';
 import { detect as detectKimiCodeHook, KIMI_PLUGIN_METHOD } from '@/hosts/kimi-code/detect';
 import { installKimiCode, uninstallKimiCode } from '@/hosts/kimi-code/install';
+import { getVibeHome } from '@/hosts/mistral-vibe/config';
+import { installMistralVibe, uninstallMistralVibe } from '@/hosts/mistral-vibe/install';
 import { OPENCLAW_PLUGIN_ENTRY_FILE, OPENCLAW_PLUGIN_ID } from '@/hosts/openclaw/artifact';
 import {
   assertOpenClawPluginDirIsOurs,
@@ -100,7 +102,7 @@ import { VSCODE_COPILOT_PLUGIN_METHOD } from '@/hosts/vscode/detect';
 
 type ConfigInstallTarget = Extract<
   InstallTarget,
-  'devin' | 'droid' | 'grok-build' | 'kimi-code' | 'qwen-code' | 'cursor'
+  'devin' | 'droid' | 'grok-build' | 'kimi-code' | 'mistral-vibe' | 'qwen-code' | 'cursor'
 >;
 
 type ManagedArtifactTarget = Extract<InstallTarget, 'amp' | 'hermes-agent'>;
@@ -184,6 +186,7 @@ const NPX_CACHE_TARGETS = new Set<InstallTarget>([
   'grok-build',
   'hermes-agent',
   'kimi-code',
+  'mistral-vibe',
   'qwen-code',
 ]);
 
@@ -507,10 +510,13 @@ function startResolveInstallTargets(
   const detectConfiguredTargets =
     options.detectConfiguredTargets ??
     (() => detectConfiguredInstallTargets(environment, action, options.fetchVersion));
+  const probe = options.probeTargets ?? probeInstallTarget;
   const ready = Promise.all([
-    buildInstallTargetChoicesAsync(options.probeTargets).then((choices) =>
-      markDeepSeekHarnessDesktopAvailable(choices, environment),
-    ),
+    buildInstallTargetChoicesAsync(
+      (command) =>
+        (command[0] === 'vibe' && environment.paths.isDirectory(getVibeHome(environment))) ||
+        probe(command),
+    ).then((choices) => markDeepSeekHarnessDesktopAvailable(choices, environment)),
     detectConfiguredTargets(),
   ]);
 
@@ -587,6 +593,7 @@ const CONFIG_INSTALLS = {
   droid: { install: installDroid, uninstall: uninstallDroid },
   'grok-build': { install: installGrokBuild, uninstall: uninstallGrokBuild },
   'kimi-code': { install: installKimiCode, uninstall: uninstallKimiCode },
+  'mistral-vibe': { install: installMistralVibe, uninstall: uninstallMistralVibe },
   'qwen-code': { install: installQwenCode, uninstall: uninstallQwenCode },
 } satisfies Record<
   ConfigInstallTarget,

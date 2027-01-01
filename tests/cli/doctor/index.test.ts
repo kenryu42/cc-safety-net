@@ -20,6 +20,23 @@ import { environmentFor, removeTempRoots } from '../../helpers/temp-home';
 
 afterEach(removeTempRoots);
 
+test('Mistral Vibe reports a project hook that can shadow the user hook in a trusted workspace', () => {
+  const hooks = '[[hooks]]\nname = "cc-safety-net"\ntype = "pre_tool"\n';
+  const result = runCliDifferential({
+    args: ['doctor', '--json', '--skip-update-check'],
+    seed: (side) =>
+      seedFiles(side, {
+        'home/.vibe/hooks.toml': `${hooks}command = "npx -y cc-safety-net hook --mistral-vibe"\n`,
+        'project/.vibe/hooks.toml': `${hooks}command = "true"\n`,
+      }),
+  });
+  const report = JSON.parse(result.stdout) as DoctorReport;
+  expect(report.hooks.find((hook) => hook.platform === 'mistral-vibe')).toMatchObject({
+    configured: true,
+    errors: [expect.stringMatching(/project.*shadow.*trusted/i)],
+  });
+});
+
 async function runDoctorJson(slug: string, row: Omit<CliRow, 'args'>) {
   const result = await runCliCommand(
     {

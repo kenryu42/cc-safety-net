@@ -38,6 +38,19 @@ const codingCliAntigravityAdapter = {
   denyReason: getAntigravityDenyReason,
 } as const;
 
+const mistralVibeAdapter = {
+  agent: 'mistral-vibe',
+  flag: '--mistral-vibe',
+  commandInput: (command: string, cwd: string, _home: string, sessionId: string) => ({
+    hook_event_name: 'pre_tool',
+    session_id: sessionId,
+    cwd,
+    tool_name: 'file_system.bash',
+    tool_input: { command },
+  }),
+  denyReason: getAntigravityDenyReason,
+} as const;
+
 const adapters = [
   {
     agent: 'claude-code',
@@ -155,6 +168,7 @@ const adapters = [
     denyReason: getAntigravityDenyReason,
   },
   codingCliAntigravityAdapter,
+  mistralVibeAdapter,
   {
     agent: 'cursor',
     flag: '-cu',
@@ -261,6 +275,33 @@ describe('built CLI protection contract', () => {
       });
     });
   }
+
+  test.each([
+    ['file_system.read_file', { file_path: '.env' }],
+    ['process.start', { command: 'cat ../public.txt', cwd: 'nested' }],
+  ] as const)('Mistral Vibe blocks a delegated %s', async (tool_name, tool_input) => {
+    await withSecretWorkspace(async ({ cwd, home }) => {
+      const session = 'vibe-child';
+      const result = await runGated(
+        mistralVibeAdapter,
+        {
+          hook_event_name: 'pre_tool',
+          cwd,
+          session_id: session,
+          parent_session_id: 'vibe-parent',
+          tool_name,
+          tool_input,
+        },
+        cwd,
+        home,
+        () => {
+          throw new Error('Secret read was allowed');
+        },
+      );
+      expect(expectDeniedReason(result)).toContain('secret.basename.env');
+      expectSingleAudit(home, session, { agent: 'mistral-vibe', ruleId: 'secret.basename.env' });
+    });
+  });
 
   test.each([
     ['bash syntax', "bash -n -c '(( rm -rf / root ))'"],
