@@ -310,3 +310,15 @@ test.skipIf(process.platform === 'win32')(
     expect(result.returned?.reason).toContain('Rule: secret.basename.env');
   },
 );
+
+test('a read of an existing secret file with a selector is blocked as that file', async () => {
+  writeFileSync(join(fixture.project, '.env'), 'SECRET=1\n');
+  const result = await captureInProcessCall(fixture, {}, () =>
+    portedHandler({})(read('.env:1-3'), {
+      cwd: fixture.project,
+      sessionManager: { getSessionId: () => SESSION },
+    }),
+  );
+  expect(result.returned?.reason).toContain('Rule: secret.basename.env');
+  expect(result.returned?.reason).toContain('Command: .env');
+});
