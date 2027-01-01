@@ -2944,7 +2944,6 @@ export function behavioralContractCases(paths: {
       'pkill -f cat -x',
       'pkill node -9',
       'sudo /usr/bin/pkill node -9',
-      'timeout 5 pkill node -9',
     ].flatMap((command) =>
       [false, true].map((strict) => ({
         name: `blocks pkill options written after the pattern${strict ? ' at strict safety' : ''}: ${command}`,

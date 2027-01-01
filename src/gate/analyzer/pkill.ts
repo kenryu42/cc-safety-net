@@ -4,7 +4,8 @@ import type { DestructiveCommandRuleMatch } from '@/core/rules/types';
 const REASON_PKILL_OPTION_AFTER_PATTERN =
   'On macOS and BSD, pkill treats every option written after the pattern as another pattern, which widens the match to unrelated processes. Put every option before the pattern.';
 
-const LEADING_SIGNAL = /^-(?:\d+|[A-Z][A-Z0-9+-]+)$/;
+const LEADING_SIGNAL =
+  /^-(?:\d+|(?:SIG)?(?:HUP|INT|QUIT|ILL|TRAP|ABRT|EMT|FPE|KILL|BUS|SEGV|SYS|PIPE|ALRM|TERM|URG|STOP|TSTP|CONT|CHLD|TTIN|TTOU|IO|XCPU|XFSZ|VTALRM|PROF|WINCH|INFO|USR1|USR2))$/i;
 const OPTION = /^-./;
 const SHORT_VALUE_FLAG = /[FGMNOPUcdgjpqrstu]/;
 const LONG_VALUE_OPTIONS = new Set([
